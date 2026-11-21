@@ -10,6 +10,7 @@
  */
 
 #include "internal/application/EditorFocusedStudio.h"
+#include "internal/application/EditorApplicationState.h"
 
 #include <limits>
 
@@ -148,4 +149,28 @@ TEST(EditorFocusedStudioTests, DetectsOnlyRealContainerGeometryChanges)
     changed = initial;
     changed.center.y = 0.25f;
     EXPECT_TRUE(editor::app::ContainerGeometryChanged(initial, changed));
+}
+
+TEST(EditorFocusedStudioTests, SelectionAloneNeverReplacesThePageWithTheStudio)
+{
+    using editor::app::SelectionKind;
+    using editor::app::ShouldShowFocusedLevel1Studio;
+
+    EXPECT_FALSE(ShouldShowFocusedLevel1Studio(true, SelectionKind::Container, true, false));
+    EXPECT_FALSE(ShouldShowFocusedLevel1Studio(true, SelectionKind::Widget, true, false));
+    EXPECT_FALSE(ShouldShowFocusedLevel1Studio(true, SelectionKind::WidgetDefinition, true, false));
+    EXPECT_TRUE(ShouldShowFocusedLevel1Studio(true, SelectionKind::Container, true, true));
+    EXPECT_TRUE(ShouldShowFocusedLevel1Studio(true, SelectionKind::Widget, true, true));
+}
+
+TEST(EditorFocusedStudioTests, StudioRequestNeedsLevelOneAndAResolvableStudioSelection)
+{
+    using editor::app::SelectionKind;
+    using editor::app::ShouldShowFocusedLevel1Studio;
+
+    EXPECT_FALSE(ShouldShowFocusedLevel1Studio(false, SelectionKind::Container, true, true));
+    EXPECT_FALSE(ShouldShowFocusedLevel1Studio(true, SelectionKind::WidgetDefinition, false, true));
+    EXPECT_FALSE(ShouldShowFocusedLevel1Studio(true, SelectionKind::Page, true, true));
+    EXPECT_FALSE(ShouldShowFocusedLevel1Studio(true, SelectionKind::LibraryReticle, true, true));
+    EXPECT_FALSE(editor::app::IsFocusedLevel1StudioSelection(SelectionKind::PageReticle));
 }
