@@ -2315,6 +2315,12 @@ void EditorApplication::HandleShortcuts()
             return;
         }
 
+        if (IsFocusedLevel1StudioWorkspaceVisible())
+        {
+            CloseFocusedLevel1Studio();
+            return;
+        }
+
         if (const mfd::PageDefinition* page = ActivePage();
             page != nullptr && services_.layerFocus.IsFocusActive(*page, layoutState_.layerFocusState))
         {
@@ -4023,7 +4029,17 @@ void EditorApplication::DrawPagePreview(const ViewportState& viewport)
         if (const ImGuiPayload* widgetPayload = ImGui::AcceptDragDropPayload("MFD_WIDGET_DEFINITION"))
         {
             if (widgetPayload->DataSize == sizeof(std::size_t))
-                InsertWidgetDefinition(*static_cast<const std::size_t*>(widgetPayload->Data));
+            {
+                // Same placement rule as reticle drops: logical pointer position, snapped when enabled.
+                const ImVec2 dropMousePosition = ImGui::GetMousePos();
+                std::optional<mfd::Vec2> dropPosition;
+                if (IsPointInsideRect(dropMousePosition, viewport.origin, viewportMax))
+                {
+                    dropPosition = SnapToSharedGridIfEnabled(viewport.ToLogical(dropMousePosition),
+                                                             layoutState_.pagePreviewViewOptions);
+                }
+                InsertWidgetDefinition(*static_cast<const std::size_t*>(widgetPayload->Data), dropPosition);
+            }
         }
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("MFD_LIBRARY_RETICLE"))
         {
@@ -4532,7 +4548,7 @@ void EditorApplication::DrawFocusedLevel1StudioContextMenu()
         {
             EditWidgetVisual(true);
         }
-        if (ImGui::MenuItem("Insert into active Page"))
+        if (ImGui::MenuItem("Place on Page"))
         {
             InsertWidgetDefinition(widgetLibrarySelected_);
         }
@@ -4572,9 +4588,9 @@ void EditorApplication::DrawFocusedLevel1StudioContextMenu()
         }
     }
     ImGui::Separator();
-    if (ImGui::MenuItem("Return to Page preview"))
+    if (ImGui::MenuItem("Return to Page preview", "Esc"))
     {
-        SelectPage(documentState_.selection.pageIndex, false);
+        CloseFocusedLevel1Studio();
     }
     ImGui::EndPopup();
 }
@@ -5104,9 +5120,9 @@ void EditorApplication::DrawFocusedLevel1StudioViewMenuItems()
             editor::app::SanitizeGridStepLogical(layoutState_.pagePreviewViewOptions.gridStepLogical);
     }
     ImGui::Separator();
-    if (ImGui::MenuItem("Return to Page preview"))
+    if (ImGui::MenuItem("Return to Page preview", "Esc"))
     {
-        SelectPage(documentState_.selection.pageIndex, false);
+        CloseFocusedLevel1Studio();
     }
     ImGui::Separator();
     DrawFullscreenPreviewMenuItem();
@@ -6860,6 +6876,7 @@ void EditorApplication::HandlePreviewInteraction(const ViewportState& viewport)
                                         pointer.y <= bounds.center.y + bounds.size.y * 0.5f;
                     if (!inside) continue;
                     SelectContainer(documentState_.selection.pageIndex, iterator->id);
+                    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) OpenFocusedLevel1Studio();
                     return;
                 }
             }
@@ -8035,6 +8052,8 @@ void EditorApplication::SelectContainer(const int pageIndex, std::string contain
     const bool selectionChanged = documentState_.selection.kind != SelectionKind::Container ||
                                   documentState_.selection.pageIndex != pageIndex ||
                                   documentState_.selection.containerId != containerId;
+    // Choosing a container is an explicit placement intent for the widget catalog; browsing definitions is not.
+    widgetInsertTargetContainerId_ = containerId;
     documentState_.selection.kind = SelectionKind::Container;
     documentState_.selection.pageIndex = pageIndex;
     documentState_.selection.containerId = std::move(containerId);

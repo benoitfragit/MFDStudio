@@ -218,9 +218,14 @@ the option is enabled again. The **Scrolling** and **Appearance** headers
 summarise their state, so a collapsed section still tells what is active.
 
 There is no container-library window because containers are Page-owned layout
-nodes, not reusable definition assets. Selecting one hierarchy entry opens
-**Container Studio** in the central workspace. The studio isolates that container
-and its descendants, while the right inspector edits the selected node. Clicking a
+nodes, not reusable definition assets. Clicking one hierarchy entry, or the
+container on the Page, selects it on the Page and shows its inspector.
+Double-clicking it, or using the open-in-studio icon, opens **Container Studio** in
+the central workspace. The studio isolates that container and its descendants,
+while the right inspector edits the selected node. Its header arrow or **Esc**
+returns to the Page.
+
+Clicking a
 visible descendant focuses it; widget leaves switch directly to Widget Studio.
 Collapsing any sidebar section releases its body height and keeps only the section
 header visible.
