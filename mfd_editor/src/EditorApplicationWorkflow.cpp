@@ -978,7 +978,7 @@ void EditorApplication::DrawPageImportPopup()
     if (!plan.error.empty())
     {
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", plan.error.c_str());
+        editor::ui::ErrorTextWrapped(plan.error.c_str());
     }
 
     ImGui::Spacing();
@@ -1102,7 +1102,7 @@ void EditorApplication::DrawPageRenamePopup()
     if (!plan.error.empty())
     {
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", plan.error.c_str());
+        editor::ui::ErrorTextWrapped(plan.error.c_str());
     }
 
     ImGui::Spacing();
@@ -1271,7 +1271,7 @@ void EditorApplication::DrawReticleRenamePopup()
     if (!plan.error.empty())
     {
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", plan.error.c_str());
+        editor::ui::ErrorTextWrapped(plan.error.c_str());
     }
 
     ImGui::Spacing();
@@ -1449,7 +1449,7 @@ void EditorApplication::DrawReticleExtractionPopup()
     if (!plan.error.empty())
     {
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", plan.error.c_str());
+        editor::ui::ErrorTextWrapped(plan.error.c_str());
     }
 
     ImGui::Spacing();
@@ -1594,7 +1594,7 @@ void EditorApplication::DrawDesignExportPopup()
     if (!plan.error.empty())
     {
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", plan.error.c_str());
+        editor::ui::ErrorTextWrapped(plan.error.c_str());
     }
 
     ImGui::Spacing();
@@ -1740,7 +1740,7 @@ void EditorApplication::DrawPageManagementPopup()
     if (!errorMessage.empty())
     {
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", errorMessage.c_str());
+        editor::ui::ErrorTextWrapped(errorMessage.c_str());
     }
 
     const bool canExecutePlan = deleteAsset ? (deletePlan.canExecute && workflowState_.pageManagementPopup.confirmDelete) : removePlan.canExecute;

@@ -72,6 +72,11 @@ the runtime still performs the final bind, so concurrent launches can still race
   fallback cannot repair a failed D3D11 device or unsupported DXGI sharing.
 - One producer and one consuming primitive per logical stream. Use distinct IDs
   when instantiating multiple reticles. Four active endpoints per renderer.
+  When more than four stream IDs are authored on the displayed page, endpoints
+  go first to visible streams with a single consumer, then to visible duplicate
+  IDs, then to hidden streams; inside one priority the authored order decides.
+  A hidden stream therefore never takes the endpoint of a visible one, and the
+  streams left without endpoint draw their replacement color.
   A template's stream ID is persistent configuration: creating two simultaneous
   instances of that template does not create two sources. Use separate authored
   stream IDs/templates for independent sources; duplicate consumers report an error.
@@ -258,7 +263,7 @@ No new status field, command, JSON format or generated client API is required.
 | Diagnostic | Behavior and action |
 |---|---|
 | WGL unavailable / opening, registration or acquisition failed | CPU fallback is selected automatically if available. Existing producers need no changes. |
-| Temporary resource budget shortage (128 MiB) | `Unavailable`, not a permanent failure. The effective generation, handles and last valid image remain intact. Release other streams or reduce their resolution; the request retries at most once per 250 ms. Pause and Stop still work. |
+| Temporary resource budget shortage (128 MiB) | `Unavailable`, not a permanent failure. The effective generation, handles and last valid image remain intact, including when the shortage happens while a newer frame replaces the displayed one: the replacement is acquired before the displayed frame is released. Release other streams or reduce their resolution; the request retries at most once per 250 ms. Pause and Stop still work. |
 | Shared D3D11 texture creation/opening failed | Check the selected adapter, driver and legacy DXGI sharing support. CPU fallback still needs those shared surfaces. |
 | `Unsupported` / CPU fallback initialization failed | The current GL context or readback resources cannot support display; inspect the accompanying reason. Recreate the endpoint after correcting the configuration. |
 | Fatal D3D11 device loss, GL fence/upload error, WGL ownership release failure or invalid control metadata | The endpoint stops with an error. Fix the cause and recreate the endpoint/runtime; it does not retry indefinitely. |

@@ -141,8 +141,11 @@ To rename an existing page, select it and edit **Page settings > Name** in the r
 inspector. Press Enter or **Review rename...** to open the global rename review.
 Alternatively, use the pencil icon or **Page > Rename current page globally...**.
 The new name is not applied until the review confirms all references and
-collisions. If confirmation is disabled, read the error message in that popup;
-save the source window and page assets if they have not been saved yet.
+collisions. If confirmation is disabled, read the error message shown above the
+disabled button; it names the file and the reason. Save the source window and
+page assets if they have not been saved yet. An invalid window JSON elsewhere in
+the asset tree blocks the rename only when it mentions the page file being
+renamed; other invalid files are listed as warnings and left untouched.
 
 The **Pages** and **Reticle library** headers show live counts of entries passing
 the current filter, and a line near the filter surfaces pending validation
@@ -177,7 +180,9 @@ and **Reticle > Rename selected library reticle globally...** open the same
 review dialogue. Confirm only after checking references and the optional
 **Rename template JSON file too** setting. Cancel leaves the template and its
 page references unchanged. The page-local reticle instance id is different
-from the shared template id.
+from the shared template id. An invalid page or reticle JSON elsewhere in the
+asset tree blocks the rename only when it mentions the template id or its JSON
+file; other invalid files are listed as warnings and left untouched.
 
 Click a text or time primitive on a page reticle to open its instance override. The **Primitive** selector in **Text & time overrides** also lets you search by ID. The canvas outlines the chosen primitive when gizmos are visible.
 
@@ -226,7 +231,7 @@ For a selected **Line**, the blue **1** marks **Start** and the amber **2** mark
 
 Primitive IDs must be unique within a template. Press Enter or leave the ID field to commit a rename. The editor updates clipping references and the loaded page and strobe instances. In a widget working visual, **Apply edited visual** commits the corresponding binding names.
 
-Use the trash icon on a primitive’s row to delete it. If you remove the selected primitive, the inspector returns to the template. Undo restores the deleted primitive. When applying an edited widget visual, bindings to deleted primitives are removed; surviving bindings are retained.
+Use the trash icon on a primitive’s row, or press **Del** while the primitive is selected, to delete it. **Del** removes only that primitive; the whole template is deleted only when the template itself is selected. If you remove the selected primitive, the inspector returns to the template. Undo restores the deleted primitive. When applying an edited widget visual, bindings to deleted primitives are removed; surviving bindings are retained.
 
 Use the trash icon beside **Point N** to remove that vertex from a polyline. The remaining vertices keep their order. An open polyline ends at its last vertex. The trash icons become disabled at two vertices.
 

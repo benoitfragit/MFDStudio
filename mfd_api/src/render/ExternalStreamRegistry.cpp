@@ -5,7 +5,7 @@
 namespace mfd
 {
 ExternalStreamRegistry::ExternalStreamRegistry() : instance_(stream::NewStreamInstance())
-{ entries_.reserve(8); feedback_.reserve(4); }
+{ entries_.reserve(kObservedStreamCapacity); feedback_.reserve(kActiveStreamLimit); }
 void ExternalStreamRegistry::Clear() { entries_.clear(); feedback_.clear(); }
 void ExternalStreamRegistry::BeginFrame()
 {
@@ -17,40 +17,65 @@ void ExternalStreamRegistry::Observe(const ReticleGroup& reticle, const bool vis
     {
         const auto* geometry = std::get_if<ExternalStreamGeometry>(&primitive.geometry);
         if (!geometry) continue;
+        const bool primitiveVisible = visible && primitive.style.visible;
         auto position = std::find_if(entries_.begin(), entries_.end(), [geometry](const Entry& entry)
                                     { return entry.id == geometry->streamId; });
         if (position == entries_.end())
         {
             // Four old entries may coexist with four newly observed IDs until Update retires them.
-            if (entries_.size() == 8)
+            if (entries_.size() == kObservedStreamCapacity)
             {
                 if (!limitReported_) TraceLog(LOG_WARNING, "External stream limit (4) reached");
                 limitReported_ = true;
-                continue;
+                position = primitiveVisible ? FindReplaceableHiddenEntry() : entries_.end();
+                if (position == entries_.end()) continue;
+                *position = Entry {};
             }
-            Entry entry;
-            entry.id = geometry->streamId;
-            entries_.push_back(std::move(entry));
-            position = entries_.end() - 1;
+            else
+            {
+                entries_.emplace_back();
+                position = entries_.end() - 1;
+            }
+            position->id = geometry->streamId;
         }
         ++position->references;
-        position->visible = visible && primitive.style.visible;
+        position->visible = primitiveVisible;
         position->playback = geometry->playback;
         position->stopRevision = geometry->stopRevision;
     }
+}
+auto ExternalStreamRegistry::FindReplaceableHiddenEntry() -> std::vector<Entry>::iterator
+{
+    // Entries not observed yet this frame may still turn out visible, so they are never candidates.
+    auto candidate = entries_.end();
+    for (auto entry = entries_.begin(); entry != entries_.end(); ++entry)
+    {
+        if (entry->references == 0 || entry->visible) continue;
+        if (!entry->receiver) return entry;
+        if (candidate == entries_.end()) candidate = entry;
+    }
+    return candidate;
+}
+int ExternalStreamRegistry::SelectionRank(const Entry& entry) noexcept
+{
+    if (!entry.visible) return 2;
+    return entry.references == 1 ? 0 : 1;
 }
 void ExternalStreamRegistry::Update()
 {
     feedback_.clear();
     entries_.erase(std::remove_if(entries_.begin(), entries_.end(), [](const Entry& entry)
                                   { return entry.references == 0; }), entries_.end());
-    if (entries_.size() > 4)
+    if (entries_.size() > kActiveStreamLimit)
     {
         if (!limitReported_) TraceLog(LOG_WARNING, "External stream limit (4) reached; additional streams use their replacement color");
         limitReported_ = true;
-        entries_.resize(4);
+        // Drawable streams keep the four endpoints; ties keep observation order, so receivers are not churned.
+        std::stable_sort(entries_.begin(), entries_.end(), [](const Entry& lhs, const Entry& rhs)
+                         { return SelectionRank(lhs) < SelectionRank(rhs); });
+        entries_.resize(kActiveStreamLimit);
     }
-    else if (entries_.size() < 4) limitReported_ = false;
+    else if (entries_.size() < kActiveStreamLimit) limitReported_ = false;
     for (Entry& entry : entries_)
     {
         if (!entry.receiver)

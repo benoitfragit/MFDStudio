@@ -51,6 +51,15 @@ tell an authoring issue from a client or transport issue.
 - **Fix.** Fix the relative path, and make sure the asset is staged next to the
   runtime (the example targets sync `assets/` on build).
 
+### Small text loses parts of its characters
+
+- **Cause.** Before this correction, a configured TrueType font drawn below its
+  native 32 px atlas size was point-sampled, so thin stems and bars could vanish
+  depending on the label size and position.
+- **Fix.** Filled text below the native size is now drawn from a mip-mapped copy
+  of the same atlas. The built-in fallback font is unchanged; configure a
+  `fontFile` for small labels.
+
 ### Invalid JSON
 
 - **Cause.** A syntax error or an out-of-range numeric value.

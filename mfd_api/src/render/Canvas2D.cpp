@@ -529,7 +529,7 @@ void DrawAlignedTextReserved(TextLayoutCache& cache, const float width,
     {
         return;
     }
-    DrawTextPro(drawFont,
+    DrawTextPro(cache.SelectRasterFont(drawFont, fontSize),
                 text.c_str(),
                 snappedScreenPosition,
                 origin,

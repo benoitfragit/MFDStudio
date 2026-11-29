@@ -122,6 +122,17 @@ public:
     void SetOutlineFontSource(const std::filesystem::path& source);
     /** @brief Selects the rasterization resolution used by both measurement and drawing. */
     const Font& SelectFont(const Font& native, float pixelSize);
+    /**
+     * @brief Selects the atlas sampled when @p font is drawn as filled glyphs at @p pixelSize.
+     * @param font Font returned by @ref SelectFont for the same size.
+     * @param pixelSize Character size in screen pixels.
+     * @return A mip-mapped twin of @p font when its atlas would be minified, otherwise @p font.
+     * @note Fonts keep point filtering for crisp glyphs at and above their native size. Below it,
+     * point sampling skips atlas texels, so thin stems and bars disappear depending on the size and
+     * position of the label. The twin shares glyph metrics, so layouts stay valid for both fonts.
+     * The built-in raylib font is returned unchanged: its glyphs are packed without padding.
+     */
+    const Font& SelectRasterFont(const Font& font, float pixelSize);
 
     GlyphStrokeRenderer& StrokeRenderer(const Font& font) noexcept
     {
@@ -147,11 +158,18 @@ public:
     [[nodiscard]] Stats CacheStats() const noexcept;
 
 private:
+    /** @brief Unloads the mip-mapped twin texture; the shared glyph tables stay with their owner. */
+    void ReleaseMinifiedFont() noexcept;
+
     GlyphStrokeRenderer nativeStrokes_;
     GlyphStrokeRenderer largeStrokes_;
     std::filesystem::path outlineFontSource_;
     Font largeFont_ {};
     int attemptedAtlasSize_ = 0;
+    /** @brief Shares glyphs and rectangles with its source font; only the texture is owned. */
+    Font minifiedFont_ {};
+    unsigned int minifiedSourceTexture_ = 0U;
+    const GlyphInfo* minifiedSourceGlyphs_ = nullptr;
     struct StaticKey
     {
         std::string text {};

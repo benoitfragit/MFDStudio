@@ -12,6 +12,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace editor
@@ -160,4 +161,19 @@ public:
      */
     [[nodiscard]] AssetReferenceIndex BuildIndex(const AssetReferenceIndexRequest& request) const;
 };
+
+/**
+ * @brief Tells whether a file whose scan failed may still reference one asset.
+ *
+ * @details A scan error means the references declared by that file are not fully known. Global
+ * rename workflows use this probe to keep blocking only on files that could be affected: the raw
+ * bytes are searched for @p token without interpreting the JSON.
+ *
+ * @param file File reported by @ref AssetScanError::file.
+ * @param token Identifier or file name being renamed, compared ASCII case-insensitively.
+ * @return `true` when the file contains @p token, cannot be read, is not a regular file, or exceeds
+ * the bounded probe size; `false` only when the whole file was read and never mentions @p token.
+ * @note An empty @p token is always reported as mentioned so callers fail safe.
+ */
+[[nodiscard]] bool ScanErrorFileMayMention(const std::filesystem::path& file, std::string_view token);
 } // namespace editor

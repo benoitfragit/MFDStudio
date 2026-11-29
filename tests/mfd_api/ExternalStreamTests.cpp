@@ -1,11 +1,15 @@
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <filesystem>
 #include <limits>
+#include <string>
+#include <vector>
 #include "mfd/control/CommandProcessor.h"
 #include "mfd/control/WindowFeedback.h"
 #include "mfd/io/JsonLoader.h"
 #include "mfd/model/RuntimeBudgets.h"
 #include "mfd/runtime/SceneRegistry.h"
+#include "ExternalStreamRegistry.h"
 
 namespace
 {
@@ -20,6 +24,124 @@ mfd::ExternalStreamGeometry StreamGeometry(const mfd::SceneRegistry& scene)
         if (view.group && view.group->id == "left")
             return std::get<mfd::ExternalStreamGeometry>(view.group->primitives.front().geometry);
     throw std::runtime_error("Example stream not found");
+}
+mfd::ReticleGroup StreamReticle(const std::string& streamId)
+{
+    mfd::Primitive primitive;
+    primitive.id = "stream";
+    primitive.type = mfd::PrimitiveType::ExternalStream;
+    mfd::ExternalStreamGeometry geometry;
+    geometry.streamId = streamId;
+    primitive.geometry = geometry;
+    mfd::ReticleGroup reticle;
+    reticle.id = streamId;
+    reticle.primitives.push_back(primitive);
+    return reticle;
+}
+std::vector<std::string> ActiveStreamIds(const mfd::ExternalStreamRegistry& registry)
+{
+    std::vector<std::string> ids;
+    for (const auto& feedback : registry.Feedback()) ids.push_back(feedback.streamId);
+    return ids;
+}
+bool Contains(const std::vector<std::string>& ids, const std::string& id)
+{
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
+TEST(ExternalStreamRegistry, VisibleStreamIsNotEvictedByHiddenStreamsAtTheLimit)
+{
+    mfd::ExternalStreamRegistry registry;
+    for (int frame = 0; frame < 3; ++frame)
+    {
+        registry.BeginFrame();
+        for (const char* hidden : {"h1", "h2", "h3", "h4"}) registry.Observe(StreamReticle(hidden), false);
+        registry.Observe(StreamReticle("shown"), true);
+        registry.Update();
+        const auto active = ActiveStreamIds(registry);
+        ASSERT_EQ(active.size(), 4U) << "frame " << frame;
+        EXPECT_TRUE(Contains(active, "shown")) << "frame " << frame;
+        registry.EndFrame();
+    }
+}
+TEST(ExternalStreamRegistry, VisibleStreamSurvivesEveryObservationOrder)
+{
+    const std::vector<std::string> hidden {"h1", "h2", "h3", "h4", "h5", "h6", "h7"};
+    for (std::size_t visiblePosition = 0; visiblePosition <= hidden.size(); ++visiblePosition)
+    {
+        mfd::ExternalStreamRegistry registry;
+        for (int frame = 0; frame < 2; ++frame)
+        {
+            registry.BeginFrame();
+            for (std::size_t index = 0; index <= hidden.size(); ++index)
+            {
+                if (index == visiblePosition) registry.Observe(StreamReticle("shown"), true);
+                if (index < hidden.size()) registry.Observe(StreamReticle(hidden[index]), false);
+            }
+            registry.Update();
+            EXPECT_TRUE(Contains(ActiveStreamIds(registry), "shown"))
+                << "position " << visiblePosition << " frame " << frame;
+            registry.EndFrame();
+        }
+    }
+}
+TEST(ExternalStreamRegistry, VisibleStreamReplacesHiddenOnesWhenObservationCapacityIsFull)
+{
+    mfd::ExternalStreamRegistry registry;
+    registry.BeginFrame();
+    for (const char* hidden : {"a1", "a2", "a3", "a4"}) registry.Observe(StreamReticle(hidden), false);
+    registry.Update();
+    registry.EndFrame();
+
+    // Four retained hidden endpoints plus four new hidden ids fill the per-frame capacity.
+    registry.BeginFrame();
+    for (const char* hidden : {"a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4"})
+        registry.Observe(StreamReticle(hidden), false);
+    registry.Observe(StreamReticle("shown"), true);
+    registry.Update();
+    EXPECT_TRUE(Contains(ActiveStreamIds(registry), "shown"));
+    EXPECT_EQ(ActiveStreamIds(registry).size(), 4U);
+    registry.EndFrame();
+}
+TEST(ExternalStreamRegistry, SelectionBeyondFourVisibleStreamsIsDeterministicAndStable)
+{
+    mfd::ExternalStreamRegistry registry;
+    const std::vector<std::string> expected {"v1", "v2", "v3", "v4"};
+    for (int frame = 0; frame < 3; ++frame)
+    {
+        registry.BeginFrame();
+        for (const char* visible : {"v1", "v2", "v3", "v4", "v5", "v6"}) registry.Observe(StreamReticle(visible), true);
+        registry.Update();
+        EXPECT_EQ(ActiveStreamIds(registry), expected) << "frame " << frame;
+        registry.EndFrame();
+    }
+
+    // Hiding one active stream hands its endpoint to the next visible one, then showing it again
+    // must not evict the streams that are still displayed.
+    registry.BeginFrame();
+    registry.Observe(StreamReticle("v1"), false);
+    for (const char* visible : {"v2", "v3", "v4", "v5", "v6"}) registry.Observe(StreamReticle(visible), true);
+    registry.Update();
+    const std::vector<std::string> afterHide {"v2", "v3", "v4", "v5"};
+    EXPECT_EQ(ActiveStreamIds(registry), afterHide);
+    registry.EndFrame();
+
+    registry.BeginFrame();
+    for (const char* visible : {"v1", "v2", "v3", "v4", "v5", "v6"}) registry.Observe(StreamReticle(visible), true);
+    registry.Update();
+    EXPECT_EQ(ActiveStreamIds(registry), afterHide);
+    registry.EndFrame();
+}
+TEST(ExternalStreamRegistry, DuplicateConsumersStillReportTheirDiagnostic)
+{
+    mfd::ExternalStreamRegistry registry;
+    registry.BeginFrame();
+    registry.Observe(StreamReticle("twice"), true);
+    registry.Observe(StreamReticle("twice"), true);
+    registry.Update();
+    ASSERT_EQ(registry.Feedback().size(), 1U);
+    EXPECT_EQ(registry.Feedback().front().status.result, mfd::StreamResult::Error);
+    EXPECT_FALSE(registry.Feedback().front().status.hasImage);
+    registry.EndFrame();
 }
 TEST(ExternalStreamModel, LoadsExampleAndRejectsUnsafeGeometry)
 {

@@ -1,4 +1,6 @@
 #pragma once
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -10,7 +12,12 @@
 
 namespace mfd
 {
-/** @brief Renderer-owned resources: four active endpoints, 128 MiB per linked native library. */
+/**
+ * @brief Renderer-owned resources: four active endpoints, 128 MiB per linked native library.
+ * @note When more than four stream ids are authored, the endpoints go first to visible streams with a
+ *       single consumer, then to visible duplicates, then to hidden streams. Inside one priority the
+ *       observation order decides, so the selection is deterministic and stable across frames.
+ */
 class ExternalStreamRegistry
 {
 public:
@@ -33,6 +40,12 @@ private:
         std::size_t references = 0;
         bool visible = false;
     };
+    static constexpr std::size_t kActiveStreamLimit = 4;
+    static constexpr std::size_t kObservedStreamCapacity = 2 * kActiveStreamLimit;
+    /** @brief Returns a hidden entry already observed this frame, preferring one without endpoint. */
+    std::vector<Entry>::iterator FindReplaceableHiddenEntry();
+    /** @brief Endpoint priority: 0 visible single consumer, 1 visible duplicate, 2 hidden. */
+    static int SelectionRank(const Entry& entry) noexcept;
     std::string instance_;
     std::vector<Entry> entries_;
     std::vector<ExternalStreamFeedback> feedback_;

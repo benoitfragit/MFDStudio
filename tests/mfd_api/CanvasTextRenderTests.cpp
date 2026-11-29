@@ -356,6 +356,103 @@ TEST(CanvasTextRenderTests, LargeConfiguredFontKeepsIndependentMeasuredStemWidth
     CloseWindow();
 }
 
+/** @brief Returns the green channel of one framebuffer pixel, or 0 outside the framebuffer. */
+int GreenAt(const mfd::Rgba32Framebuffer& framebuffer, const int x, const int y)
+{
+    if (x < 0 || y < 0 || x >= framebuffer.width || y >= framebuffer.height)
+    {
+        return 0;
+    }
+    return framebuffer.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(framebuffer.width) +
+                              static_cast<std::size_t>(x)].g;
+}
+
+/**
+ * @brief Counts solid ink of a 4x reference render that has no counterpart in the small render.
+ * @note The reference is box-filtered by its scale around the shared center. One pixel of slack
+ * absorbs the sub-pixel layout difference between the two font resolutions.
+ */
+int CountMissingInk(const mfd::Rgba32Framebuffer& small, const mfd::Rgba32Framebuffer& reference, const int scale)
+{
+    const int centerX = small.width / 2;
+    const int centerY = small.height / 2;
+    int missing = 0;
+    for (int dy = -centerY / scale; dy < centerY / scale; ++dy)
+    {
+        for (int dx = -centerX / scale; dx < centerX / scale; ++dx)
+        {
+            int sum = 0;
+            for (int by = 0; by < scale; ++by)
+            {
+                for (int bx = 0; bx < scale; ++bx)
+                {
+                    sum += GreenAt(reference, centerX + dx * scale + bx, centerY + dy * scale + by);
+                }
+            }
+            if (sum < 153 * scale * scale)
+            {
+                continue;
+            }
+
+            int best = 0;
+            for (int ny = -1; ny <= 1; ++ny)
+            {
+                for (int nx = -1; nx <= 1; ++nx)
+                {
+                    best = std::max(best, GreenAt(small, centerX + dx + nx, centerY + dy + ny));
+                }
+            }
+            if (best < 90)
+            {
+                ++missing;
+            }
+        }
+    }
+    return missing;
+}
+
+constexpr int kSegmentProbeWidth = 512;
+constexpr int kSegmentProbeHeight = 160;
+
+/** @brief Renders one centered filled label at the requested character height in pixels. */
+mfd::Rgba32Framebuffer RenderSegmentProbe(mfd::TextLayoutCache& cache, const Font& font, const float pixelHeight)
+{
+    auto reticle = MakeAlignedTextReticle("E1FH07", mfd::Align::Center, {});
+    std::get<mfd::TextGeometry>(reticle.primitives.front().geometry).fontSize =
+        pixelHeight / (kSegmentProbeHeight / 2);
+    BeginDrawing();
+    ClearBackground(BLACK);
+    mfd::Canvas2D canvas(kSegmentProbeWidth, kSegmentProbeHeight, {}, &font, BLACK, false, nullptr, nullptr, &cache);
+    canvas.DrawReticle(reticle);
+    const mfd::Rgba32Framebuffer frame = mfd::OpenGlFramebufferReader::ReadRgba32();
+    EndDrawing();
+    return frame;
+}
+
+TEST(CanvasTextRenderTests, SmallConfiguredFontKeepsEveryGlyphSegment)
+{
+    constexpr int kReferenceScale = 4;
+    const std::filesystem::path path = StrokeFontPath();
+    ASSERT_TRUE(std::filesystem::exists(path));
+    SetConfigFlags(FLAG_WINDOW_HIDDEN);
+    InitWindow(kSegmentProbeWidth, kSegmentProbeHeight, "small font segments");
+    ASSERT_TRUE(IsWindowReady());
+    const Font native = LoadFont(path.string().c_str());
+    ASSERT_NE(native.texture.id, GetFontDefault().texture.id);
+    {
+        mfd::TextLayoutCache cache;
+        cache.SetOutlineFontSource(path);
+        for (int pixelHeight = 9; pixelHeight < native.baseSize; ++pixelHeight)
+        {
+            const auto reference = RenderSegmentProbe(cache, native, static_cast<float>(pixelHeight * kReferenceScale));
+            const auto small = RenderSegmentProbe(cache, native, static_cast<float>(pixelHeight));
+            EXPECT_EQ(CountMissingInk(small, reference, kReferenceScale), 0) << "Character height " << pixelHeight;
+        }
+    }
+    UnloadFont(native);
+    CloseWindow();
+}
+
 TEST(CanvasTextRenderTests, RepeatedStrokeLabelsShareOneBoundedAtlasPage)
 {
     const std::filesystem::path path = StrokeFontPath();

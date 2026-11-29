@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
 #include <vector>
 
 TEST(EditorApplicationInternalTests, NewWindowDraftDefaultsToLegacyApiLevel)
@@ -692,4 +693,58 @@ TEST(EditorApplicationInternalTests, RemovingDefaultBlinkSelectsRemainingDefinit
 
     EXPECT_EQ(page.defaultBlinkTypeName, "Slow");
     EXPECT_EQ(page.normalizedDefaultBlinkTypeName, "slow");
+}
+
+TEST(EditorApplicationInternalTests, DeleteTargetsTheFocusedLibraryPrimitiveNeverItsTemplate)
+{
+    using editor::app::LibraryDeleteTarget;
+    using editor::app::ResolveLibraryDeleteTarget;
+    using editor::app::SelectionKind;
+
+    EXPECT_EQ(ResolveLibraryDeleteTarget(SelectionKind::LibraryPrimitive, true), LibraryDeleteTarget::Primitive);
+    // A stale primitive selection is refused instead of escalating to the whole template.
+    EXPECT_EQ(ResolveLibraryDeleteTarget(SelectionKind::LibraryPrimitive, false), LibraryDeleteTarget::None);
+    EXPECT_EQ(ResolveLibraryDeleteTarget(SelectionKind::LibraryReticle, false), LibraryDeleteTarget::Reticle);
+    EXPECT_EQ(ResolveLibraryDeleteTarget(SelectionKind::LibraryReticle, true), LibraryDeleteTarget::Reticle);
+
+    for (const SelectionKind kind : {SelectionKind::Window, SelectionKind::Page, SelectionKind::PageReticle,
+                                     SelectionKind::PageTitle, SelectionKind::PageStrobe, SelectionKind::Container,
+                                     SelectionKind::Widget, SelectionKind::WidgetDefinition})
+    {
+        EXPECT_EQ(ResolveLibraryDeleteTarget(kind, true), LibraryDeleteTarget::None);
+    }
+}
+
+TEST(EditorApplicationInternalTests, ErasingOneTemplatePrimitiveKeepsNeighboursOrderAndIdentifiers)
+{
+    for (const int removed : {0, 1, 2})
+    {
+        mfd::MfdDocument document;
+        mfd::ReticleGroup source;
+        source.id = "crosshair";
+        for (const char* id : {"first", "middle", "last"})
+        {
+            mfd::Primitive primitive;
+            primitive.id = id;
+            source.primitives.push_back(primitive);
+        }
+
+        const int selected = editor::app::EraseTemplatePrimitive(document, source, removed, removed);
+
+        std::vector<std::string> expected {"first", "middle", "last"};
+        expected.erase(expected.begin() + removed);
+        ASSERT_EQ(source.primitives.size(), expected.size());
+        for (std::size_t index = 0; index < expected.size(); ++index)
+        {
+            EXPECT_EQ(source.primitives[index].id, expected[index]) << "removed " << removed;
+        }
+        EXPECT_EQ(selected, -1) << "the removed row no longer owns the selection";
+    }
+
+    mfd::MfdDocument document;
+    mfd::ReticleGroup sole;
+    sole.id = "single";
+    sole.primitives.emplace_back();
+    EXPECT_EQ(editor::app::EraseTemplatePrimitive(document, sole, 0, 0), -1);
+    EXPECT_TRUE(sole.primitives.empty());
 }

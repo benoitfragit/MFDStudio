@@ -132,3 +132,104 @@ TEST(EditorAssetWatcherTests, DetectsReappearanceOfAWatchedFileOnce)
     EXPECT_FALSE(watcher.DetectExternalChange());
 }
 } // namespace
+
+TEST(EditorAssetWatcherTests, DetectsSameSizeContentChangeWhenTimestampIsRestored)
+{
+    ScopedTempDir temp;
+    const std::filesystem::path file = WriteFile(temp.Path() / "page.json", "{\"name\":\"Radar\"}");
+
+    editor::EditorAssetWatcher watcher;
+    watcher.Watch({file});
+    const std::filesystem::file_time_type baseline = std::filesystem::last_write_time(file);
+
+    WriteFile(file, "{\"name\":\"Sonar\"}");
+    std::filesystem::last_write_time(file, baseline);
+    ASSERT_EQ(std::filesystem::last_write_time(file), baseline);
+
+    EXPECT_TRUE(watcher.DetectExternalChange());
+    // Reported once, then the new content is the baseline.
+    EXPECT_FALSE(watcher.DetectExternalChange());
+}
+
+TEST(EditorAssetWatcherTests, DetectsSizeChangeWhenTimestampIsRestored)
+{
+    ScopedTempDir temp;
+    const std::filesystem::path file = WriteFile(temp.Path() / "page.json", "{}");
+
+    editor::EditorAssetWatcher watcher;
+    watcher.Watch({file});
+    const std::filesystem::file_time_type baseline = std::filesystem::last_write_time(file);
+
+    WriteFile(file, "{\"staticReticles\":[]}");
+    std::filesystem::last_write_time(file, baseline);
+
+    EXPECT_TRUE(watcher.DetectExternalChange());
+    EXPECT_FALSE(watcher.DetectExternalChange());
+}
+
+TEST(EditorAssetWatcherTests, IdenticalRewriteWithRestoredTimestampIsNotAChange)
+{
+    ScopedTempDir temp;
+    const std::filesystem::path file = WriteFile(temp.Path() / "page.json", "{\"name\":\"Radar\"}");
+
+    editor::EditorAssetWatcher watcher;
+    watcher.Watch({file});
+    const std::filesystem::file_time_type baseline = std::filesystem::last_write_time(file);
+
+    WriteFile(file, "{\"name\":\"Radar\"}");
+    std::filesystem::last_write_time(file, baseline);
+
+    for (int poll = 0; poll < 5; ++poll)
+    {
+        EXPECT_FALSE(watcher.DetectExternalChange()) << "poll " << poll;
+    }
+}
+
+TEST(EditorAssetWatcherTests, RewatchingAfterAnEditorSaveAdoptsTheNewContent)
+{
+    ScopedTempDir temp;
+    const std::filesystem::path file = WriteFile(temp.Path() / "page.json", "{\"name\":\"Radar\"}");
+
+    editor::EditorAssetWatcher watcher;
+    watcher.Watch({file});
+    const std::filesystem::file_time_type baseline = std::filesystem::last_write_time(file);
+
+    WriteFile(file, "{\"name\":\"Sonar\"}");
+    std::filesystem::last_write_time(file, baseline);
+    watcher.Watch({file});
+
+    EXPECT_FALSE(watcher.DetectExternalChange());
+}
+
+TEST(EditorAssetWatcherTests, RecreatedFileWithDifferentContentIsReportedOnce)
+{
+    ScopedTempDir temp;
+    const std::filesystem::path file = WriteFile(temp.Path() / "page.json", "{\"name\":\"Radar\"}");
+
+    editor::EditorAssetWatcher watcher;
+    watcher.Watch({file});
+    const std::filesystem::file_time_type baseline = std::filesystem::last_write_time(file);
+
+    std::filesystem::remove(file);
+    WriteFile(file, "{\"name\":\"Sonar\"}");
+    std::filesystem::last_write_time(file, baseline);
+
+    EXPECT_TRUE(watcher.DetectExternalChange());
+    EXPECT_FALSE(watcher.DetectExternalChange());
+}
+
+TEST(EditorAssetWatcherTests, FilesAboveTheFingerprintBoundFallBackToMetadata)
+{
+    ScopedTempDir temp;
+    const std::filesystem::path file = temp.Path() / "large.json";
+    const std::string large(static_cast<std::size_t>(editor::EditorAssetWatcher::kMaxFingerprintedBytes) + 1U, 'a');
+    WriteFile(file, large.c_str());
+
+    editor::EditorAssetWatcher watcher;
+    watcher.Watch({file});
+    EXPECT_FALSE(watcher.DetectExternalChange());
+
+    BumpModificationTime(file);
+    EXPECT_TRUE(watcher.DetectExternalChange());
+    EXPECT_FALSE(watcher.DetectExternalChange());
+}

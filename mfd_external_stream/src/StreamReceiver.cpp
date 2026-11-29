@@ -73,6 +73,23 @@ struct StreamReceiver::Impl
         retained.reset();
         if (fence) { api.deleteFence(fence); fence = nullptr; }
     }
+    /** @brief Completes a successful acquisition by retiring what the new frame supersedes.
+     * @param replacedSlot Slot of the current generation displayed before the acquisition, or kNoSlot.
+     * @note A retained generation stays displayed while a CPU copy is pending; PollCopy retires it.
+     */
+    void RetireReplacedDisplay(detail::WireHeader& header, const std::uint32_t replacedSlot)
+    {
+        if (replacedSlot < detail::kSlotCount)
+            header.slots[replacedSlot].state = static_cast<std::uint32_t>(detail::SlotState::Free);
+        if (display != current.get())
+        {
+            if (!current->UsesCpu()) ReleaseDisplay(header);
+            return;
+        }
+        // Switching to the CPU path destroyed the direct surfaces: nothing is drawable until the first copy.
+        if (current->UsesCpu()) { display = nullptr; status.hasImage = false; }
+        if (fence) { api.deleteFence(fence); fence = nullptr; }
+    }
     /** @brief Latches playback intent even if this tick cannot acquire the control mutex. */
     void ObservePlayback(const StreamPlayback playback, const std::uint64_t revision)
     {
@@ -159,11 +176,13 @@ struct StreamReceiver::Impl
         if (!current->UsesCpu())
         {
             if (!retry.Ready(header.hostHeartbeat)) return;
-            ReleaseDisplay(header);
+            const std::uint32_t replacedSlot = display == current.get() ? current->Slot() : detail::kNoSlot;
+            // Acquire before releasing: a refused reservation leaves the displayed frame and its slot untouched.
             try { current->Acquire(latest, device.Get()); }
             catch (const detail::BudgetUnavailable&)
             { retry.Defer(header.hostHeartbeat); return; }
             retry.Reset();
+            RetireReplacedDisplay(header, replacedSlot);
         }
         header.slots[latest].state = static_cast<std::uint32_t>(detail::SlotState::Reading);
         if (current->UsesCpu())

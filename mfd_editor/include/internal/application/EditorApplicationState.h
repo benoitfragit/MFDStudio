@@ -69,6 +69,36 @@ enum class SelectionKind
     WidgetDefinition
 };
 
+/** @brief Object removed by a delete request issued while Reticle Studio owns the selection. */
+enum class LibraryDeleteTarget
+{
+    /** @brief Nothing can be deleted safely; the request is refused. */
+    None,
+    /** @brief The focused primitive of the open template. */
+    Primitive,
+    /** @brief The whole library template. */
+    Reticle
+};
+
+/**
+ * @brief Maps a Reticle Studio selection to the object one delete request must remove.
+ * @param kind Current selection kind.
+ * @param hasSelectedPrimitive Whether the selection resolves to one existing primitive.
+ * @return The primitive for a primitive selection, the template only for a template selection.
+ * @note A primitive selection that no longer resolves never escalates to the whole template:
+ *       deleting a template is destructive and must stay an explicit template-level action.
+ */
+[[nodiscard]] constexpr LibraryDeleteTarget ResolveLibraryDeleteTarget(const SelectionKind kind,
+                                                                      const bool hasSelectedPrimitive) noexcept
+{
+    if (kind == SelectionKind::LibraryPrimitive)
+    {
+        return hasSelectedPrimitive ? LibraryDeleteTarget::Primitive : LibraryDeleteTarget::None;
+    }
+
+    return kind == SelectionKind::LibraryReticle ? LibraryDeleteTarget::Reticle : LibraryDeleteTarget::None;
+}
+
 /** @brief Current direct-manipulation mode active in one preview viewport. */
 enum class InteractionMode
 {

@@ -808,9 +808,20 @@ RenameReticlePlan ReticleRenameService::BuildPlan(const mfd::LoadedWindowConfigu
                 continue;
             }
 
+            // Only a file naming this template id or its JSON file can hide a reference from the scan.
+            if (!ScanErrorFileMayMention(errorEntry.file, plan.oldReticleName) &&
+                !ScanErrorFileMayMention(errorEntry.file, plan.currentTemplateFile.filename().string()))
+            {
+                plan.warnings.push_back(
+                    "Skipped one invalid JSON file that does not mention this reticle: " +
+                        errorEntry.file.string() + " (" + errorEntry.message + ")");
+                continue;
+            }
+
             throw std::runtime_error(
                 "Safe global reticle rename requires valid page and reticle JSON files under the scanned assets root. "
-                "Scan error: " +
+                "Fix this file first because it mentions '" + plan.oldReticleName +
+                "'. Scan error: " +
                 errorEntry.file.string() + " (" + errorEntry.message + ")");
         }
 

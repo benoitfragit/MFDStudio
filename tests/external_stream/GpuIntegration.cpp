@@ -321,6 +321,20 @@ int Consume(const std::string& mode)
                     "Unexpected display path");
             if (mode == "runtime-lock")
             {
+                {
+                    // The CPU fallback reservation is refused while a direct frame is displayed.
+                    const auto displayedFrame = receiver.Status().consumedFrame;
+                    mfd::stream::detail::MemoryReservation pressure(
+                        mfd::stream::detail::kStreamMemoryBudget - mfd::stream::detail::ReservedStreamBytes());
+                    for (int attempt = 0; attempt < 100 &&
+                         receiver.Status().result != mfd::StreamResult::Unavailable; ++attempt)
+                        Tick(receiver, mfd::StreamPlayback::Play, 0, true);
+                    Require(receiver.Status().result == mfd::StreamResult::Unavailable,
+                            "Refused frame replacement was not reported as a budget shortage");
+                    Require(receiver.Status().hasImage && receiver.Status().consumedFrame == displayedFrame,
+                            "Refused frame replacement discarded the displayed frame");
+                    CheckPixels(receiver);
+                }
                 for (int attempt = 0; attempt < 100 &&
                      receiver.Status().diagnostic.find("CPU fallback") == std::string::npos; ++attempt)
                     Tick(receiver, mfd::StreamPlayback::Play, 0, true);

@@ -148,6 +148,14 @@ void SetInspectorSectionStateStore(std::map<std::string, bool>* store) noexcept;
 void DisabledTextWrapped(const char* text);
 
 /**
+ * @brief Draws one blocking error message that wraps at the panel edge.
+ * @param text Reason to display; skipped when null or empty.
+ * @note Rename and management popups show the refusal reason next to a disabled action. The
+ *       message carries file paths, so it must wrap instead of being clipped on one line.
+ */
+void ErrorTextWrapped(const char* text);
+
+/**
  * @brief Draws a compact "(?)" marker that reveals detailed guidance in a hover tooltip.
  * @param text Tooltip text. The marker is skipped when the text is null or empty.
  * @note Drawn on the same line as the previous item so it can annotate a section header or field.
