@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 namespace
 {
@@ -79,7 +80,8 @@ bool DrawGeneralSection(const MfdContainerEditorUiFacadeV1& ui,
     }
 
     bool changed = false;
-    const char* const typeLabels[] {"CanvasBox", "LinearBox", "GridBox", "OverlayBox"};
+    const char* const typeLabels[] {"Canvas (free placement)", "Linear (row or column)", "Grid (rows and columns)",
+                                    "Overlay (stacked children)"};
     std::int32_t type = static_cast<std::int32_t>(*selection.type);
     MergeChange(changed, ui.combo(ui.host_context, "Container type", &type, typeLabels, 4U));
     *selection.type = static_cast<std::uint32_t>(std::clamp(type, 0, 3));
@@ -88,6 +90,10 @@ bool DrawGeneralSection(const MfdContainerEditorUiFacadeV1& ui,
     std::int32_t sizeMode = static_cast<std::int32_t>(*selection.size_mode);
     MergeChange(changed, ui.combo(ui.host_context, "Size mode", &sizeMode, sizeModeLabels, 4U));
     *selection.size_mode = static_cast<std::uint32_t>(std::clamp(sizeMode, 0, 3));
+    if (*selection.size_mode != 0U)
+    {
+        ui.text(ui.host_context, "Fit modes grow the container around its content; Authored size is the starting size.");
+    }
 
     MergeChange(changed, ui.checkbox(ui.host_context, "Visible", selection.visible));
     MergeChange(changed, ui.checkbox(ui.host_context, "Input enabled", selection.enabled));
@@ -111,6 +117,10 @@ bool DrawGeometrySection(const MfdContainerEditorUiFacadeV1& ui,
         MergeChange(changed,
                     ui.drag_float2(
                         ui.host_context, "Position", selection.position_xy, 0.005f, -8.0f, 8.0f));
+    }
+    else
+    {
+        ui.text(ui.host_context, "Position is computed by the parent layout.");
     }
     MergeChange(changed,
                 ui.drag_float2(
@@ -244,10 +254,48 @@ bool DrawLayoutSection(const MfdContainerEditorUiFacadeV1& ui,
     return changed;
 }
 
+/** @brief Reports whether at least one axis can show a scrollbar. */
+bool IsScrollingEnabled(const MfdContainerEditorSelectionV1& selection) noexcept
+{
+    return *selection.horizontal_scroll_mode != 0U || *selection.vertical_scroll_mode != 0U;
+}
+
+/** @brief Section caption summarising the scroll state so the collapsed header stays informative. */
+const char* ScrollingSectionLabel(const MfdContainerEditorSelectionV1& selection) noexcept
+{
+    const bool horizontal = *selection.horizontal_scroll_mode != 0U;
+    const bool vertical = *selection.vertical_scroll_mode != 0U;
+    if (horizontal && vertical)
+    {
+        return "Scrolling (both axes)";
+    }
+    if (horizontal)
+    {
+        return "Scrolling (horizontal)";
+    }
+    return vertical ? "Scrolling (vertical)" : "Scrolling (off)";
+}
+
+/** @brief Section caption summarising which decorations are drawn. */
+const char* AppearanceSectionLabel(const MfdContainerEditorSelectionV1& selection) noexcept
+{
+    const bool background = *selection.background_visible != 0U;
+    const bool border = *selection.border_visible != 0U;
+    if (background && border)
+    {
+        return "Appearance (background, border)";
+    }
+    if (background)
+    {
+        return "Appearance (background)";
+    }
+    return border ? "Appearance (border)" : "Appearance (none)";
+}
+
 bool DrawScrollingSection(const MfdContainerEditorUiFacadeV1& ui,
                           MfdContainerEditorSelectionV1& selection) noexcept
 {
-    if (!BeginSection(ui, "api1_container_scrolling", "Scrolling", false))
+    if (!BeginSection(ui, "api1_container_scrolling", ScrollingSectionLabel(selection), false))
     {
         return false;
     }
@@ -270,6 +318,12 @@ bool DrawScrollingSection(const MfdContainerEditorUiFacadeV1& ui,
         static_cast<std::uint32_t>(std::clamp(verticalScroll, 0, 2));
 
     MergeChange(changed, ui.checkbox(ui.host_context, "Clip content", selection.clip_content));
+    // Scrollbar metrics stay stored while hidden; they only matter once an axis can scroll.
+    if (!IsScrollingEnabled(selection))
+    {
+        return changed;
+    }
+
     MergeChange(changed,
                 ui.drag_float2(
                     ui.host_context, "Scroll offset", selection.scroll_offset_xy, 0.005f, 0.0f, 16.0f));
@@ -293,7 +347,7 @@ bool DrawScrollingSection(const MfdContainerEditorUiFacadeV1& ui,
 bool DrawAppearanceSection(const MfdContainerEditorUiFacadeV1& ui,
                            MfdContainerEditorSelectionV1& selection) noexcept
 {
-    if (!BeginSection(ui, "api1_container_appearance", "Appearance", false))
+    if (!BeginSection(ui, "api1_container_appearance", AppearanceSectionLabel(selection), false))
     {
         return false;
     }
@@ -301,31 +355,42 @@ bool DrawAppearanceSection(const MfdContainerEditorUiFacadeV1& ui,
     bool changed = false;
     MergeChange(changed,
                 ui.checkbox(ui.host_context, "Draw background", selection.background_visible));
-    MergeChange(changed,
-                ui.color_edit4(ui.host_context, "Background color", selection.background_rgba));
+    if (*selection.background_visible != 0U)
+    {
+        MergeChange(changed,
+                    ui.color_edit4(ui.host_context, "Background color", selection.background_rgba));
+    }
     MergeChange(changed, ui.checkbox(ui.host_context, "Draw border", selection.border_visible));
-    MergeChange(changed, ui.color_edit4(ui.host_context, "Border color", selection.border_rgba));
-    MergeChange(changed,
-                ui.drag_float(ui.host_context,
-                              "Border thickness",
-                              selection.border_thickness,
-                              0.001f,
-                              0.0f,
-                              1.0f));
-    MergeChange(changed,
-                ui.drag_float(ui.host_context,
-                              "Corner radius",
-                              selection.corner_radius,
-                              0.001f,
-                              0.0f,
-                              1.0f));
+    if (*selection.border_visible != 0U)
+    {
+        MergeChange(changed, ui.color_edit4(ui.host_context, "Border color", selection.border_rgba));
+        MergeChange(changed,
+                    ui.drag_float(ui.host_context,
+                                  "Border thickness",
+                                  selection.border_thickness,
+                                  0.001f,
+                                  0.0f,
+                                  1.0f));
+    }
+    // The radius rounds both the background and the border, so it is useless without either.
+    if (*selection.background_visible != 0U || *selection.border_visible != 0U)
+    {
+        MergeChange(changed,
+                    ui.drag_float(ui.host_context,
+                                  "Corner radius",
+                                  selection.corner_radius,
+                                  0.001f,
+                                  0.0f,
+                                  1.0f));
+    }
     return changed;
 }
 
 bool DrawScrollbarStyleSection(const MfdContainerEditorUiFacadeV1& ui,
                                MfdContainerEditorSelectionV1& selection) noexcept
 {
-    if (!BeginSection(ui, "api1_container_scrollbar_style", "Scrollbar style", false))
+    if (!IsScrollingEnabled(selection) ||
+        !BeginSection(ui, "api1_container_scrollbar_style", "Scrollbar style", false))
     {
         return false;
     }

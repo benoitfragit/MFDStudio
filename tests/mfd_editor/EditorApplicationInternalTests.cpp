@@ -12,6 +12,7 @@
 #include "internal/application/EditorApplicationInternal.h"
 #include "internal/application/EditorApplicationState.h"
 #include "internal/application/EditorApplicationAuthoringSupport.h"
+#include "internal/application/EditorContainerCreation.h"
 
 #include "EditorUndoHistory.h"
 
@@ -796,4 +797,26 @@ TEST(EditorApplicationInternalTests, TemplateTextDecorationReachesMaterializedIn
     EXPECT_TRUE(std::holds_alternative<mfd::TimeGeometry>(source.primitives[1].geometry));
     EXPECT_TRUE(std::holds_alternative<mfd::TimeGeometry>(page.strobes[0].reticle.primitives[1].geometry));
     EXPECT_EQ(std::get<mfd::TextGeometry>(page.staticReticles[0].primitives[1].geometry).decoration, requested);
+}
+
+TEST(EditorApplicationInternalTests, ContainerCreationMenuOffersEveryContainerKindOnceWithItsDescription)
+{
+    const auto& choices = editor::app::ContainerTypeChoices();
+    for (const mfd::api1::ContainerType type : {mfd::api1::ContainerType::Canvas, mfd::api1::ContainerType::Linear,
+                                                mfd::api1::ContainerType::Grid, mfd::api1::ContainerType::Overlay})
+    {
+        std::size_t matches = 0U;
+        for (const editor::app::ContainerTypeChoice& choice : choices)
+        {
+            if (choice.type != type)
+            {
+                continue;
+            }
+            ++matches;
+            EXPECT_NE(std::string(choice.label), "");
+            EXPECT_NE(std::string(choice.description), "");
+        }
+        EXPECT_EQ(matches, 1U) << "container kind " << static_cast<std::uint32_t>(type);
+    }
+    EXPECT_EQ(choices.front().type, mfd::api1::ContainerType::Canvas) << "the historical default stays first";
 }

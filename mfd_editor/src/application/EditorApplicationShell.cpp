@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "internal/application/EditorApplicationInternal.h"
+#include "internal/application/EditorContainerCreation.h"
 #include "internal/application/EditorSidebarLayout.h"
 #include "internal/application/EditorViewportGrid.h"
 #include "EditorResponsiveLayout.h"
@@ -1088,9 +1089,18 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
         Delete
     };
     ContainerRowAction requestedAction = ContainerRowAction::None;
+    mfd::api1::ContainerType requestedChildType = mfd::api1::ContainerType::Canvas;
     if (ImGui::BeginPopupContextItem(("ContainerContextMenu##" + container.id).c_str()))
     {
-        if (ImGui::MenuItem("Add child container")) requestedAction = ContainerRowAction::AddChild;
+        if (ImGui::BeginMenu("Add child container"))
+        {
+            if (const std::optional<mfd::api1::ContainerType> type = DrawContainerTypeMenuItems())
+            {
+                requestedAction = ContainerRowAction::AddChild;
+                requestedChildType = *type;
+            }
+            ImGui::EndMenu();
+        }
         if (ImGui::MenuItem("Rename container...")) requestedAction = ContainerRowAction::Rename;
         if (ImGui::MenuItem("Duplicate container hierarchy")) requestedAction = ContainerRowAction::Duplicate;
         ImGui::Separator();
@@ -1127,7 +1137,7 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
         switch (requestedAction)
         {
         case ContainerRowAction::AddChild:
-            AddChildContainer(containerId);
+            AddChildContainer(containerId, requestedChildType);
             return true;
         case ContainerRowAction::Rename:
             OpenContainerRenamePopup(containerId);
@@ -1167,21 +1177,51 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
     return false;
 }
 
+std::optional<mfd::api1::ContainerType> EditorApplication::DrawContainerTypeMenuItems()
+{
+    std::optional<mfd::api1::ContainerType> picked;
+    for (const editor::app::ContainerTypeChoice& choice : editor::app::ContainerTypeChoices())
+    {
+        if (ImGui::MenuItem(choice.label))
+        {
+            picked = choice.type;
+        }
+        ShowItemTooltip(choice.description);
+    }
+    return picked;
+}
+
 void EditorApplication::DrawContainerActionToolbar()
 {
     if (ActivePage() == nullptr) return;
-    if (IconButton("##sidebar_add_container_root", EditorIcon::Add, "Add a root container."))
+    if (IconButton("##sidebar_add_container_root", EditorIcon::Add, "Add a root container: pick its layout kind."))
     {
-        AddRootContainer();
+        ImGui::OpenPopup("AddRootContainerKind");
+    }
+    if (ImGui::BeginPopup("AddRootContainerKind"))
+    {
+        if (const std::optional<mfd::api1::ContainerType> type = DrawContainerTypeMenuItems())
+        {
+            AddRootContainer(*type);
+        }
+        ImGui::EndPopup();
     }
     const bool hasSelection = SelectedContainer() != nullptr;
     ImGui::SameLine();
     if (IconButton("##sidebar_add_child_container",
                    EditorIcon::AddChild,
-                   "Add a child container to the selected container.",
+                   "Add a child to the selected container: pick its layout kind.",
                    hasSelection))
     {
-        AddChildContainer(documentState_.selection.containerId);
+        ImGui::OpenPopup("AddChildContainerKind");
+    }
+    if (ImGui::BeginPopup("AddChildContainerKind"))
+    {
+        if (const std::optional<mfd::api1::ContainerType> type = DrawContainerTypeMenuItems())
+        {
+            AddChildContainer(documentState_.selection.containerId, *type);
+        }
+        ImGui::EndPopup();
     }
     ImGui::SameLine();
     if (IconButton("##sidebar_rename_container",

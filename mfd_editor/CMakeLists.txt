@@ -80,6 +80,7 @@ set(MFD_EDITOR_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/include/internal/application/EditorApplicationAuthoringSupport.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/internal/application/EditorApplicationInternal.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/internal/application/EditorApplicationState.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/internal/application/EditorContainerCreation.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/internal/application/EditorFocusedStudio.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/internal/application/EditorSidebarLayout.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/internal/application/EditorViewportGrid.h
