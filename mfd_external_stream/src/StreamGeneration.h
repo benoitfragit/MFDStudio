@@ -25,7 +25,9 @@ public:
     Generation(const Generation&) = delete;
     Generation& operator=(const Generation&) = delete;
     /** @brief Locks the completed direct surface, or switches to CPU on a WGL lock failure.
-     * @pre No direct surface is locked; the producer has completed this slot.
+     * @pre The producer has completed this slot.
+     * @note A surface already locked is released only after the new one is owned. When the CPU
+     * fallback is refused with BudgetUnavailable, the previous lock and textures are left untouched.
      */
     void Acquire(std::uint32_t index, ID3D11Device* device);
     void Unlock();

@@ -2297,7 +2297,10 @@ void EditorApplication::HandleShortcuts()
         }
     }
 
-    if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete))
+    // A popup or modal owns the keyboard: Delete must never edit the document behind it.
+    if (!io.WantTextInput &&
+        !ImGui::IsPopupOpen(static_cast<const char*>(nullptr), ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
+        ImGui::IsKeyPressed(ImGuiKey_Delete))
     {
         DeleteSelection();
     }
@@ -2444,13 +2447,19 @@ void EditorApplication::DeleteSelection()
         return;
     }
 
-    if (documentState_.selection.kind == SelectionKind::LibraryReticle || documentState_.selection.kind == SelectionKind::LibraryPrimitive)
+    if (documentState_.selection.kind == SelectionKind::LibraryPrimitive)
+    {
+        DeleteSelectedLibraryPrimitive();
+        return;
+    }
+
+    if (documentState_.selection.kind == SelectionKind::LibraryReticle)
     {
         DeleteSelectedLibraryReticle();
         return;
     }
 
-    RebuildStatus("Select a page, container, page reticle, page strobe, or library reticle to delete it.", true);
+    RebuildStatus("Select a page, container, page reticle, page strobe, library reticle, or primitive to delete it.", true);
 }
 
 void EditorApplication::HandleDroppedFiles()
@@ -2547,6 +2556,20 @@ mfd::ReticleGroup MakeDimmedReticlePreviewCopy(const mfd::ReticleGroup& source, 
     }
 
     return copy;
+}
+
+void EditorApplication::DeleteSelectedLibraryPrimitive()
+{
+    mfd::ReticleGroup* reticle = SelectedLibraryReticle();
+    const editor::app::LibraryDeleteTarget target = editor::app::ResolveLibraryDeleteTarget(
+        documentState_.selection.kind, reticle != nullptr && SelectedLibraryPrimitive() != nullptr);
+    if (target != editor::app::LibraryDeleteTarget::Primitive)
+    {
+        RebuildStatus("Select one primitive of the open reticle template to delete it.", true);
+        return;
+    }
+
+    RemoveLibraryPrimitive(*reticle, documentState_.selection.primitiveIndex);
 }
 
 void EditorApplication::DeleteSelectedLibraryReticle()
@@ -4220,7 +4243,16 @@ void EditorApplication::DrawLibraryPreview(const ViewportState& viewport)
             OpenReticleRenamePopup(reticle->id);
         }
 
-        if (ImGui::MenuItem("Delete library reticle", "Del"))
+        if (hasSelectedPrimitive && ImGui::MenuItem("Delete primitive", "Del"))
+        {
+            DeleteSelectedLibraryPrimitive();
+            ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+            return;
+        }
+
+        // Del targets the focused primitive, so the template entry only advertises it when no primitive is focused.
+        if (ImGui::MenuItem("Delete library reticle", hasSelectedPrimitive ? nullptr : "Del"))
         {
             DeleteSelectedLibraryReticle();
             ImGui::CloseCurrentPopup();

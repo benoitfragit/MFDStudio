@@ -58,19 +58,25 @@ bool Generation::InitializeInterop(ID3D11Device* device)
 }
 void Generation::EnableCpu(ID3D11Device* device)
 {
-    interopRejected_ = true;
     CheckHr(device->GetDeviceRemovedReason(), "Fatal external stream D3D11 device loss");
-    ReleaseInterop(true);
+    // Reserve the fallback first: a refused budget must leave the direct surfaces, and any frame
+    // still displayed from them, exactly as they were so the caller can retry later.
+    std::unique_ptr<CpuReadback> readback;
     try
     {
-        readback_ = std::make_unique<CpuReadback>(api_, device, width_, height_, format_);
+        readback = std::make_unique<CpuReadback>(api_, device, width_, height_, format_);
     }
     catch (const BudgetUnavailable&) { throw; }
     catch (const std::exception& error)
     {
+        interopRejected_ = true;
+        ReleaseInterop(false);
         CheckHr(device->GetDeviceRemovedReason(), "Fatal external stream D3D11 device loss");
         throw UnsupportedDisplay("Unsupported: " + diagnostic_ + "; CPU fallback failed: " + error.what());
     }
+    interopRejected_ = true;
+    ReleaseInterop(true);
+    readback_ = std::move(readback);
     diagnostic_ = "CPU fallback: " + diagnostic_;
 }
 void Generation::SetTextureParameters(const std::uint32_t index)
@@ -89,6 +95,12 @@ void Generation::Acquire(const std::uint32_t index, ID3D11Device* device)
     if (readback_) return;
     if (!interopRejected_ && api_.lock(bridge_, 1, &objects_[index]))
     {
+        // The new surface is owned before the displayed one is released, so no frame gap can appear.
+        if (locked_ < kSlotCount && locked_ != index && !api_.unlock(bridge_, 1, &objects_[locked_]))
+        {
+            api_.unlock(bridge_, 1, &objects_[index]);
+            throw std::runtime_error("Cannot release WGL texture ownership");
+        }
         locked_ = index;
         SetTextureParameters(index);
         return;

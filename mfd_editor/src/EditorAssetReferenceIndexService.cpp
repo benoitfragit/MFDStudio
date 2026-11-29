@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -679,6 +680,44 @@ void SortIndex(AssetReferenceIndex& index)
               });
 }
 } // namespace
+
+bool ScanErrorFileMayMention(const std::filesystem::path& file, const std::string_view token)
+{
+    // Authored JSON assets are far below this bound; larger files stay "possibly related".
+    constexpr std::uintmax_t kMaxProbedBytes = 16U * 1024U * 1024U;
+
+    if (token.empty())
+    {
+        return true;
+    }
+
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(file, error) || error)
+    {
+        return true;
+    }
+
+    const std::uintmax_t size = std::filesystem::file_size(file, error);
+    if (error || size > kMaxProbedBytes)
+    {
+        return true;
+    }
+
+    std::ifstream input(file, std::ios::binary);
+    if (!input.is_open())
+    {
+        return true;
+    }
+
+    std::string content(static_cast<std::size_t>(size), '\0');
+    input.read(content.data(), static_cast<std::streamsize>(content.size()));
+    if (input.gcount() != static_cast<std::streamsize>(content.size()))
+    {
+        return true;
+    }
+
+    return Lowercase(content).find(Lowercase(token)) != std::string::npos;
+}
 
 AssetReferenceIndex AssetReferenceIndexService::BuildIndex(const AssetReferenceIndexRequest& request) const
 {

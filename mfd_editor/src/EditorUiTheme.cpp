@@ -442,6 +442,18 @@ void DisabledTextWrapped(const char* text)
     ImGui::PopStyleColor();
 }
 
+void ErrorTextWrapped(const char* text)
+{
+    if (text == nullptr || text[0] == '\0')
+    {
+        return;
+    }
+
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.42f, 0.42f, 1.0f));
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+}
+
 void InspectorHelpMarker(const char* text)
 {
     if (text == nullptr || text[0] == '\0')
