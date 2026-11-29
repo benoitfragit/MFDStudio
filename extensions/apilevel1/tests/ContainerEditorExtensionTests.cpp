@@ -8,9 +8,12 @@
 
 #include "mfd/apilevel1/ContainerEditorAbi.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -62,6 +65,61 @@ std::uint8_t MFD_CONTAINER_EDITOR_CALL CountCombo(void* context, const char*, st
 std::uint8_t MFD_CONTAINER_EDITOR_CALL CountColor(void* context, const char*, float*)
 {
     ++static_cast<FacadeState*>(context)->calls;
+    return 0U;
+}
+
+/** @brief Records every caption the extension asks the host to draw. */
+struct LabelRecorder
+{
+    std::vector<std::string> labels;
+
+    [[nodiscard]] bool Contains(const std::string& label) const
+    {
+        return std::find(labels.begin(), labels.end(), label) != labels.end();
+    }
+};
+
+void Record(void* context, const char* label)
+{
+    static_cast<LabelRecorder*>(context)->labels.emplace_back(label == nullptr ? "" : label);
+}
+
+void MFD_CONTAINER_EDITOR_CALL RecordText(void* context, const char* label) { Record(context, label); }
+
+std::uint8_t MFD_CONTAINER_EDITOR_CALL RecordSection(void* context, const char*, const char* label, std::uint8_t)
+{
+    Record(context, label);
+    return 1U;
+}
+
+std::uint8_t MFD_CONTAINER_EDITOR_CALL RecordCheckbox(void* context, const char* label, std::uint8_t*)
+{
+    Record(context, label);
+    return 0U;
+}
+
+std::uint8_t MFD_CONTAINER_EDITOR_CALL RecordDragFloat(void* context, const char* label, float*, float, float, float)
+{
+    Record(context, label);
+    return 0U;
+}
+
+std::uint8_t MFD_CONTAINER_EDITOR_CALL RecordDragFloat2(void* context, const char* label, float*, float, float, float)
+{
+    Record(context, label);
+    return 0U;
+}
+
+std::uint8_t MFD_CONTAINER_EDITOR_CALL RecordCombo(void* context, const char* label, std::int32_t*, const char* const*,
+                                                   std::size_t)
+{
+    Record(context, label);
+    return 0U;
+}
+
+std::uint8_t MFD_CONTAINER_EDITOR_CALL RecordColor(void* context, const char* label, float*)
+{
+    Record(context, label);
     return 0U;
 }
 } // namespace
@@ -132,7 +190,8 @@ TEST(ContainerEditorExtensionTests, ValidatesAbiAndDrawsThroughHostOwnedFacade)
 
     EXPECT_EQ(api.draw_inspector(&facade, &selection), 0U);
     EXPECT_GT(state.calls, 20);
-    EXPECT_GE(state.sectionCalls, 6);
+    // Scrollbar style is hidden while no axis scrolls: General, Geometry, Placement, Scrolling, Appearance.
+    EXPECT_GE(state.sectionCalls, 5);
     const int validCallCount = state.calls;
     facade.version = MFD_CONTAINER_EDITOR_UI_FACADE_VERSION + 1U;
     EXPECT_EQ(api.draw_inspector(&facade, &selection), 0U);
@@ -145,4 +204,64 @@ TEST(ContainerEditorExtensionTests, ValidatesAbiAndDrawsThroughHostOwnedFacade)
     EXPECT_EQ(api.draw_inspector(&facade, &selection), 0U);
     EXPECT_GT(state.calls, 20);
     EXPECT_EQ(state.sectionCalls, 0);
+
+    // Contextual fields: each one appears only while the option it depends on is enabled.
+    facade.struct_size = sizeof(MfdContainerEditorUiFacadeV1);
+    facade.begin_section = &RecordSection;
+    facade.text = &RecordText;
+    facade.checkbox = &RecordCheckbox;
+    facade.drag_float = &RecordDragFloat;
+    facade.drag_float2 = &RecordDragFloat2;
+    facade.combo = &RecordCombo;
+    facade.color_edit4 = &RecordColor;
+    LabelRecorder recorder;
+    facade.host_context = &recorder;
+
+    EXPECT_EQ(api.draw_inspector(&facade, &selection), 0U);
+    for (const char* hidden : {"Scroll offset", "Scrollbar thickness", "Minimum thumb size", "Scrollbar style",
+                               "Track color", "Background color", "Border color", "Border thickness", "Corner radius"})
+    {
+        EXPECT_FALSE(recorder.Contains(hidden)) << hidden;
+    }
+    for (const char* shown : {"Horizontal scroll", "Vertical scroll", "Clip content", "Draw background", "Draw border",
+                              "Scrolling (off)", "Appearance (none)"})
+    {
+        EXPECT_TRUE(recorder.Contains(shown)) << shown;
+    }
+
+    verticalScroll = 1U;
+    backgroundVisible = 1U;
+    recorder.labels.clear();
+    EXPECT_EQ(api.draw_inspector(&facade, &selection), 0U);
+    for (const char* shown : {"Scroll offset", "Scrollbar thickness", "Minimum thumb size", "Scrollbar style",
+                              "Track color", "Background color", "Corner radius", "Scrolling (vertical)",
+                              "Appearance (background)"})
+    {
+        EXPECT_TRUE(recorder.Contains(shown)) << shown;
+    }
+    EXPECT_FALSE(recorder.Contains("Border color"));
+    EXPECT_FALSE(recorder.Contains("Border thickness"));
+
+    borderVisible = 1U;
+    horizontalScroll = 2U;
+    recorder.labels.clear();
+    EXPECT_EQ(api.draw_inspector(&facade, &selection), 0U);
+    for (const char* shown : {"Border color", "Border thickness", "Scrolling (both axes)",
+                              "Appearance (background, border)"})
+    {
+        EXPECT_TRUE(recorder.Contains(shown)) << shown;
+    }
+
+    // Hiding a field never rewrites the value stored behind it.
+    scrollbarThickness = 0.031f;
+    borderThickness = 0.007f;
+    background = {0.1f, 0.2f, 0.3f, 0.4f};
+    verticalScroll = 0U;
+    horizontalScroll = 0U;
+    backgroundVisible = 0U;
+    borderVisible = 0U;
+    EXPECT_EQ(api.draw_inspector(&facade, &selection), 0U);
+    EXPECT_FLOAT_EQ(scrollbarThickness, 0.031f);
+    EXPECT_FLOAT_EQ(borderThickness, 0.007f);
+    EXPECT_FLOAT_EQ(background[2], 0.3f);
 }

@@ -684,10 +684,15 @@ private:
     void SelectPageStrobe(int pageIndex, int strobeIndex = -1);
     /** @brief Selects one LEVEL 1 container on the active Page. */
     void SelectContainer(int pageIndex, std::string containerId);
-    /** @brief Creates and selects one root Canvas container on the active Page. */
-    void AddRootContainer();
-    /** @brief Creates and selects one Canvas child under the provided container. */
-    void AddChildContainer(std::string_view parentId);
+    /** @brief Creates and selects one root container of the chosen kind on the active Page. */
+    void AddRootContainer(mfd::api1::ContainerType type);
+    /** @brief Creates and selects one child of the chosen kind under the provided container. */
+    void AddChildContainer(std::string_view parentId, mfd::api1::ContainerType type);
+    /**
+     * @brief Draws one menu entry per container kind inside the current menu or popup.
+     * @return The kind picked during this frame, if any.
+     */
+    [[nodiscard]] std::optional<mfd::api1::ContainerType> DrawContainerTypeMenuItems();
     /** @brief Duplicates and selects the provided container hierarchy. */
     void DuplicateContainer(std::string_view containerId);
     /** @brief Deletes the provided container hierarchy and restores Page selection. */

@@ -4554,9 +4554,13 @@ void EditorApplication::DrawFocusedLevel1StudioContextMenu()
     }
     else if (documentState_.selection.kind == SelectionKind::Container)
     {
-        if (ImGui::MenuItem("Add child container"))
+        if (ImGui::BeginMenu("Add child container"))
         {
-            AddChildContainer(documentState_.selection.containerId);
+            if (const std::optional<mfd::api1::ContainerType> type = DrawContainerTypeMenuItems())
+            {
+                AddChildContainer(documentState_.selection.containerId, *type);
+            }
+            ImGui::EndMenu();
         }
         if (ImGui::MenuItem("Duplicate container hierarchy"))
         {
@@ -8040,7 +8044,7 @@ void EditorApplication::SelectContainer(const int pageIndex, std::string contain
     layoutState_.focusedStudioFitPending = selectionChanged;
 }
 
-void EditorApplication::AddRootContainer()
+void EditorApplication::AddRootContainer(const mfd::api1::ContainerType type)
 {
     mfd::PageDefinition* page = ActivePage();
     if (page == nullptr)
@@ -8050,7 +8054,7 @@ void EditorApplication::AddRootContainer()
 
     const UndoSnapshot before = CaptureCurrentSnapshot();
     const std::string id =
-        mfd::api1::ContainerEditorModel::AddRoot(*page, mfd::api1::ContainerType::Canvas);
+        mfd::api1::ContainerEditorModel::AddRoot(*page, type);
     if (id.empty())
     {
         RebuildStatus("The Page has reached the container limit.", true);
@@ -8060,7 +8064,7 @@ void EditorApplication::AddRootContainer()
     SelectContainer(documentState_.selection.pageIndex, id);
 }
 
-void EditorApplication::AddChildContainer(const std::string_view parentId)
+void EditorApplication::AddChildContainer(const std::string_view parentId, const mfd::api1::ContainerType type)
 {
     mfd::PageDefinition* page = ActivePage();
     if (page == nullptr)
@@ -8070,8 +8074,7 @@ void EditorApplication::AddChildContainer(const std::string_view parentId)
 
     const UndoSnapshot before = CaptureCurrentSnapshot();
     std::string error;
-    const std::string id = mfd::api1::ContainerEditorModel::AddChild(
-        *page, parentId, mfd::api1::ContainerType::Canvas, error);
+    const std::string id = mfd::api1::ContainerEditorModel::AddChild(*page, parentId, type, error);
     if (id.empty())
     {
         RebuildStatus(std::move(error), true);
