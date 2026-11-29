@@ -100,6 +100,57 @@ struct ReticleStyleOverride
 };
 
 /**
+ * @brief Line decorations drawn around a text primitive; any combination is valid.
+ *
+ * @note Decorations follow the transform of the text and use the stroke color, thickness and
+ * line style of the primitive. They are derived from the measured text, so they resize with it.
+ */
+struct TextDecoration
+{
+    /** @brief Rectangle surrounding the text. */
+    bool boxed = false;
+    /** @brief Both diagonals of the rectangle surrounding the text. */
+    bool crossed = false;
+    /** @brief Line under each text line. */
+    bool underlined = false;
+    /** @brief Line through the middle of each text line. */
+    bool struckThrough = false;
+};
+
+/**
+ * @brief Returns true when at least one decoration is enabled.
+ * @param decoration Decorations to inspect.
+ * @return true when the renderer has something to draw besides the glyphs.
+ */
+[[nodiscard]] constexpr bool HasTextDecoration(const TextDecoration& decoration) noexcept
+{
+    return decoration.boxed || decoration.crossed || decoration.underlined || decoration.struckThrough;
+}
+
+/**
+ * @brief Returns true when two decoration sets are identical.
+ * @param lhs Left-hand value.
+ * @param rhs Right-hand value.
+ * @return true when every decoration flag matches.
+ */
+[[nodiscard]] constexpr bool operator==(const TextDecoration& lhs, const TextDecoration& rhs) noexcept
+{
+    return lhs.boxed == rhs.boxed && lhs.crossed == rhs.crossed && lhs.underlined == rhs.underlined &&
+           lhs.struckThrough == rhs.struckThrough;
+}
+
+/**
+ * @brief Returns true when two decoration sets differ.
+ * @param lhs Left-hand value.
+ * @param rhs Right-hand value.
+ * @return true when at least one decoration flag differs.
+ */
+[[nodiscard]] constexpr bool operator!=(const TextDecoration& lhs, const TextDecoration& rhs) noexcept
+{
+    return !(lhs == rhs);
+}
+
+/**
  * @brief Geometry payload for a text primitive.
  */
 struct TextGeometry
@@ -111,6 +162,8 @@ struct TextGeometry
     Align align = Align::Center;
     /** @brief Render glyph centerlines with the effective primitive stroke thickness. */
     bool useStrokeThickness = false;
+    /** @brief Optional box, cross, underline and strikethrough drawn with the primitive stroke. */
+    TextDecoration decoration {};
 };
 
 /**

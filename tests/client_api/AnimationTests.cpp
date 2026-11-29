@@ -2156,3 +2156,39 @@ TEST(AnimationTests, ColorPresetsKeepAtomicDeltasAndRejectInvalidSelections)
     EXPECT_FALSE(std::get<mfd::UpdateReticleCommand>(commands.back()).patch.color);
     EXPECT_EQ(std::get<mfd::UpdateReticleCommand>(commands.back()).patch.colorPreset, mfd::ColorPreset::Cyan);
 }
+
+TEST(AnimationTests, TextHandleDecorationSettersEmitIndependentFlagsAndOnlyTheirChanges)
+{
+    PrimitiveFixtureReticle reticle;
+
+    reticle.headingValue.SetBoxed(true);
+    reticle.headingValue.SetUnderlined(true);
+
+    std::vector<mfd::UserCommand> commands;
+    ASSERT_TRUE(reticle.AppendCommands(commands));
+    ASSERT_EQ(commands.size(), 1U);
+    const auto* update = std::get_if<mfd::UpdateReticleCommand>(&commands.front());
+    ASSERT_NE(update, nullptr);
+    const mfd::TextDecorationPatch& first = update->patch.primitivePatches.at("heading_value").textDecoration;
+    EXPECT_EQ(first.boxed, true);
+    EXPECT_EQ(first.underlined, true);
+    EXPECT_FALSE(first.crossed.has_value());
+    EXPECT_FALSE(first.struckThrough.has_value());
+
+    commands.clear();
+    reticle.headingValue.SetBoxed(true);
+    EXPECT_FALSE(reticle.AppendCommands(commands)) << "repeating the published state sends nothing";
+
+    reticle.headingValue.SetUnderlined(false);
+    reticle.headingValue.SetCrossed(true);
+    reticle.headingValue.SetStruckThrough(true);
+    ASSERT_TRUE(reticle.AppendCommands(commands));
+    ASSERT_EQ(commands.size(), 1U);
+    const auto* second = std::get_if<mfd::UpdateReticleCommand>(&commands.front());
+    ASSERT_NE(second, nullptr);
+    const mfd::TextDecorationPatch& delta = second->patch.primitivePatches.at("heading_value").textDecoration;
+    EXPECT_FALSE(delta.boxed.has_value()) << "an unchanged flag is not resent";
+    EXPECT_EQ(delta.underlined, false);
+    EXPECT_EQ(delta.crossed, true);
+    EXPECT_EQ(delta.struckThrough, true);
+}

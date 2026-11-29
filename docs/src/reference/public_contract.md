@@ -154,6 +154,15 @@ the review bar.
 
 The additive optional preset fields preserve all existing RGBA field numbers. Updated Windows accept legacy RGBA-only clients; preset-only commands require an updated Window. External implementations must preserve explicit Custom zero presence and reject invalid enum/RGBA combinations. See the [wire contract](colors.md#protobuf-and-external-clients).
 
+## Text decoration command compatibility
+
+`PrimitivePatch` gains four additive optional booleans (`text_boxed`,
+`text_crossed`, `text_underlined`, `text_struck_through`, fields 33 to 36).
+No existing field number or meaning changes. An updated Window accepts clients
+that never send them; an older Window ignores them as unknown fields, so the
+decorations simply stay as authored. Each flag is independent and an absent flag
+keeps the runtime value. Primitives that are not `text` ignore the flags.
+
 ## API LEVEL 1 widget compatibility
 
 Containers and Widgets both use LEVEL 1. Widget-bearing content adds a required

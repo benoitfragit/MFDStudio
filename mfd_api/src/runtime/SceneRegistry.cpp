@@ -9,6 +9,7 @@
  */
 
 #include "mfd/control/internal/ColorUpdate.h"
+#include "mfd/control/internal/TextDecorationPatch.h"
 
 #include "mfd/runtime/SceneRegistry.h"
 
@@ -631,6 +632,11 @@ bool ApplyPatchToPrimitive(Primitive& primitive, const PrimitivePatch& patch)
             geometry->text = *patch.text;
             applied = true;
         }
+    }
+
+    if (TextGeometry* decoratedText = std::get_if<TextGeometry>(&primitive.geometry))
+    {
+        applied = detail::ApplyTextDecorationPatch(patch.textDecoration, decoratedText->decoration) || applied;
     }
 
     if (patch.letterSpacing.has_value())

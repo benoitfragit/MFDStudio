@@ -29,6 +29,7 @@
 #include "PolylineFillCache.h"
 #include "PolygonTriangulation.h"
 #include "TextAnchorSnap.h"
+#include "TextDecorationGeometry.h"
 #include "TextLayoutCache.h"
 
 namespace mfd
@@ -539,6 +540,83 @@ void DrawAlignedTextReserved(TextLayoutCache& cache, const float width,
                 color);
 }
 
+/** @brief Decorations of one text primitive together with the stroke they are drawn with. */
+struct TextDecorationStroke
+{
+    TextDecoration decoration {};
+    float thickness = 1.0f;
+    LineStyle lineStyle = LineStyle::Solid;
+};
+
+/** @brief Draws one decoration stroke given in text space. */
+void DrawTextDecorationSegment(const detail::TextDecorationSegment& segment,
+                               const Vector2 anchor,
+                               const Vector2 origin,
+                               const float rotationDegrees,
+                               const TextDecorationStroke& stroke,
+                               const Color color,
+                               detail::RenderWorkBudget& drawBudget)
+{
+    const std::array<Vector2, 2> points {{
+        detail::TextSpaceToScreen(segment.start, anchor, origin, rotationDegrees),
+        detail::TextSpaceToScreen(segment.end, anchor, origin, rotationDegrees)}};
+    DrawPolylineStroke(points, false, stroke.thickness, color, stroke.lineStyle, drawBudget);
+}
+
+/** @brief Draws the enabled box, cross, underlines and strikethroughs around one laid-out text. */
+void DrawTextDecorations(TextLayoutCache& layoutCache,
+                         const CachedTextLayout& layout,
+                         const Font& font,
+                         const float fontSize,
+                         const Vector2 screenPosition,
+                         const float rotationDegrees,
+                         const TextDecorationStroke& stroke,
+                         const Color color,
+                         detail::RenderWorkBudget& drawBudget)
+{
+    const Font& layoutFont = layoutCache.SelectFont(font, fontSize);
+    const std::size_t lineCount =
+        1U + static_cast<std::size_t>(std::count(layout.text.begin(), layout.text.end(), '\n'));
+    const detail::TextDecorationOutline outline = detail::BuildTextDecorationOutline(
+        layout.size, fontSize, lineCount, detail::ResolveTextLineMetrics(layoutFont, fontSize));
+    if (outline.lineCount == 0U)
+    {
+        return;
+    }
+
+    // The glyphs are drawn from the snapped anchor, so the decorations must be too.
+    const Vector2 anchor = detail::SnapTextAnchor(screenPosition);
+    if (stroke.decoration.boxed)
+    {
+        std::array<Vector2, 4> corners {};
+        for (std::size_t corner = 0U; corner < corners.size(); ++corner)
+        {
+            corners[corner] = detail::TextSpaceToScreen(outline.box[corner], anchor, layout.origin, rotationDegrees);
+        }
+        DrawPolylineStroke(corners, true, stroke.thickness, color, stroke.lineStyle, drawBudget);
+    }
+    if (stroke.decoration.crossed)
+    {
+        DrawTextDecorationSegment({outline.box[0], outline.box[2]}, anchor, layout.origin, rotationDegrees,
+                                  stroke, color, drawBudget);
+        DrawTextDecorationSegment({outline.box[1], outline.box[3]}, anchor, layout.origin, rotationDegrees,
+                                  stroke, color, drawBudget);
+    }
+    for (std::size_t line = 0U; line < outline.lineCount; ++line)
+    {
+        if (stroke.decoration.underlined)
+        {
+            DrawTextDecorationSegment(outline.underlines[line], anchor, layout.origin, rotationDegrees,
+                                      stroke, color, drawBudget);
+        }
+        if (stroke.decoration.struckThrough)
+        {
+            DrawTextDecorationSegment(outline.strikethroughs[line], anchor, layout.origin, rotationDegrees,
+                                      stroke, color, drawBudget);
+        }
+    }
+}
+
 void DrawStaticTextLayout(TextLayoutCache& layoutCache, const float strokeWidth,
                           const std::string& text,
                           const Font& font,
@@ -548,6 +626,7 @@ void DrawStaticTextLayout(TextLayoutCache& layoutCache, const float strokeWidth,
                           const Vector2 screenPosition,
                           const float rotationDegrees,
                           const Color color,
+                          const TextDecorationStroke& decorationStroke,
                           detail::RenderWorkBudget& drawBudget)
 {
     if (!drawBudget.TryConsume(detail::EstimateTextDrawWorkUnits(text)))
@@ -563,6 +642,11 @@ void DrawStaticTextLayout(TextLayoutCache& layoutCache, const float strokeWidth,
 
     DrawAlignedTextReserved(
         layoutCache, strokeWidth, layout.text, font, fontSize, letterSpacing, screenPosition, layout.origin, rotationDegrees, color);
+    if (HasTextDecoration(decorationStroke.decoration))
+    {
+        DrawTextDecorations(layoutCache, layout, font, fontSize, screenPosition, rotationDegrees,
+                            decorationStroke, color, drawBudget);
+    }
 }
 
 void DrawTimeTextLayout(TextLayoutCache& layoutCache, const float strokeWidth,
@@ -1117,16 +1201,19 @@ void Canvas2D::DrawPrimitive(const Primitive& primitive, const ReticleGroup& gro
         }
 
         const float glyphThickness = text->useStrokeThickness ? strokeThickness : 0.0f;
+        const TextDecorationStroke decorationStroke {text->decoration, strokeThickness, style.lineStyle};
         if (textLayoutCache_ != nullptr)
         {
             DrawStaticTextLayout(*textLayoutCache_, glyphThickness, text->text, font, fontSize, letterSpacing, text->align,
-                                screenPosition, -combinedTransform.rotationDegrees, strokeColor, drawBudget_);
+                                screenPosition, -combinedTransform.rotationDegrees, strokeColor, decorationStroke,
+                                drawBudget_);
         }
         else
         {
             TextLayoutCache localTextLayoutCache;
             DrawStaticTextLayout(localTextLayoutCache, glyphThickness, text->text, font, fontSize, letterSpacing, text->align,
-                                screenPosition, -combinedTransform.rotationDegrees, strokeColor, drawBudget_);
+                                screenPosition, -combinedTransform.rotationDegrees, strokeColor, decorationStroke,
+                                drawBudget_);
         }
         break;
     }

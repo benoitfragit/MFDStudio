@@ -1979,3 +1979,50 @@ TEST(SceneRegistryTests, ContainerScrollUpdatesRetainNoexceptAndRejectInvalidSta
     EXPECT_FLOAT_EQ(resolved.front().scrolling.offset.x, 0.2f);
     EXPECT_FLOAT_EQ(resolved.front().scrolling.offset.y, 0.4f);
 }
+
+TEST(SceneRegistryTests, TextDecorationPatchTogglesOnlyTheCarriedFlagsOfTextPrimitives)
+{
+    mfd::MfdDocument document;
+    document.pages.push_back(MakeRuntimePage());
+    mfd::SceneRegistry registry(std::move(document));
+
+    mfd::PrimitivePatch boxPatch;
+    boxPatch.textDecoration.boxed = true;
+    boxPatch.textDecoration.underlined = true;
+    mfd::ReticlePatch first;
+    first.primitivePatches.emplace("value", boxPatch);
+    EXPECT_TRUE(registry.ApplyReticlePatch("Radar", "textual", first));
+
+    mfd::PrimitivePatch strikePatch;
+    strikePatch.textDecoration.underlined = false;
+    strikePatch.textDecoration.struckThrough = true;
+    mfd::ReticlePatch second;
+    second.primitivePatches.emplace("value", strikePatch);
+    EXPECT_TRUE(registry.ApplyReticlePatch("Radar", "textual", second));
+
+    const auto reticles = registry.CollectPageReticlePointers("Radar");
+    const mfd::ReticleGroup* textual = FindReticle(reticles, "textual");
+    ASSERT_NE(textual, nullptr);
+    const mfd::Primitive* value = mfd::FindPrimitive(*textual, "value");
+    ASSERT_NE(value, nullptr);
+    const auto* geometry = std::get_if<mfd::TextGeometry>(&value->geometry);
+    ASSERT_NE(geometry, nullptr);
+    EXPECT_TRUE(geometry->decoration.boxed) << "an absent flag keeps its runtime value";
+    EXPECT_FALSE(geometry->decoration.crossed);
+    EXPECT_FALSE(geometry->decoration.underlined);
+    EXPECT_TRUE(geometry->decoration.struckThrough);
+}
+
+TEST(SceneRegistryTests, TextDecorationPatchIsIgnoredByPrimitivesThatAreNotText)
+{
+    mfd::MfdDocument document;
+    document.pages.push_back(MakeRuntimePage());
+    mfd::SceneRegistry registry(std::move(document));
+
+    mfd::PrimitivePatch decorationOnly;
+    decorationOnly.textDecoration.boxed = true;
+    mfd::ReticlePatch patch;
+    patch.primitivePatches.emplace("shape", decorationOnly);
+
+    EXPECT_FALSE(registry.ApplyReticlePatch("Radar", "textual", patch));
+}

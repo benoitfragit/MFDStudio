@@ -748,3 +748,52 @@ TEST(EditorApplicationInternalTests, ErasingOneTemplatePrimitiveKeepsNeighboursO
     EXPECT_EQ(editor::app::EraseTemplatePrimitive(document, sole, 0, 0), -1);
     EXPECT_TRUE(sole.primitives.empty());
 }
+
+TEST(EditorApplicationInternalTests, TemplateTextDecorationReachesMaterializedInstancesAndUndoRestoresIt)
+{
+    mfd::MfdDocument document;
+    mfd::ReticleGroup source;
+    source.id = "caption";
+    mfd::Primitive label;
+    label.id = "label";
+    label.type = mfd::PrimitiveType::Text;
+    label.geometry = mfd::TextGeometry {};
+    mfd::Primitive clock;
+    clock.type = mfd::PrimitiveType::Time;
+    clock.geometry = mfd::TimeGeometry {};
+    source.primitives = {label, clock};
+
+    auto& page = document.pages.emplace_back();
+    page.staticReticles.push_back(mfd::InstantiateReticle(source, "instance", {}, {}));
+    page.strobes.emplace_back().reticle = mfd::InstantiateReticle(source, "strobe", {}, {});
+    page.staticReticles.push_back(source); // Inline reticle with the same primitive ids.
+    std::swap(page.staticReticles[0].primitives[0], page.staticReticles[0].primitives[1]);
+    editor::UndoHistory<mfd::MfdDocument> history;
+    history.Record(document);
+
+    const mfd::TextDecoration requested {true, false, true, false};
+    editor::app::ApplyTemplateTextDecoration(document, source, 0U, requested);
+
+    EXPECT_EQ(std::get<mfd::TextGeometry>(source.primitives[0].geometry).decoration, requested);
+    EXPECT_EQ(std::get<mfd::TextGeometry>(page.staticReticles[0].primitives[1].geometry).decoration, requested);
+    EXPECT_EQ(std::get<mfd::TextGeometry>(page.strobes[0].reticle.primitives[0].geometry).decoration, requested);
+    EXPECT_EQ(std::get<mfd::TextGeometry>(page.staticReticles[1].primitives[0].geometry).decoration,
+              mfd::TextDecoration {})
+        << "an inline reticle is not an instance of the template";
+
+    const auto previous = history.Undo(document);
+    ASSERT_TRUE(previous.has_value());
+    EXPECT_EQ(std::get<mfd::TextGeometry>(previous->pages[0].strobes[0].reticle.primitives[0].geometry).decoration,
+              mfd::TextDecoration {});
+    const auto next = history.Redo(*previous);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_EQ(std::get<mfd::TextGeometry>(next->pages[0].strobes[0].reticle.primitives[0].geometry).decoration,
+              requested);
+
+    // A time primitive carries no decoration: the request changes neither it nor the text beside it.
+    const mfd::TextDecoration other {false, true, false, true};
+    editor::app::ApplyTemplateTextDecoration(document, source, 1U, other);
+    EXPECT_TRUE(std::holds_alternative<mfd::TimeGeometry>(source.primitives[1].geometry));
+    EXPECT_TRUE(std::holds_alternative<mfd::TimeGeometry>(page.strobes[0].reticle.primitives[1].geometry));
+    EXPECT_EQ(std::get<mfd::TextGeometry>(page.staticReticles[0].primitives[1].geometry).decoration, requested);
+}

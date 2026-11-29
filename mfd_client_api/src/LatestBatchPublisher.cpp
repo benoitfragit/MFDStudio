@@ -28,6 +28,7 @@
 
 #include "mfd/control/CommandClient.h"
 #include "mfd/control/internal/ExternalStreamPatch.h"
+#include "mfd/control/internal/TextDecorationPatch.h"
 #include "mfd/core/internal/CompositeKey.h"
 
 namespace mfd::client
@@ -386,6 +387,7 @@ void MergePrimitivePatchFillingNewestAbsentFields(mfd::PrimitivePatch& newest, c
     FillOptionalIfNewestAbsent(newest.lineStyle, pending.lineStyle);
     FillOptionalIfNewestAbsent(newest.text, pending.text);
     FillOptionalIfNewestAbsent(newest.letterSpacing, pending.letterSpacing);
+    mfd::detail::FillAbsentTextDecorationPatch(newest.textDecoration, pending.textDecoration);
     FillOptionalIfNewestAbsent(newest.lineStart, pending.lineStart);
     FillOptionalIfNewestAbsent(newest.lineEnd, pending.lineEnd);
     FillOptionalIfNewestAbsent(newest.radius, pending.radius);

@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "mfd/control/CommandTypes.h"
+#include "mfd/control/internal/TextDecorationPatch.h"
 #include "mfd/model/PageDefinition.h"
 #include "mfd/model/Reticle.h"
 
@@ -150,6 +151,7 @@ PrimitivePatch BuildPrimitivePatch(const Primitive& current, const Primitive* ba
     {
         patch.text = textGeometry->text;
         patch.letterSpacing = textGeometry->letterSpacing;
+        patch.textDecoration = mfd::detail::MakeTextDecorationPatch(textGeometry->decoration);
     }
     else if (const auto* timeGeometry = std::get_if<TimeGeometry>(&current.geometry))
     {
