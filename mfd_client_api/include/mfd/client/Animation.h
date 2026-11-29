@@ -483,6 +483,28 @@ public:
     void SetText(std::string value);
     void SetLetterSpacing(float letterSpacing);
     /**
+     * @brief Draws or removes the rectangle surrounding the text.
+     * @param boxed `true` to draw the box with the stroke color, thickness and line style of the primitive.
+     * @note The four decoration setters are independent: each one leaves the other decorations as authored
+     * or as last set.
+     */
+    void SetBoxed(bool boxed);
+    /**
+     * @brief Draws or removes both diagonals of the rectangle surrounding the text.
+     * @param crossed `true` to draw the cross.
+     */
+    void SetCrossed(bool crossed);
+    /**
+     * @brief Draws or removes the line under each text line.
+     * @param underlined `true` to underline the text.
+     */
+    void SetUnderlined(bool underlined);
+    /**
+     * @brief Draws or removes the line through the middle of each text line.
+     * @param struckThrough `true` to strike the text through.
+     */
+    void SetStruckThrough(bool struckThrough);
+    /**
      * @brief Reads the effective text content: user override, else authored baseline.
      * @return View over the currently effective text content.
      *

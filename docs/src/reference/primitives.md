@@ -64,6 +64,13 @@ primitives can always be patched directly through the generated client API.
   pixel minimum). The renderer keeps these centerlines in bounded glyph atlases;
   unusually wide strokes transparently use the compatible per-glyph fallback.
   Omit the option or set it to false for the natural filled font.
+  A `text` primitive also accepts four optional boolean decorations, combinable
+  and all `false` when omitted: `boxed` (rectangle around the text), `crossed`
+  (both diagonals of that rectangle), `underlined` (line under each text line)
+  and `struckThrough` (line through the middle of each text line). They follow
+  the transform of the text and use its stroke color, effective `lineWidth`
+  (one screen pixel minimum) and line style. The rectangle is derived from the
+  measured text, so it resizes when the text content changes at runtime.
 - **`line`** — `start` (alias `from`), `end` (alias `to`).
 - **`circle`** — `radius`.
 - **`ring`** — `outerRadius` (alias `radius`), `innerRadius` (alias

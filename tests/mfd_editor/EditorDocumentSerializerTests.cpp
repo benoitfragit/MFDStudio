@@ -1715,3 +1715,66 @@ TEST(EditorDocumentSerializerTests, RemovingTemplateMaskSurvivesPageAndStrobeRel
     ASSERT_EQ(loaded.pages.size(), 1U);
     EXPECT_NO_THROW(editor::SerializePageToJsonString(loaded.pages.front(), loaded.reticleLibrary, layout, 0));
 }
+
+TEST(EditorDocumentSerializerTests, TextDecorationsRoundTripAndStayAbsentFromUndecoratedText)
+{
+    ScopedTempDir folder;
+    const auto file = folder.Path() / "caption.json";
+    {
+        std::ofstream output(file);
+        output << R"({"id":"caption","elements":[{"type":"text","text":"UTC"},
+                     {"type":"text","text":"LOCK","boxed":true,"struckThrough":true}]})";
+    }
+    const mfd::JsonLoader loader;
+    auto reticle = loader.LoadReticleAssets(folder.Path()).at("caption");
+    ASSERT_EQ(reticle.primitives.size(), 2U);
+    auto& plain = std::get<mfd::TextGeometry>(reticle.primitives[0].geometry);
+    const auto& decorated = std::get<mfd::TextGeometry>(reticle.primitives[1].geometry);
+    EXPECT_FALSE(mfd::HasTextDecoration(plain.decoration));
+    EXPECT_TRUE(decorated.decoration.boxed);
+    EXPECT_FALSE(decorated.decoration.crossed);
+    EXPECT_FALSE(decorated.decoration.underlined);
+    EXPECT_TRUE(decorated.decoration.struckThrough);
+
+    const auto saved = nlohmann::json::parse(editor::SerializeReticleTemplateToJsonString(reticle));
+    for (const char* key : {"boxed", "crossed", "underlined", "struckThrough"})
+    {
+        EXPECT_FALSE(saved.at("elements")[0].contains(key)) << key;
+    }
+    EXPECT_EQ(saved.at("elements")[1].at("boxed"), true);
+    EXPECT_EQ(saved.at("elements")[1].at("struckThrough"), true);
+    EXPECT_FALSE(saved.at("elements")[1].contains("crossed"));
+    EXPECT_FALSE(saved.at("elements")[1].contains("underlined"));
+
+    plain.decoration.crossed = true;
+    plain.decoration.underlined = true;
+    {
+        std::ofstream output(file);
+        output << editor::SerializeReticleTemplateToJsonString(reticle);
+    }
+    const auto reloaded = loader.LoadReticleAssets(folder.Path()).at("caption");
+    const auto instance = mfd::InstantiateReticle(reloaded, "instance", {}, {});
+    const mfd::TextDecoration expected {false, true, true, false};
+    EXPECT_EQ(std::get<mfd::TextGeometry>(instance.primitives[0].geometry).decoration, expected);
+    EXPECT_EQ(std::get<mfd::TextGeometry>(instance.primitives[1].geometry).decoration, decorated.decoration);
+}
+
+TEST(EditorDocumentSerializerTests, RejectsTextDecorationFlagsThatAreNotBooleans)
+{
+    ScopedTempDir folder;
+    const auto file = folder.Path() / "invalid.json";
+    for (const char* key : {"boxed", "crossed", "underlined", "struckThrough"})
+    {
+        for (const nlohmann::json& invalid : nlohmann::json::array({0, 1, 0.5, "true", nullptr}))
+        {
+            const nlohmann::json element {{"type", "text"}, {key, invalid}};
+            const nlohmann::json asset {{"id", "invalid"}, {"elements", nlohmann::json::array({element})}};
+            {
+                std::ofstream output(file);
+                output << asset;
+            }
+            EXPECT_THROW(mfd::JsonLoader().LoadReticleAssets(folder.Path()), std::runtime_error)
+                << key << " " << invalid;
+        }
+    }
+}

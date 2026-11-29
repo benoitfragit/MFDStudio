@@ -9,6 +9,7 @@
  */
 
 #include "mfd/control/internal/ColorUpdate.h"
+#include "mfd/control/internal/TextDecorationPatch.h"
 
 #include "mfd/client/Animation.h"
 
@@ -170,6 +171,7 @@ bool Equal(const mfd::PrimitivePatch& lhs, const mfd::PrimitivePatch& rhs)
            EqualOptional(lhs.lineStyle, rhs.lineStyle) &&
            EqualOptional(lhs.text, rhs.text) &&
            EqualOptional(lhs.letterSpacing, rhs.letterSpacing) &&
+           mfd::detail::EqualTextDecorationPatch(lhs.textDecoration, rhs.textDecoration) &&
            EqualOptional(lhs.lineStart, rhs.lineStart) &&
            EqualOptional(lhs.lineEnd, rhs.lineEnd) &&
            EqualOptional(lhs.radius, rhs.radius) &&
@@ -285,6 +287,7 @@ mfd::PrimitivePatch BuildDeltaPrimitivePatch(const mfd::PrimitivePatch& desired,
     CopyChangedOptionalField(desired.lineStyle, previous.lineStyle, delta.lineStyle);
     CopyChangedOptionalField(desired.text, previous.text, delta.text);
     CopyChangedOptionalField(desired.letterSpacing, previous.letterSpacing, delta.letterSpacing);
+    mfd::detail::CopyChangedTextDecorationPatch(desired.textDecoration, previous.textDecoration, delta.textDecoration);
     CopyChangedOptionalField(desired.lineStart, previous.lineStart, delta.lineStart);
     CopyChangedOptionalField(desired.lineEnd, previous.lineEnd, delta.lineEnd);
     CopyChangedOptionalField(desired.radius, previous.radius, delta.radius);
@@ -1137,6 +1140,30 @@ void TextHandle::SetText(std::string value)
 void TextHandle::SetLetterSpacing(const float letterSpacing)
 {
     Patch().letterSpacing = letterSpacing;
+    MarkDirty();
+}
+
+void TextHandle::SetBoxed(const bool boxed)
+{
+    Patch().textDecoration.boxed = boxed;
+    MarkDirty();
+}
+
+void TextHandle::SetCrossed(const bool crossed)
+{
+    Patch().textDecoration.crossed = crossed;
+    MarkDirty();
+}
+
+void TextHandle::SetUnderlined(const bool underlined)
+{
+    Patch().textDecoration.underlined = underlined;
+    MarkDirty();
+}
+
+void TextHandle::SetStruckThrough(const bool struckThrough)
+{
+    Patch().textDecoration.struckThrough = struckThrough;
     MarkDirty();
 }
 

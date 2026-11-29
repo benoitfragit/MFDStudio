@@ -187,6 +187,76 @@ ForegroundSpan ComputeForegroundSpan(const mfd::Rgba32Framebuffer& framebuffer,
 
     return span;
 }
+/** @brief Bounding box of the green ink of one frame; invalid when nothing was drawn. */
+struct InkBounds
+{
+    int minX = kRenderSize;
+    int minY = kRenderSize;
+    int maxX = -1;
+    int maxY = -1;
+
+    [[nodiscard]] bool valid() const noexcept
+    {
+        return maxX >= minX && maxY >= minY;
+    }
+};
+
+bool IsInk(const mfd::Rgba32Framebuffer& framebuffer, const int x, const int y)
+{
+    const mfd::Rgba8Pixel& pixel = framebuffer.pixels.at(
+        static_cast<std::size_t>(y) * static_cast<std::size_t>(framebuffer.width) + static_cast<std::size_t>(x));
+    return pixel.g > 80U && pixel.g > pixel.r + 30U && pixel.g > pixel.b + 30U;
+}
+
+InkBounds ComputeInkBounds(const mfd::Rgba32Framebuffer& framebuffer)
+{
+    InkBounds bounds;
+    for (int y = 0; y < framebuffer.height; ++y)
+    {
+        for (int x = 0; x < framebuffer.width; ++x)
+        {
+            if (IsInk(framebuffer, x, y))
+            {
+                bounds.minX = std::min(bounds.minX, x);
+                bounds.maxX = std::max(bounds.maxX, x);
+                bounds.minY = std::min(bounds.minY, y);
+                bounds.maxY = std::max(bounds.maxY, y);
+            }
+        }
+    }
+    return bounds;
+}
+
+/** @brief Longest run of consecutive ink pixels found on one framebuffer row. */
+int LongestInkRunOnRow(const mfd::Rgba32Framebuffer& framebuffer, const int y)
+{
+    int longest = 0;
+    int current = 0;
+    for (int x = 0; x < framebuffer.width; ++x)
+    {
+        current = IsInk(framebuffer, x, y) ? current + 1 : 0;
+        longest = std::max(longest, current);
+    }
+    return longest;
+}
+
+/** @brief Longest horizontal ink run found on any row of an inclusive row range. */
+int LongestInkRunInRows(const mfd::Rgba32Framebuffer& framebuffer, const int firstRow, const int lastRow)
+{
+    int longest = 0;
+    for (int y = std::max(0, firstRow); y <= std::min(framebuffer.height - 1, lastRow); ++y)
+    {
+        longest = std::max(longest, LongestInkRunOnRow(framebuffer, y));
+    }
+    return longest;
+}
+
+mfd::ReticleGroup MakeDecoratedTextReticle(const mfd::TextDecoration& decoration)
+{
+    mfd::ReticleGroup reticle = MakeAlignedTextReticle("TXT", mfd::Align::Center, {});
+    std::get<mfd::TextGeometry>(reticle.primitives.front().geometry).decoration = decoration;
+    return reticle;
+}
 } // namespace
 
 TEST(CanvasTextRenderTests, TextAndTimePrimitivesStillRenderVisiblePixels)
@@ -537,4 +607,94 @@ TEST(CanvasTextRenderTests, WideStrokeUsesLegacyTextureFallback)
     renderer.Clear();
     UnloadFont(font);
     CloseWindow();
+}
+
+TEST(CanvasTextRenderTests, TextDecorationsDrawBoxCrossUnderlineAndStrikethroughAroundTheGlyphs)
+{
+    SetConfigFlags(FLAG_WINDOW_HIDDEN);
+    InitWindow(kRenderSize, kRenderSize, "mfd_canvas_text_decoration_tests");
+    ASSERT_TRUE(IsWindowReady());
+
+    mfd::TextLayoutCache cache;
+    const auto plainFrame = RenderReticle(MakeDecoratedTextReticle({}), cache);
+    const auto boxedFrame = RenderReticle(MakeDecoratedTextReticle({true, false, false, false}), cache);
+    const auto crossedFrame = RenderReticle(MakeDecoratedTextReticle({false, true, false, false}), cache);
+    const auto underlinedFrame = RenderReticle(MakeDecoratedTextReticle({false, false, true, false}), cache);
+    const auto struckFrame = RenderReticle(MakeDecoratedTextReticle({false, false, false, true}), cache);
+    const auto allFrame = RenderReticle(MakeDecoratedTextReticle({true, true, true, true}), cache);
+    const auto plainAgainFrame = RenderReticle(MakeDecoratedTextReticle({}), cache);
+
+    CloseWindow();
+
+    const InkBounds plain = ComputeInkBounds(plainFrame);
+    const InkBounds boxed = ComputeInkBounds(boxedFrame);
+    const InkBounds crossed = ComputeInkBounds(crossedFrame);
+    const InkBounds underlined = ComputeInkBounds(underlinedFrame);
+    const InkBounds struck = ComputeInkBounds(struckFrame);
+    ASSERT_TRUE(plain.valid());
+    ASSERT_TRUE(boxed.valid());
+    const int textWidth = plain.maxX - plain.minX + 1;
+
+    EXPECT_EQ(CountDifferentPixels(plainFrame, plainAgainFrame), 0U) << "undecorated text is unchanged";
+
+    // The box encloses the glyphs on its four sides with closed horizontal edges.
+    EXPECT_LT(boxed.minX, plain.minX);
+    EXPECT_GT(boxed.maxX, plain.maxX);
+    EXPECT_LT(boxed.minY, plain.minY);
+    EXPECT_GT(boxed.maxY, plain.maxY);
+    const int boxWidth = boxed.maxX - boxed.minX + 1;
+    EXPECT_GE(LongestInkRunOnRow(boxedFrame, boxed.minY), boxWidth - 2);
+    EXPECT_GE(LongestInkRunOnRow(boxedFrame, boxed.maxY), boxWidth - 2);
+
+    // The cross joins the corners of the same rectangle.
+    EXPECT_NEAR(crossed.minX, boxed.minX, 1);
+    EXPECT_NEAR(crossed.maxX, boxed.maxX, 1);
+    EXPECT_NEAR(crossed.minY, boxed.minY, 1);
+    EXPECT_NEAR(crossed.maxY, boxed.maxY, 1);
+    EXPECT_LT(LongestInkRunOnRow(crossedFrame, crossed.minY), boxWidth / 2) << "a cross has no horizontal edge";
+
+    // The underline runs under the glyphs across the text width without widening the text.
+    EXPECT_GT(underlined.maxY, plain.maxY);
+    EXPECT_EQ(underlined.minY, plain.minY);
+    EXPECT_LT(underlined.maxY, boxed.maxY + 1) << "the underline stays inside the box";
+    EXPECT_GE(LongestInkRunOnRow(underlinedFrame, underlined.maxY), textWidth - 2);
+
+    // The strikethrough crosses the glyphs between their top and bottom.
+    EXPECT_EQ(struck.minY, plain.minY);
+    EXPECT_EQ(struck.maxY, plain.maxY);
+    EXPECT_GE(LongestInkRunInRows(struckFrame, plain.minY + 1, plain.maxY - 1), textWidth - 2);
+    EXPECT_LT(LongestInkRunInRows(plainFrame, plain.minY + 1, plain.maxY - 1), textWidth - 2);
+
+    // Combining the four decorations keeps the box extent.
+    const InkBounds all = ComputeInkBounds(allFrame);
+    EXPECT_EQ(all.minX, boxed.minX);
+    EXPECT_EQ(all.maxX, boxed.maxX);
+    EXPECT_EQ(all.minY, boxed.minY);
+    EXPECT_EQ(all.maxY, boxed.maxY);
+}
+
+TEST(CanvasTextRenderTests, TextDecorationsRotateWithTheText)
+{
+    SetConfigFlags(FLAG_WINDOW_HIDDEN);
+    InitWindow(kRenderSize, kRenderSize, "mfd_canvas_text_decoration_rotation_tests");
+    ASSERT_TRUE(IsWindowReady());
+
+    mfd::TextLayoutCache cache;
+    mfd::ReticleGroup upright = MakeDecoratedTextReticle({true, false, false, false});
+    mfd::ReticleGroup turned = upright;
+    turned.primitives.front().transform.rotationDegrees = 90.0f;
+    const auto uprightFrame = RenderReticle(upright, cache);
+    const auto turnedFrame = RenderReticle(turned, cache);
+
+    CloseWindow();
+
+    const InkBounds uprightBounds = ComputeInkBounds(uprightFrame);
+    const InkBounds turnedBounds = ComputeInkBounds(turnedFrame);
+    ASSERT_TRUE(uprightBounds.valid());
+    ASSERT_TRUE(turnedBounds.valid());
+    const int uprightWidth = uprightBounds.maxX - uprightBounds.minX;
+    const int uprightHeight = uprightBounds.maxY - uprightBounds.minY;
+    ASSERT_GT(uprightWidth, uprightHeight + 4) << "the label must be wider than tall for this check";
+    EXPECT_NEAR(turnedBounds.maxX - turnedBounds.minX, uprightHeight, 2);
+    EXPECT_NEAR(turnedBounds.maxY - turnedBounds.minY, uprightWidth, 2);
 }

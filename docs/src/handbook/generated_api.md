@@ -132,6 +132,7 @@ ui.Initialize();
 
 page1.page1Ownship.SetVisible(true);
 page1.page1Ownship.AircraftLabel().SetText("OWN");
+page1.page1Ownship.AircraftLabel().SetBoxed(true);
 page1.mfdTutorialCircle.Primitive01().SetRadius(0.18f);
 
 const mfd::CommandBatch batch = ui.BuildCommandBatch(1);
@@ -253,6 +254,9 @@ Important consequences:
 Allocation behavior stays explicit:
 
 - text getters return `std::string_view`
+- an exposed `text` primitive (`TextHandle`) offers `SetBoxed`, `SetCrossed`,
+  `SetUnderlined` and `SetStruckThrough`. Each setter sends only its own flag:
+  the other decorations keep their authored or last published value
 - point-list getters return `const std::vector<mfd::Vec2>&`
 - copy into an owning container only if you must keep the value after a later
   mutating call on the same handle

@@ -2334,6 +2334,8 @@ TEST(LatestBatchPublisherTests, CoalescesPresetCustomTransitionsWithoutStaleColo
             else older.patch.color = mfd::ColorRgba {10, 20, 30, 200};
             older.patch.primitivePatches["area"].color = mfd::ColorRgba {1, 2, 3, 4};
             older.patch.primitivePatches["area"].fillColorPreset = mfd::ColorPreset::Yellow;
+            older.patch.primitivePatches["area"].textDecoration.boxed = true;
+            older.patch.primitivePatches["area"].textDecoration.underlined = true;
             auto pending = MakeBatch(2);
             pending.commands.push_back(older);
             EXPECT_TRUE(publisher.SubmitLatest(std::move(pending)));
@@ -2346,6 +2348,8 @@ TEST(LatestBatchPublisherTests, CoalescesPresetCustomTransitionsWithoutStaleColo
                 newer.patch.color = mfd::ColorRgba {120, 50, 180, 150};
             }
             newer.patch.primitivePatches["area"].colorPreset = mfd::ColorPreset::Red;
+            newer.patch.primitivePatches["area"].textDecoration.underlined = false;
+            newer.patch.primitivePatches["area"].textDecoration.struckThrough = true;
             auto latest = MakeBatch(3);
             latest.commands.push_back(newer);
             EXPECT_TRUE(publisher.SubmitLatest(std::move(latest)));
@@ -2365,6 +2369,10 @@ TEST(LatestBatchPublisherTests, CoalescesPresetCustomTransitionsWithoutStaleColo
             EXPECT_EQ(area.colorPreset, mfd::ColorPreset::Red);
             EXPECT_FALSE(area.color);
             EXPECT_EQ(area.fillColorPreset, mfd::ColorPreset::Yellow);
+            EXPECT_EQ(area.textDecoration.boxed, true);
+            EXPECT_EQ(area.textDecoration.underlined, false);
+            EXPECT_EQ(area.textDecoration.struckThrough, true);
+            EXPECT_FALSE(area.textDecoration.crossed.has_value());
         }
     }
 }

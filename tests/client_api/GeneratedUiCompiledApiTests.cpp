@@ -851,3 +851,34 @@ TEST(GeneratedUiCompiledApiTests, GeneratedColorTransitionsReachSendBatchWithExa
     ASSERT_TRUE(customFill.fillColor);
     EXPECT_EQ(customFill.fillColor->a, 120);
 }
+
+TEST(GeneratedUiCompiledApiTests, ExposedTextPrimitiveOffersDecorationSettersInTheGeneratedApi)
+{
+    generated_ui_fixture::GeneratedUiFixture ui;
+    auto& track = ui.Radar().DynamicGeometryTemplate().Create();
+    track.TrackLabel().SetBoxed(true);
+    track.TrackLabel().SetCrossed(true);
+    track.TrackLabel().SetUnderlined(false);
+    track.TrackLabel().SetStruckThrough(true);
+
+    const mfd::CommandBatch batch = ui.BuildCommandBatch(3U);
+    const auto* upsert = FindCommand<mfd::UpsertDynamicReticlesCommand>(batch.commands);
+    ASSERT_NE(upsert, nullptr);
+    ASSERT_EQ(upsert->reticles.size(), 1U);
+
+    std::size_t decoratedPrimitives = 0U;
+    for (const auto& entry : upsert->reticles.front().patch.primitivePatchesById)
+    {
+        const mfd::TextDecorationPatch& decoration = entry.second.textDecoration;
+        if (!decoration.boxed.has_value())
+        {
+            continue;
+        }
+        ++decoratedPrimitives;
+        EXPECT_EQ(decoration.boxed, true);
+        EXPECT_EQ(decoration.crossed, true);
+        EXPECT_EQ(decoration.underlined, false);
+        EXPECT_EQ(decoration.struckThrough, true);
+    }
+    EXPECT_EQ(decoratedPrimitives, 1U);
+}

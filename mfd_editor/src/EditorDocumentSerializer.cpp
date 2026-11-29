@@ -444,6 +444,27 @@ void WritePrimitiveStyleFields(json& node, const mfd::Primitive& primitive)
     }
 }
 
+/** @brief Writes only the enabled decoration flags so undecorated text keeps its historical JSON. */
+void WriteTextDecoration(json& node, const mfd::TextDecoration& decoration)
+{
+    if (decoration.boxed)
+    {
+        node["boxed"] = true;
+    }
+    if (decoration.crossed)
+    {
+        node["crossed"] = true;
+    }
+    if (decoration.underlined)
+    {
+        node["underlined"] = true;
+    }
+    if (decoration.struckThrough)
+    {
+        node["struckThrough"] = true;
+    }
+}
+
 void WritePrimitiveGeometry(json& node, const mfd::Primitive& primitive, const std::filesystem::path& baseFolder)
 {
     if (const auto* text = std::get_if<mfd::TextGeometry>(&primitive.geometry))
@@ -454,6 +475,7 @@ void WritePrimitiveGeometry(json& node, const mfd::Primitive& primitive, const s
         {
             node["useStrokeThickness"] = true;
         }
+        WriteTextDecoration(node, text->decoration);
         if (std::abs(text->letterSpacing - mfd::kDefaultTextLetterSpacing) >= 0.0001f)
         {
             node["letterSpacing"] = text->letterSpacing;

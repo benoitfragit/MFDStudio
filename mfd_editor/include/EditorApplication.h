@@ -381,6 +381,13 @@ private:
     void EditPointArrayField(const char* label, mfd::Vec2& value);
     /** @brief Edits one time-format field and only commits complete supported directives when editing finishes. */
     void EditGlyphStroke(mfd::ReticleGroup& source, const mfd::Primitive& primitive, bool enabled);
+    /**
+     * @brief Edits the stroke width shared by glyph strokes and text decorations, as one undo gesture.
+     * @param glyphStrokeEnabled Glyph-stroke state to preserve while the width changes.
+     */
+    void EditTextStrokeThickness(mfd::ReticleGroup& source, const mfd::Primitive& primitive, bool glyphStrokeEnabled);
+    /** @brief Draws the box, cross, underline and strikethrough toggles of the selected template text. */
+    void EditTextDecoration(mfd::ReticleGroup& source, const mfd::TextDecoration& decoration);
     void EditTimeFormatField(const std::string& label, const char* tooltip, mfd::TimeGeometry& geometry, int index);
     enum class InspectorStringField { Value, StrobeName, PrimitiveId };
     void EditInspectorString(const char* label, std::string& value, int index,

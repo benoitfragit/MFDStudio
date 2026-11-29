@@ -35,6 +35,7 @@
 #include "mfd/control/CommandTransport.h"
 #include "mfd/control/CommandTypes.h"
 #include "mfd/control/internal/ExternalStreamPatch.h"
+#include "mfd/control/internal/TextDecorationPatch.h"
 #include "mfd/control/FeedbackTransport.h"
 #include "mfd/control/StrobeFeedback.h"
 #include "mfd/control/WindowFeedback.h"
@@ -243,6 +244,7 @@ void MergePrimitivePatch(PrimitivePatch& target, const PrimitivePatch& source)
     {
         target.letterSpacing = source.letterSpacing;
     }
+    detail::OverrideTextDecorationPatch(target.textDecoration, source.textDecoration);
     if (source.lineStart.has_value())
     {
         target.lineStart = source.lineStart;

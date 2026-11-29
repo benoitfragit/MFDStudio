@@ -946,3 +946,64 @@ TEST(ColorPresetTests, InvalidClientPatchCannotSerialize)
     batch.commands.front() = update;
     EXPECT_THROW(mfd::SerializeCommandBatch(batch), std::runtime_error);
 }
+
+TEST(CommandTypesTests, TextDecorationFlagsRoundTripIndependently)
+{
+    mfd::PrimitivePatch primitivePatch;
+    primitivePatch.textDecoration.boxed = true;
+    primitivePatch.textDecoration.underlined = false;
+
+    mfd::ReticlePatch patch;
+    patch.primitivePatchesById.emplace(55U, primitivePatch);
+
+    mfd::CommandBatch batch;
+    batch.sequence = 4U;
+    batch.commands.push_back(mfd::UpdateReticleCommand {
+        mfd::StaticReticleHandle {"Radar", "heading_box", 11U, 22U},
+        patch});
+
+    const auto decoded = mfd::DeserializeCommandBatch(mfd::SerializeCommandBatch(batch));
+
+    ASSERT_TRUE(decoded.has_value());
+    const auto* update = std::get_if<mfd::UpdateReticleCommand>(&decoded->commands.front());
+    ASSERT_NE(update, nullptr);
+    const mfd::TextDecorationPatch& decoration = update->patch.primitivePatchesById.at(55U).textDecoration;
+    ASSERT_TRUE(decoration.boxed.has_value());
+    EXPECT_TRUE(*decoration.boxed);
+    ASSERT_TRUE(decoration.underlined.has_value());
+    EXPECT_FALSE(*decoration.underlined);
+    EXPECT_FALSE(decoration.crossed.has_value());
+    EXPECT_FALSE(decoration.struckThrough.has_value());
+}
+
+TEST(CommandTypesTests, PatchWithoutTextDecorationKeepsEveryFlagAbsentOnTheWire)
+{
+    mfd::transport::CommandEnvelope envelope;
+    auto* update = envelope.add_commands()->mutable_update_reticle();
+    update->mutable_target()->set_page_id(11U);
+    update->mutable_target()->set_reticle_id(22U);
+    auto* primitive = &(*update->mutable_patch()->mutable_primitive_patches_by_id())[33U];
+    primitive->set_text("123");
+
+    const auto decoded = DeserializeEnvelope(envelope);
+
+    ASSERT_TRUE(decoded.has_value());
+    const auto* command = std::get_if<mfd::UpdateReticleCommand>(&decoded->commands.front());
+    ASSERT_NE(command, nullptr);
+    const mfd::TextDecorationPatch& decoration = command->patch.primitivePatchesById.at(33U).textDecoration;
+    EXPECT_FALSE(decoration.boxed.has_value());
+    EXPECT_FALSE(decoration.crossed.has_value());
+    EXPECT_FALSE(decoration.underlined.has_value());
+    EXPECT_FALSE(decoration.struckThrough.has_value());
+
+    primitive->set_text_crossed(true);
+    primitive->set_text_struck_through(true);
+    const auto decorated = DeserializeEnvelope(envelope);
+    ASSERT_TRUE(decorated.has_value());
+    const auto* decoratedCommand = std::get_if<mfd::UpdateReticleCommand>(&decorated->commands.front());
+    ASSERT_NE(decoratedCommand, nullptr);
+    const mfd::TextDecorationPatch& flags = decoratedCommand->patch.primitivePatchesById.at(33U).textDecoration;
+    EXPECT_EQ(flags.crossed, true);
+    EXPECT_EQ(flags.struckThrough, true);
+    EXPECT_FALSE(flags.boxed.has_value());
+}

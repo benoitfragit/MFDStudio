@@ -229,6 +229,8 @@ You can type into one text primitive and select the next without pressing Enter.
 
 For a selected **Line**, the blue **1** marks **Start** and the amber **2** marks **End**. Drag the original handles to edit the line. Toggle **Show endpoint markers** in the inspector to hide the numbers.
 
+A text primitive offers four **Decorations** toggles in **Stroke & fill**: **Box**, **Cross**, **Underline** and **Strikethrough**. They can be combined, follow the text when it moves, rotates or changes content, and are drawn with the stroke color. When a decoration is enabled and **Use stroke thickness** is off, a **Thickness** field sets the width of the decoration lines. Each toggle is one undo step and updates the page and strobe instances of the template.
+
 Primitive IDs must be unique within a template. Press Enter or leave the ID field to commit a rename. The editor updates clipping references and the loaded page and strobe instances. In a widget working visual, **Apply edited visual** commits the corresponding binding names.
 
 Use the trash icon on a primitive’s row, or press **Del** while the primitive is selected, to delete it. **Del** removes only that primitive; the whole template is deleted only when the template itself is selected. If you remove the selected primitive, the inspector returns to the template. Undo restores the deleted primitive. When applying an edited widget visual, bindings to deleted primitives are removed; surviving bindings are retained.

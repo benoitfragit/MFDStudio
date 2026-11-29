@@ -405,17 +405,48 @@ std::string InvalidTimeFormatMessage(const std::string_view format)
 }
 }
 
+void EditorApplication::EditTextDecoration(mfd::ReticleGroup& source, const mfd::TextDecoration& decoration)
+{
+    mfd::TextDecoration requested = decoration;
+    ImGui::TextDisabled("Decorations");
+    ImGui::Checkbox("Box", &requested.boxed);
+    ShowItemTooltip("Draw a rectangle around the text with the stroke color and thickness.");
+    ImGui::SameLine();
+    ImGui::Checkbox("Cross", &requested.crossed);
+    ShowItemTooltip("Draw both diagonals of the rectangle surrounding the text.");
+    ImGui::Checkbox("Underline", &requested.underlined);
+    ShowItemTooltip("Draw a line under each text line.");
+    ImGui::SameLine();
+    ImGui::Checkbox("Strikethrough", &requested.struckThrough);
+    ShowItemTooltip("Draw a line through the middle of each text line.");
+    if (requested != decoration)
+    {
+        PushUndoSnapshot();
+        editor::app::ApplyTemplateTextDecoration(
+            documentState_.loaded.document, source,
+            static_cast<std::size_t>(documentState_.selection.primitiveIndex), requested);
+    }
+}
+
 void EditorApplication::EditGlyphStroke(mfd::ReticleGroup& source, const mfd::Primitive& primitive, bool enabled)
 {
-    float width = primitive.style.thickness;
     const auto index = static_cast<std::size_t>(documentState_.selection.primitiveIndex);
     if (ImGui::Checkbox("Use stroke thickness", &enabled))
     {
         PushUndoSnapshot();
-        editor::app::ApplyTemplateGlyphStroke(documentState_.loaded.document, source, index, enabled, width);
+        editor::app::ApplyTemplateGlyphStroke(documentState_.loaded.document, source, index, enabled,
+                                              primitive.style.thickness);
     }
     ShowItemTooltip("Draw this font along its centerlines with a width independent of Font size.");
-    if (!enabled) return;
+    if (enabled)
+    {
+        EditTextStrokeThickness(source, primitive, true);
+    }
+}
+
+void EditorApplication::EditTextStrokeThickness(mfd::ReticleGroup& source, const mfd::Primitive& primitive,
+                                                const bool glyphStrokeEnabled)
+{
     if (source.overrides.thickness)
     {
         ImGui::TextDisabled("Thickness %.4f (reticle default)", static_cast<double>(*source.overrides.thickness));
@@ -423,6 +454,8 @@ void EditorApplication::EditGlyphStroke(mfd::ReticleGroup& source, const mfd::Pr
         return;
     }
 
+    float width = primitive.style.thickness;
+    const auto index = static_cast<std::size_t>(documentState_.selection.primitiveIndex);
     const ImGuiID gesture = ImGui::GetID("GlyphThicknessUndo");
     ImGuiStorage* storage = ImGui::GetStateStorage();
     const bool changed = ImGui::DragFloat("Thickness", &width, 0.0001f, 0.0001f, 0.25f, "%.4f",
@@ -435,9 +468,9 @@ void EditorApplication::EditGlyphStroke(mfd::ReticleGroup& source, const mfd::Pr
             PushUndoSnapshot();
             storage->SetBool(gesture, true);
         }
-        editor::app::ApplyTemplateGlyphStroke(documentState_.loaded.document, source, index, true, width);
+        editor::app::ApplyTemplateGlyphStroke(documentState_.loaded.document, source, index, glyphStrokeEnabled, width);
     }
-    ShowItemTooltip("Glyph stroke width in logical page units. Ctrl+click to enter a precise value.");
+    ShowItemTooltip("Width of the glyph strokes and text decorations, in logical page units. Ctrl+click to enter a precise value.");
 }
 
 bool EditorApplication::FinishInspectorStringEdit()
@@ -4102,6 +4135,14 @@ void EditorApplication::DrawLibraryPrimitiveInspector()
     if (textStyle || timeStyle)
     {
         EditGlyphStroke(*reticle, *primitive, textStyle ? textStyle->useStrokeThickness : timeStyle->useStrokeThickness);
+    }
+    if (textStyle)
+    {
+        EditTextDecoration(*reticle, textStyle->decoration);
+        if (!textStyle->useStrokeThickness && mfd::HasTextDecoration(textStyle->decoration))
+        {
+            EditTextStrokeThickness(*reticle, *primitive, false);
+        }
     }
     else
     {

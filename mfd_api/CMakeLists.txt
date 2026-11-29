@@ -200,6 +200,7 @@ set(MFD_RENDER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/render/PolylineFillCache.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/render/PolygonTriangulation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/render/RenderTextureUtils.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/render/TextDecorationGeometry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/render/TextLayoutCache.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/render/WindowBranding.cpp)
 
