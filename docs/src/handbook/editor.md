@@ -151,12 +151,21 @@ The **Pages** and **Reticle library** headers show live counts of entries passin
 the current filter, and a line near the filter surfaces pending validation
 problems (click it to open the Problems panel).
 
-The filter box matches page and reticle names by default. Prefix the text to aim
-one section:
+The filter box matches page and reticle names by default; on an API LEVEL 1
+Window it also matches container names and identifiers and widget identifiers.
+Prefix the text to aim one section:
 
 - `page:` - pages only
 - `reticle:` - reticles only
 - `problem:` - only entries that still have validation issues
+- `container:` - containers only (API LEVEL 1)
+- `widget:` - widgets only (API LEVEL 1)
+
+In the **Containers** tree a matching container is listed with its whole
+content and the containers that own it; a matching widget is listed with the
+chain of containers that owns it, and those branches are opened while the
+filter is active. The **Widgets** list shows the same matches. Filtering never
+changes the document and is not an Undo step.
 
 The branch holding the current selection stays expanded, and the first filtered
 match opens automatically so results never hide behind a collapsed page.
