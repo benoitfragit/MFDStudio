@@ -42,6 +42,7 @@
 #include "EditorReticleUsageHighlightService.h"
 #include "EditorReticleRenameService.h"
 #include "internal/application/EditorApplicationState.h"
+#include "internal/application/EditorContainerTreeView.h"
 #include "internal/application/EditorWidgetPreviewController.h"
 #include "mfd/io/JsonLoader.h"
 #include "mfd/model/Reticle.h"
@@ -880,6 +881,8 @@ private:
     editor::app::LayoutState layoutState_ {};
     /** @brief Session-only semantic interaction state used by the page-preview widget test mode. */
     editor::app::EditorWidgetPreviewController widgetPreviewController_ {};
+    /** @brief Container hierarchy of the active Page as listed by the sidebar; rebuilt once per sidebar draw. */
+    editor::app::ContainerTreeView containerTreeView_ {};
     /** @brief Optional LEVEL 1 editor/runtime DLL owner; never loaded for LEVEL 0 Windows. */
     mfd::api1::ContainerEditorHost containerEditorHost_ {};
     mfd::api1::WidgetEditorHost widgetEditorHost_ {};

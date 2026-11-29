@@ -745,13 +745,15 @@ void EditorApplication::DrawSidebar(const editor::SidebarProblemSummary& problem
     ImGui::SetNextItemWidth(-1.0f);
     ImGui::InputTextWithHint(
         "##SidebarFilter",
-        "Filter pages and reticles...",
+        "Filter pages, reticles, containers, widgets...",
         layoutState_.sidebarFilter.data(),
         layoutState_.sidebarFilter.size());
     ImGui::EndDisabled();
     ShowItemTooltip(
-        "Type to filter pages and reticle templates by name. Start with 'page:', 'reticle:' or "
-        "'problem:' to aim the same filter at one section. Disabled while the tutorial is running.");
+        "Type to filter pages, reticle templates, containers and widgets by name. Start with 'page:', "
+        "'reticle:', 'problem:', 'container:' or 'widget:' to aim the same filter at one section. A matching "
+        "container shows its content; a matching widget shows the containers that own it. Disabled while the "
+        "tutorial is running.");
     if (tutorialActive && layoutState_.sidebarFilter[0] != '\0')
     {
         layoutState_.sidebarFilter[0] = '\0';
@@ -927,6 +929,15 @@ void EditorApplication::DrawSidebar(const editor::SidebarProblemSummary& problem
              widgetsMinimumHeight,
              containersExpanded,
              widgetsExpanded});
+        // Both LEVEL 1 sections list the same hierarchy: resolve ownership and the filter once.
+        if (const mfd::PageDefinition* hierarchyPage = ActivePage())
+        {
+            containerTreeView_.Rebuild(*hierarchyPage, filter);
+        }
+        else
+        {
+            containerTreeView_.Clear();
+        }
         DrawSidebarContainersSection(lowerLayout.pagesHeight);
         if (lowerLayout.sectionSpacing > 0.0f && editor::ui::DrawHorizontalSplitter(
                 "##SidebarWidgetsSplitter", sidebarBodyWidth, lowerLayout.sectionSpacing))
@@ -1018,19 +1029,18 @@ void EditorApplication::DrawSidebarContainersSection(const float sectionHeight)
         }
         else
         {
+            if (containerTreeView_.IsFiltering() && containerTreeView_.VisibleContainerCount() == 0U)
+            {
+                ImGui::TextDisabled("No container matches the filter.");
+            }
             for (const mfd::api1::ContainerDefinition& container : page->containers)
             {
-                bool owned = false;
-                for (const mfd::api1::ContainerDefinition& candidate : page->containers)
+                if (!containerTreeView_.IsRootContainer(container.id) ||
+                    !containerTreeView_.ShowsContainer(container.id))
                 {
-                    owned = std::any_of(candidate.children.begin(), candidate.children.end(),
-                                        [&container](const mfd::api1::ContainerChildPlacement& placement)
-                                        {
-                                            return placement.childId == container.id;
-                                        });
-                    if (owned) break;
+                    continue;
                 }
-                if (!owned && DrawContainerTreeNode(*page, container, 0U)) break;
+                if (DrawContainerTreeNode(*page, container, 0U)) break;
             }
         }
         ImGui::EndChild();
@@ -1052,6 +1062,8 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
         documentState_.selection.containerId == container.id)
         flags |= ImGuiTreeNodeFlags_Selected;
     const std::string label = (container.name.empty() ? container.id : container.name) + "##container_" + container.id;
+    // While the filter narrows the tree, every listed branch is opened so the matches are visible.
+    if (containerTreeView_.IsFiltering()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
     const bool open = ImGui::TreeNodeEx(label.c_str(), flags);
     const ImVec2 rowMin = ImGui::GetItemRectMin();
     const ImVec2 rowMax = ImGui::GetItemRectMax();
@@ -1159,11 +1171,13 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
         {
             if (child.kind == mfd::api1::ContainerChildKind::Widget)
             {
+                if (!containerTreeView_.ShowsWidget(child.childId)) continue;
                 if (ImGui::Selectable((child.childId + " (widget)").c_str(),
                     documentState_.selection.kind == SelectionKind::Widget && documentState_.selection.widgetId == child.childId))
                     SelectWidget(documentState_.selection.pageIndex, child.childId);
                 continue;
             }
+            if (!containerTreeView_.ShowsContainer(child.childId)) continue;
             const mfd::api1::ContainerDefinition* definition =
                 mfd::api1::FindContainer(page.containers, child.childId);
             if (definition != nullptr && DrawContainerTreeNode(page, *definition, depth + 1U))

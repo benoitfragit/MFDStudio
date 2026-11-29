@@ -101,4 +101,34 @@ TEST(EditorSidebarFilterTests, SummaryIgnoresUnknownPagesButCountsTotal)
     EXPECT_TRUE(summary.pages.empty());
     EXPECT_TRUE(summary.libraryReticles.empty());
 }
+TEST(EditorSidebarFilterTests, ParsesContainerAndWidgetTokensWithoutChangingHistoricalOnes)
+{
+    const auto container = editor::ParseSidebarFilter("Container:  engine ");
+    EXPECT_EQ(container.scope, editor::SidebarFilterScope::Containers);
+    EXPECT_EQ(container.text, "engine");
+
+    const auto widget = editor::ParseSidebarFilter("WIDGET:rpm");
+    EXPECT_EQ(widget.scope, editor::SidebarFilterScope::Widgets);
+    EXPECT_EQ(widget.text, "rpm");
+
+    EXPECT_EQ(editor::ParseSidebarFilter("page:radar").scope, editor::SidebarFilterScope::Pages);
+    EXPECT_EQ(editor::ParseSidebarFilter("reticle:box").scope, editor::SidebarFilterScope::Reticles);
+    EXPECT_EQ(editor::ParseSidebarFilter("problem:").scope, editor::SidebarFilterScope::Problems);
+    EXPECT_EQ(editor::ParseSidebarFilter("containers engine").scope, editor::SidebarFilterScope::All)
+        << "a word that only starts like a token stays free text";
+}
+
+TEST(EditorSidebarFilterTests, ContainerAndWidgetScopesLeavePagesAndReticlesOutOfTheResults)
+{
+    for (const editor::SidebarFilterScope scope : {editor::SidebarFilterScope::Containers,
+                                                   editor::SidebarFilterScope::Widgets})
+    {
+        EXPECT_FALSE(editor::SidebarFilterShowsPages(scope));
+        EXPECT_FALSE(editor::SidebarFilterShowsReticles(scope));
+    }
+    EXPECT_TRUE(editor::SidebarFilterShowsPages(editor::SidebarFilterScope::All));
+    EXPECT_TRUE(editor::SidebarFilterShowsReticles(editor::SidebarFilterScope::All));
+    EXPECT_TRUE(editor::SidebarFilterShowsPages(editor::SidebarFilterScope::Problems));
+    EXPECT_TRUE(editor::SidebarFilterShowsReticles(editor::SidebarFilterScope::Problems));
+}
 } // namespace

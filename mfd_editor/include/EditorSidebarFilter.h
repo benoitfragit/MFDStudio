@@ -32,7 +32,9 @@ enum class SidebarFilterScope
     All,
     Pages,
     Reticles,
-    Problems
+    Problems,
+    Containers,
+    Widgets
 };
 
 /** @brief A parsed sidebar filter: the resolved scope plus the trimmed free-text query. */
@@ -121,6 +123,14 @@ namespace detail
     {
         query.scope = SidebarFilterScope::Problems;
     }
+    else if (detail::ConsumeScopePrefix(text, "container:"))
+    {
+        query.scope = SidebarFilterScope::Containers;
+    }
+    else if (detail::ConsumeScopePrefix(text, "widget:"))
+    {
+        query.scope = SidebarFilterScope::Widgets;
+    }
 
     query.text = std::string(detail::TrimAsciiSpace(text));
     return query;
@@ -129,13 +139,15 @@ namespace detail
 /** @brief Returns whether the resolved scope keeps the authored Pages section visible. */
 [[nodiscard]] inline bool SidebarFilterShowsPages(const SidebarFilterScope scope) noexcept
 {
-    return scope != SidebarFilterScope::Reticles;
+    return scope != SidebarFilterScope::Reticles && scope != SidebarFilterScope::Containers &&
+           scope != SidebarFilterScope::Widgets;
 }
 
 /** @brief Returns whether the resolved scope keeps the Reticle library section visible. */
 [[nodiscard]] inline bool SidebarFilterShowsReticles(const SidebarFilterScope scope) noexcept
 {
-    return scope != SidebarFilterScope::Pages;
+    return scope != SidebarFilterScope::Pages && scope != SidebarFilterScope::Containers &&
+           scope != SidebarFilterScope::Widgets;
 }
 
 /** @brief Returns whether a parsed filter actually narrows the lists (a scope token or query text). */

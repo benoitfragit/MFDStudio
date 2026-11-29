@@ -166,12 +166,13 @@ void EditorApplication::DrawSidebarWidgetsSection(const float height)
         if (!page || page->widgets.empty()) ImGui::TextDisabled("No widget. Use + or the definition library.");
         if (page)
         {
-            const auto filter = mfd::NormalizePageName(ResolveSidebarFilter().text);
+            bool anyListed = false;
             for (const auto& widget : page->widgets)
             {
-                if (!filter.empty() && mfd::NormalizePageName(widget.id).find(filter) == std::string::npos) continue;
-                const auto parent = WidgetParent(*page, widget.id);
-                const std::string label = widget.id + (parent.empty() ? " (root)" : " / " + parent);
+                if (!containerTreeView_.ShowsWidget(widget.id)) continue;
+                anyListed = true;
+                const std::string_view parent = containerTreeView_.WidgetOwner(widget.id);
+                const std::string label = widget.id + (parent.empty() ? " (root)" : " / " + std::string(parent));
                 if (ImGui::Selectable(label.c_str(), documentState_.selection.kind == SelectionKind::Widget &&
                                       documentState_.selection.widgetId == widget.id))
                 {
@@ -189,6 +190,7 @@ void EditorApplication::DrawSidebarWidgetsSection(const float height)
                         Color {background.r, background.g, background.b, background.a});
                 }
             }
+            if (!anyListed && !page->widgets.empty()) ImGui::TextDisabled("No widget matches the filter.");
         }
         ImGui::EndChild();
     }
