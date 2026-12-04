@@ -202,10 +202,30 @@ selection changes retain separate gestures. Values are prepared outside the
 live document and validated before an Undo snapshot is recorded. Idle frames
 and rejected edits do not copy a full document snapshot. Both sidebar separators are draggable and their proportions persist.
 
+Creating a container starts with its layout kind: the **+** actions of the
+Containers toolbar and the **Add child container** context entries open a short
+menu listing **Canvas**, **Horizontal / vertical layout**, **Grid** and
+**Overlay**, each with a one-line description. The container is created with
+that kind as one Undo step; a linear layout shows its **Orientation** in the
+inspector right away. The kind can still be changed later from the inspector.
+
+The inspector shows a setting only while it has an effect. Scroll offset,
+scrollbar thickness, minimum thumb size and the whole **Scrollbar style** section
+appear once an axis can scroll. Background and border colors, border thickness
+and corner radius appear once the corresponding **Draw background** or **Draw
+border** option is enabled. Hidden values are kept unchanged and come back when
+the option is enabled again. The **Scrolling** and **Appearance** headers
+summarise their state, so a collapsed section still tells what is active.
+
 There is no container-library window because containers are Page-owned layout
-nodes, not reusable definition assets. Selecting one hierarchy entry opens
-**Container Studio** in the central workspace. The studio isolates that container
-and its descendants, while the right inspector edits the selected node. Clicking a
+nodes, not reusable definition assets. Clicking one hierarchy entry, or the
+container on the Page, selects it on the Page and shows its inspector.
+Double-clicking it, or using the open-in-studio icon, opens **Container Studio** in
+the central workspace. The studio isolates that container and its descendants,
+while the right inspector edits the selected node. Its header arrow or **Esc**
+returns to the Page.
+
+Clicking a
 visible descendant focuses it; widget leaves switch directly to Widget Studio.
 Collapsing any sidebar section releases its body height and keeps only the section
 header visible.

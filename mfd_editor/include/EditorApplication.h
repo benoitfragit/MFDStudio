@@ -42,6 +42,7 @@
 #include "EditorReticleUsageHighlightService.h"
 #include "EditorReticleRenameService.h"
 #include "internal/application/EditorApplicationState.h"
+#include "internal/application/EditorContainerTreeView.h"
 #include "internal/application/EditorWidgetPreviewController.h"
 #include "mfd/io/JsonLoader.h"
 #include "mfd/model/Reticle.h"
@@ -195,6 +196,8 @@ private:
     bool ExecuteDesignExportPlan(const editor::DesignExportPlan& plan);
     /** @brief Deletes the currently selected reticle from the shared library. */
     void DeleteSelectedLibraryReticle();
+    /** @brief Deletes only the focused primitive of the open library template, as one undo step. */
+    void DeleteSelectedLibraryPrimitive();
 
     /** @brief Draws the top-level menu bar and file actions. */
     void DrawMenuBar();
@@ -212,6 +215,15 @@ private:
     [[nodiscard]] bool IsLibraryStudioWorkspaceVisible() const;
     /** @brief Returns whether a selected LEVEL 1 asset owns the focused central studio. */
     [[nodiscard]] bool IsFocusedLevel1StudioWorkspaceVisible() const;
+    /**
+     * @brief Opens the current container, widget or widget definition in its focused studio.
+     * @note Navigation only: no document mutation and no Undo step.
+     */
+    void OpenFocusedLevel1Studio();
+    /** @brief Leaves the focused studio and shows the Page again, keeping the selection and Page camera. */
+    void CloseFocusedLevel1Studio();
+    /** @brief Draws the inspector action that opens the selection in, or returns from, its studio. */
+    void DrawFocusedLevel1StudioInspectorAction();
     /** @brief Returns whether the fullscreen page preview can be toggled from the current workspace. */
     [[nodiscard]] bool CanToggleFullscreenPagePreview() const;
 
@@ -283,12 +295,25 @@ private:
     void DrawWidgetActionToolbar();
     void DrawWidgetInspector(bool definitionOnly = false);
     std::shared_ptr<const mfd::api1::WidgetDefinition> SelectedWidgetDefinition(bool definitionOnly);
-    void DrawWidgetLibrary();
+    /** @brief Draws the widget definition catalog inline in the Widgets sidebar section. */
+    void DrawWidgetDefinitionCatalog();
+    /** @brief Draws edit, placement and file actions for the definition selected in the catalog. */
+    void DrawWidgetDefinitionCatalogActions(const mfd::api1::WidgetDefinition& definition);
+    /** @brief Draws the explicit Page-root or container target used when placing a widget instance. */
+    void DrawWidgetInsertTargetSelector();
+    /** @brief Shows or hides the inline widget definition catalog and rescans the widgets folder. */
+    void ToggleWidgetDefinitionCatalog();
     void SelectWidget(int pageIndex, std::string id);
-    /** @brief Selects one shared widget definition and opens its focused studio. */
+    /** @brief Selects one shared widget definition for the inspector; the studio opens only on request. */
     void SelectWidgetDefinition(std::size_t index);
     void AddWidgetDefinition(bool duplicate);
-    void InsertWidgetDefinition(std::size_t index);
+    /**
+     * @brief Places one instance of a library definition on the active Page.
+     * @param index Definition index in the widget library.
+     * @param dropPosition Logical drop position, or empty to keep the default authored position.
+     * @note The parent is the explicit placement target, never the current selection. One Undo step.
+     */
+    void InsertWidgetDefinition(std::size_t index, std::optional<mfd::Vec2> dropPosition = std::nullopt);
     void DuplicateWidget();
     void DeleteWidget();
     void ScanWidgetLibrary();
@@ -379,6 +404,13 @@ private:
     void EditPointArrayField(const char* label, mfd::Vec2& value);
     /** @brief Edits one time-format field and only commits complete supported directives when editing finishes. */
     void EditGlyphStroke(mfd::ReticleGroup& source, const mfd::Primitive& primitive, bool enabled);
+    /**
+     * @brief Edits the stroke width shared by glyph strokes and text decorations, as one undo gesture.
+     * @param glyphStrokeEnabled Glyph-stroke state to preserve while the width changes.
+     */
+    void EditTextStrokeThickness(mfd::ReticleGroup& source, const mfd::Primitive& primitive, bool glyphStrokeEnabled);
+    /** @brief Draws the box, cross, underline and strikethrough toggles of the selected template text. */
+    void EditTextDecoration(mfd::ReticleGroup& source, const mfd::TextDecoration& decoration);
     void EditTimeFormatField(const std::string& label, const char* tooltip, mfd::TimeGeometry& geometry, int index);
     enum class InspectorStringField { Value, StrobeName, PrimitiveId };
     void EditInspectorString(const char* label, std::string& value, int index,
@@ -449,6 +481,8 @@ private:
     void DrawReticleStudioPanel(float width = 0.0f);
     /** @brief Draws the focused Widget or Container studio in the central workspace. */
     void DrawFocusedLevel1StudioPanel();
+    /** @brief Draws the studio header: Back to Page, the edited context and the Esc hint. */
+    void DrawFocusedLevel1StudioHeader();
     /** @brief Renders the isolated selected Widget or Container subtree. */
     void DrawFocusedLevel1StudioPreview(const ViewportState& viewport);
     /** @brief Draws selection outlines and direct-manipulation handles over the focused studio. */
@@ -675,10 +709,15 @@ private:
     void SelectPageStrobe(int pageIndex, int strobeIndex = -1);
     /** @brief Selects one LEVEL 1 container on the active Page. */
     void SelectContainer(int pageIndex, std::string containerId);
-    /** @brief Creates and selects one root Canvas container on the active Page. */
-    void AddRootContainer();
-    /** @brief Creates and selects one Canvas child under the provided container. */
-    void AddChildContainer(std::string_view parentId);
+    /** @brief Creates and selects one root container of the chosen kind on the active Page. */
+    void AddRootContainer(mfd::api1::ContainerType type);
+    /** @brief Creates and selects one child of the chosen kind under the provided container. */
+    void AddChildContainer(std::string_view parentId, mfd::api1::ContainerType type);
+    /**
+     * @brief Draws one menu entry per container kind inside the current menu or popup.
+     * @return The kind picked during this frame, if any.
+     */
+    [[nodiscard]] std::optional<mfd::api1::ContainerType> DrawContainerTypeMenuItems();
     /** @brief Duplicates and selects the provided container hierarchy. */
     void DuplicateContainer(std::string_view containerId);
     /** @brief Deletes the provided container hierarchy and restores Page selection. */
@@ -866,12 +905,16 @@ private:
     editor::app::LayoutState layoutState_ {};
     /** @brief Session-only semantic interaction state used by the page-preview widget test mode. */
     editor::app::EditorWidgetPreviewController widgetPreviewController_ {};
+    /** @brief Container hierarchy of the active Page as listed by the sidebar; rebuilt once per sidebar draw. */
+    editor::app::ContainerTreeView containerTreeView_ {};
     /** @brief Optional LEVEL 1 editor/runtime DLL owner; never loaded for LEVEL 0 Windows. */
     mfd::api1::ContainerEditorHost containerEditorHost_ {};
     mfd::api1::WidgetEditorHost widgetEditorHost_ {};
     bool widgetLibraryOpen_ = false;
     std::size_t widgetLibrarySelected_ = 0;
     std::array<char, 256> widgetLibraryFilter_ {};
+    /** @brief Editor-only placement intent: target container id, or empty for the Page root. */
+    std::string widgetInsertTargetContainerId_ {};
     MfdWidgetEditorDraftV1 widgetDraft_ {};
     std::uint32_t pendingWidgetTextAction_ = 0;
     editor::app::Selection widgetTextOwner_ {};

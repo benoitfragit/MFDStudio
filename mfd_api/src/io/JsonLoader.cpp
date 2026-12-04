@@ -885,6 +885,32 @@ std::optional<float> ParseLetterSpacingField(const json& node)
     return std::nullopt;
 }
 
+bool ParseTextDecorationFlag(const json& node, const char* key)
+{
+    const auto field = node.find(key);
+    if (field == node.end())
+    {
+        return false;
+    }
+    if (!field->is_boolean())
+    {
+        throw std::runtime_error(std::string("Text decoration '") + key + "' must be a boolean");
+    }
+
+    return field->get<bool>();
+}
+
+/** @brief Reads the optional decoration flags of a text primitive; absent flags are disabled. */
+TextDecoration ParseTextDecoration(const json& node)
+{
+    TextDecoration decoration;
+    decoration.boxed = ParseTextDecorationFlag(node, "boxed");
+    decoration.crossed = ParseTextDecorationFlag(node, "crossed");
+    decoration.underlined = ParseTextDecorationFlag(node, "underlined");
+    decoration.struckThrough = ParseTextDecorationFlag(node, "struckThrough");
+    return decoration;
+}
+
 Align ParseTextAlign(const json& value)
 {
     if (!value.is_string())
@@ -1312,6 +1338,7 @@ Primitive ParsePrimitive(const json& node, const std::filesystem::path& baseFold
         geometry.text = node.value("text", "");
         geometry.fontSize = node.value("fontSize", node.value("size", kDefaultTextFontSize));
         geometry.useStrokeThickness = node.value("useStrokeThickness", false);
+        geometry.decoration = ParseTextDecoration(node);
         if (const auto letterSpacing = ParseLetterSpacingField(node); letterSpacing.has_value())
         {
             geometry.letterSpacing = *letterSpacing;

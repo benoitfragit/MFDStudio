@@ -92,13 +92,18 @@ section is read-only and explains the problem. Downgrading a Window that owns
 containers or widgets requires explicit, counted confirmation; deletion and the level change form
 one undoable operation. See [API LEVEL 1 containers](./containers.md).
 
-Selecting a widget, shared widget definition or container replaces the Page preview
-with its focused studio. These studios retain the reticle workflow's independent
-wheel zoom, right-drag pan, recenter control, View options and right inspector.
-Widget instances can be moved/resized directly; Container Studio renders only the
-selected subtree and lets a visible descendant become the next focus. Choose
-**Return to Page preview** from View or the canvas context menu, or select a Page in
-the sidebar.
+Selecting a widget, shared widget definition or container keeps the Page preview
+visible: the selection is outlined on the Page, gets its move/resize gizmo there,
+and the right inspector shows its properties. To isolate it, **double-click** it in
+the sidebar or on the Page, use the open-in-studio icon of its sidebar section, or
+the **Open in ... Studio** action at the top of the inspector. These studios retain
+the reticle workflow's independent wheel zoom, right-drag pan, recenter control,
+View options and right inspector. Widget instances can be moved/resized directly;
+Container Studio renders only the selected subtree and lets a visible descendant
+become the next focus. The studio header shows **Page > Container Studio > id**
+with a back arrow; the back arrow, **Esc**, or **Return to Page preview** from View
+or the canvas context menu returns to the Page with the same selection and Page
+camera. Opening or leaving a studio never creates an Undo step.
 
 The Page-preview pointer-and-response-ring tool enables session-only widget test
 mode. While armed, the left button executes the same button, toggle, checkbox,
@@ -141,19 +146,43 @@ To rename an existing page, select it and edit **Page settings > Name** in the r
 inspector. Press Enter or **Review rename...** to open the global rename review.
 Alternatively, use the pencil icon or **Page > Rename current page globally...**.
 The new name is not applied until the review confirms all references and
-collisions. If confirmation is disabled, read the error message in that popup;
-save the source window and page assets if they have not been saved yet.
+collisions. If confirmation is disabled, the popup shows the scanned assets root
+and the wrapped reason next to the button; it names the file and the reason. Save
+the source window and page assets if they have not been saved yet.
+
+Global page and reticle renames scan one asset tree, resolved in this order:
+
+1. the nearest parent folder named `assets`;
+2. the folder passed with `--asset-directory`, when it contains the renamed file;
+3. the authoring tree of the open window: the parent of its `windows` folder, or
+   the window folder itself when it is not named `windows`.
+
+Your own projects therefore do not need an `assets` folder. A scan error blocks
+the rename only when it can hide a reference to the renamed asset: the file could
+not be read or one of its reference lists is malformed, and its content mentions
+the page file or the template being renamed. Defects that cannot hide a reference,
+such as an image primitive without a file, and invalid files that never mention
+the renamed asset are listed under **Warnings** and left untouched.
 
 The **Pages** and **Reticle library** headers show live counts of entries passing
 the current filter, and a line near the filter surfaces pending validation
 problems (click it to open the Problems panel).
 
-The filter box matches page and reticle names by default. Prefix the text to aim
-one section:
+The filter box matches page and reticle names by default; on an API LEVEL 1
+Window it also matches container names and identifiers and widget identifiers.
+Prefix the text to aim one section:
 
 - `page:` - pages only
 - `reticle:` - reticles only
 - `problem:` - only entries that still have validation issues
+- `container:` - containers only (API LEVEL 1)
+- `widget:` - widgets only (API LEVEL 1)
+
+In the **Containers** tree a matching container is listed with its whole
+content and the containers that own it; a matching widget is listed with the
+chain of containers that owns it, and those branches are opened while the
+filter is active. The **Widgets** list shows the same matches. Filtering never
+changes the document and is not an Undo step.
 
 The branch holding the current selection stays expanded, and the first filtered
 match opens automatically so results never hide behind a collapsed page.
@@ -177,7 +206,9 @@ and **Reticle > Rename selected library reticle globally...** open the same
 review dialogue. Confirm only after checking references and the optional
 **Rename template JSON file too** setting. Cancel leaves the template and its
 page references unchanged. The page-local reticle instance id is different
-from the shared template id.
+from the shared template id. An invalid page or reticle JSON elsewhere in the
+asset tree blocks the rename only when it mentions the template id or its JSON
+file; other invalid files are listed as warnings and left untouched.
 
 Click a text or time primitive on a page reticle to open its instance override. The **Primitive** selector in **Text & time overrides** also lets you search by ID. The canvas outlines the chosen primitive when gizmos are visible.
 
@@ -224,9 +255,11 @@ You can type into one text primitive and select the next without pressing Enter.
 
 For a selected **Line**, the blue **1** marks **Start** and the amber **2** marks **End**. Drag the original handles to edit the line. Toggle **Show endpoint markers** in the inspector to hide the numbers.
 
+A text primitive offers four **Decorations** toggles in **Stroke & fill**: **Box**, **Cross**, **Underline** and **Strikethrough**. They can be combined, follow the text when it moves, rotates or changes content, and are drawn with the stroke color. When a decoration is enabled and **Use stroke thickness** is off, a **Thickness** field sets the width of the decoration lines. Each toggle is one undo step and updates the page and strobe instances of the template.
+
 Primitive IDs must be unique within a template. Press Enter or leave the ID field to commit a rename. The editor updates clipping references and the loaded page and strobe instances. In a widget working visual, **Apply edited visual** commits the corresponding binding names.
 
-Use the trash icon on a primitive’s row to delete it. If you remove the selected primitive, the inspector returns to the template. Undo restores the deleted primitive. When applying an edited widget visual, bindings to deleted primitives are removed; surviving bindings are retained.
+Use the trash icon on a primitive’s row, or press **Del** while the primitive is selected, to delete it. **Del** removes only that primitive; the whole template is deleted only when the template itself is selected. If you remove the selected primitive, the inspector returns to the template. Undo restores the deleted primitive. When applying an edited widget visual, bindings to deleted primitives are removed; surviving bindings are retained.
 
 Use the trash icon beside **Point N** to remove that vertex from a polyline. The remaining vertices keep their order. An open polyline ends at its last vertex. The trash icons become disabled at two vertices.
 

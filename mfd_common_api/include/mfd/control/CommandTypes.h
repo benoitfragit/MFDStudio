@@ -79,6 +79,24 @@ struct DynamicReticleHandle
 };
 
 /**
+ * @brief Partial update of the line decorations of one text primitive.
+ *
+ * @note Each flag is independent: an absent flag keeps the current runtime value, so enabling one
+ * decoration never resets the others. The patch is ignored by primitives that are not text.
+ */
+struct TextDecorationPatch
+{
+    /** @brief Optional rectangle surrounding the text. */
+    std::optional<bool> boxed;
+    /** @brief Optional diagonals of the rectangle surrounding the text. */
+    std::optional<bool> crossed;
+    /** @brief Optional line under each text line. */
+    std::optional<bool> underlined;
+    /** @brief Optional line through the middle of each text line. */
+    std::optional<bool> struckThrough;
+};
+
+/**
  * @brief Partial primitive update payload nested inside a reticle patch.
  *
  * @note Fields left empty are ignored by the runtime.
@@ -113,6 +131,8 @@ struct PrimitivePatch
     std::optional<std::string> text;
     /** @brief Optional letter spacing override for text-like primitives. */
     std::optional<float> letterSpacing;
+    /** @brief Optional decoration flags for text primitives; absent flags keep the runtime value. */
+    TextDecorationPatch textDecoration;
     /** @brief Optional line start override for line primitives. */
     std::optional<Vec2> lineStart;
     /** @brief Optional line end override for line primitives. */

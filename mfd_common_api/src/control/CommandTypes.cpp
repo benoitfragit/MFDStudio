@@ -768,6 +768,26 @@ void FillProtoPrimitivePatch(const PrimitivePatch& patch, pb::PrimitivePatch* ta
         target->set_letter_spacing(*patch.letterSpacing);
     }
 
+    if (patch.textDecoration.boxed.has_value())
+    {
+        target->set_text_boxed(*patch.textDecoration.boxed);
+    }
+
+    if (patch.textDecoration.crossed.has_value())
+    {
+        target->set_text_crossed(*patch.textDecoration.crossed);
+    }
+
+    if (patch.textDecoration.underlined.has_value())
+    {
+        target->set_text_underlined(*patch.textDecoration.underlined);
+    }
+
+    if (patch.textDecoration.struckThrough.has_value())
+    {
+        target->set_text_struck_through(*patch.textDecoration.struckThrough);
+    }
+
     if (patch.lineStart.has_value())
     {
         FillProtoVec2(*patch.lineStart, target->mutable_line_start());
@@ -928,6 +948,26 @@ void FillPrimitivePatchFromProto(const pb::PrimitivePatch& value, PrimitivePatch
     if (value.has_letter_spacing())
     {
         patch.letterSpacing = value.letter_spacing();
+    }
+
+    if (value.has_text_boxed())
+    {
+        patch.textDecoration.boxed = value.text_boxed();
+    }
+
+    if (value.has_text_crossed())
+    {
+        patch.textDecoration.crossed = value.text_crossed();
+    }
+
+    if (value.has_text_underlined())
+    {
+        patch.textDecoration.underlined = value.text_underlined();
+    }
+
+    if (value.has_text_struck_through())
+    {
+        patch.textDecoration.struckThrough = value.text_struck_through();
     }
 
     if (value.has_line_start())

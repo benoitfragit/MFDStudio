@@ -12,11 +12,13 @@
 #include "internal/application/EditorApplicationInternal.h"
 #include "internal/application/EditorApplicationState.h"
 #include "internal/application/EditorApplicationAuthoringSupport.h"
+#include "internal/application/EditorContainerCreation.h"
 
 #include "EditorUndoHistory.h"
 
 #include <gtest/gtest.h>
 
+#include <string>
 #include <vector>
 
 TEST(EditorApplicationInternalTests, NewWindowDraftDefaultsToLegacyApiLevel)
@@ -692,4 +694,129 @@ TEST(EditorApplicationInternalTests, RemovingDefaultBlinkSelectsRemainingDefinit
 
     EXPECT_EQ(page.defaultBlinkTypeName, "Slow");
     EXPECT_EQ(page.normalizedDefaultBlinkTypeName, "slow");
+}
+
+TEST(EditorApplicationInternalTests, DeleteTargetsTheFocusedLibraryPrimitiveNeverItsTemplate)
+{
+    using editor::app::LibraryDeleteTarget;
+    using editor::app::ResolveLibraryDeleteTarget;
+    using editor::app::SelectionKind;
+
+    EXPECT_EQ(ResolveLibraryDeleteTarget(SelectionKind::LibraryPrimitive, true), LibraryDeleteTarget::Primitive);
+    // A stale primitive selection is refused instead of escalating to the whole template.
+    EXPECT_EQ(ResolveLibraryDeleteTarget(SelectionKind::LibraryPrimitive, false), LibraryDeleteTarget::None);
+    EXPECT_EQ(ResolveLibraryDeleteTarget(SelectionKind::LibraryReticle, false), LibraryDeleteTarget::Reticle);
+    EXPECT_EQ(ResolveLibraryDeleteTarget(SelectionKind::LibraryReticle, true), LibraryDeleteTarget::Reticle);
+
+    for (const SelectionKind kind : {SelectionKind::Window, SelectionKind::Page, SelectionKind::PageReticle,
+                                     SelectionKind::PageTitle, SelectionKind::PageStrobe, SelectionKind::Container,
+                                     SelectionKind::Widget, SelectionKind::WidgetDefinition})
+    {
+        EXPECT_EQ(ResolveLibraryDeleteTarget(kind, true), LibraryDeleteTarget::None);
+    }
+}
+
+TEST(EditorApplicationInternalTests, ErasingOneTemplatePrimitiveKeepsNeighboursOrderAndIdentifiers)
+{
+    for (const int removed : {0, 1, 2})
+    {
+        mfd::MfdDocument document;
+        mfd::ReticleGroup source;
+        source.id = "crosshair";
+        for (const char* id : {"first", "middle", "last"})
+        {
+            mfd::Primitive primitive;
+            primitive.id = id;
+            source.primitives.push_back(primitive);
+        }
+
+        const int selected = editor::app::EraseTemplatePrimitive(document, source, removed, removed);
+
+        std::vector<std::string> expected {"first", "middle", "last"};
+        expected.erase(expected.begin() + removed);
+        ASSERT_EQ(source.primitives.size(), expected.size());
+        for (std::size_t index = 0; index < expected.size(); ++index)
+        {
+            EXPECT_EQ(source.primitives[index].id, expected[index]) << "removed " << removed;
+        }
+        EXPECT_EQ(selected, -1) << "the removed row no longer owns the selection";
+    }
+
+    mfd::MfdDocument document;
+    mfd::ReticleGroup sole;
+    sole.id = "single";
+    sole.primitives.emplace_back();
+    EXPECT_EQ(editor::app::EraseTemplatePrimitive(document, sole, 0, 0), -1);
+    EXPECT_TRUE(sole.primitives.empty());
+}
+
+TEST(EditorApplicationInternalTests, TemplateTextDecorationReachesMaterializedInstancesAndUndoRestoresIt)
+{
+    mfd::MfdDocument document;
+    mfd::ReticleGroup source;
+    source.id = "caption";
+    mfd::Primitive label;
+    label.id = "label";
+    label.type = mfd::PrimitiveType::Text;
+    label.geometry = mfd::TextGeometry {};
+    mfd::Primitive clock;
+    clock.type = mfd::PrimitiveType::Time;
+    clock.geometry = mfd::TimeGeometry {};
+    source.primitives = {label, clock};
+
+    auto& page = document.pages.emplace_back();
+    page.staticReticles.push_back(mfd::InstantiateReticle(source, "instance", {}, {}));
+    page.strobes.emplace_back().reticle = mfd::InstantiateReticle(source, "strobe", {}, {});
+    page.staticReticles.push_back(source); // Inline reticle with the same primitive ids.
+    std::swap(page.staticReticles[0].primitives[0], page.staticReticles[0].primitives[1]);
+    editor::UndoHistory<mfd::MfdDocument> history;
+    history.Record(document);
+
+    const mfd::TextDecoration requested {true, false, true, false};
+    editor::app::ApplyTemplateTextDecoration(document, source, 0U, requested);
+
+    EXPECT_EQ(std::get<mfd::TextGeometry>(source.primitives[0].geometry).decoration, requested);
+    EXPECT_EQ(std::get<mfd::TextGeometry>(page.staticReticles[0].primitives[1].geometry).decoration, requested);
+    EXPECT_EQ(std::get<mfd::TextGeometry>(page.strobes[0].reticle.primitives[0].geometry).decoration, requested);
+    EXPECT_EQ(std::get<mfd::TextGeometry>(page.staticReticles[1].primitives[0].geometry).decoration,
+              mfd::TextDecoration {})
+        << "an inline reticle is not an instance of the template";
+
+    const auto previous = history.Undo(document);
+    ASSERT_TRUE(previous.has_value());
+    EXPECT_EQ(std::get<mfd::TextGeometry>(previous->pages[0].strobes[0].reticle.primitives[0].geometry).decoration,
+              mfd::TextDecoration {});
+    const auto next = history.Redo(*previous);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_EQ(std::get<mfd::TextGeometry>(next->pages[0].strobes[0].reticle.primitives[0].geometry).decoration,
+              requested);
+
+    // A time primitive carries no decoration: the request changes neither it nor the text beside it.
+    const mfd::TextDecoration other {false, true, false, true};
+    editor::app::ApplyTemplateTextDecoration(document, source, 1U, other);
+    EXPECT_TRUE(std::holds_alternative<mfd::TimeGeometry>(source.primitives[1].geometry));
+    EXPECT_TRUE(std::holds_alternative<mfd::TimeGeometry>(page.strobes[0].reticle.primitives[1].geometry));
+    EXPECT_EQ(std::get<mfd::TextGeometry>(page.staticReticles[0].primitives[1].geometry).decoration, requested);
+}
+
+TEST(EditorApplicationInternalTests, ContainerCreationMenuOffersEveryContainerKindOnceWithItsDescription)
+{
+    const auto& choices = editor::app::ContainerTypeChoices();
+    for (const mfd::api1::ContainerType type : {mfd::api1::ContainerType::Canvas, mfd::api1::ContainerType::Linear,
+                                                mfd::api1::ContainerType::Grid, mfd::api1::ContainerType::Overlay})
+    {
+        std::size_t matches = 0U;
+        for (const editor::app::ContainerTypeChoice& choice : choices)
+        {
+            if (choice.type != type)
+            {
+                continue;
+            }
+            ++matches;
+            EXPECT_NE(std::string(choice.label), "");
+            EXPECT_NE(std::string(choice.description), "");
+        }
+        EXPECT_EQ(matches, 1U) << "container kind " << static_cast<std::uint32_t>(type);
+    }
+    EXPECT_EQ(choices.front().type, mfd::api1::ContainerType::Canvas) << "the historical default stays first";
 }

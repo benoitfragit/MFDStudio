@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "internal/application/EditorApplicationInternal.h"
+#include "internal/application/EditorContainerCreation.h"
 #include "internal/application/EditorSidebarLayout.h"
 #include "internal/application/EditorViewportGrid.h"
 #include "EditorResponsiveLayout.h"
@@ -695,18 +696,67 @@ bool EditorApplication::IsLibraryStudioWorkspaceVisible() const
 
 bool EditorApplication::IsFocusedLevel1StudioWorkspaceVisible() const
 {
-    if (documentState_.loaded.window.apiLevel != mfd::ApiLevel::Level1)
+    const SelectionKind kind = documentState_.selection.kind;
+    const bool selectionResolvable =
+        kind != SelectionKind::WidgetDefinition ||
+        documentState_.selection.widgetDefinitionIndex < documentState_.loaded.document.widgetLibrary.size();
+    return editor::app::ShouldShowFocusedLevel1Studio(documentState_.loaded.window.apiLevel == mfd::ApiLevel::Level1,
+                                                      kind,
+                                                      selectionResolvable,
+                                                      layoutState_.focusedStudioRequested);
+}
+
+void EditorApplication::OpenFocusedLevel1Studio()
+{
+    if (!editor::app::IsFocusedLevel1StudioSelection(documentState_.selection.kind))
     {
-        return false;
+        return;
     }
 
-    if (documentState_.selection.kind == SelectionKind::WidgetDefinition)
+    // Re-opening an already open studio (double-click inside it) must not reset its camera.
+    if (!layoutState_.focusedStudioRequested)
     {
-        return documentState_.selection.widgetDefinitionIndex <
-               documentState_.loaded.document.widgetLibrary.size();
+        layoutState_.focusedStudioFitPending = true;
     }
-    return documentState_.selection.kind == SelectionKind::Widget ||
-           documentState_.selection.kind == SelectionKind::Container;
+    layoutState_.focusedStudioRequested = true;
+}
+
+void EditorApplication::CloseFocusedLevel1Studio()
+{
+    layoutState_.focusedStudioRequested = false;
+}
+
+void EditorApplication::DrawFocusedLevel1StudioInspectorAction()
+{
+    const SelectionKind kind = documentState_.selection.kind;
+    if (documentState_.loaded.window.apiLevel != mfd::ApiLevel::Level1 ||
+        !editor::app::IsFocusedLevel1StudioSelection(kind))
+    {
+        return;
+    }
+
+    const char* const studioName = kind == SelectionKind::Container ? "Container Studio" : "Widget Studio";
+    if (IsFocusedLevel1StudioWorkspaceVisible())
+    {
+        if (IconButton("##inspector_close_level1_studio", EditorIcon::Back, "Return to the Page preview (Esc)."))
+        {
+            CloseFocusedLevel1Studio();
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("Editing in %s", studioName);
+    }
+    else
+    {
+        const std::string tooltip = std::string("Edit this selection in ") + studioName +
+                                    ". Double-click it in the sidebar or on the Page does the same.";
+        if (IconButton("##inspector_open_level1_studio", EditorIcon::OpenStudio, tooltip.c_str()))
+        {
+            OpenFocusedLevel1Studio();
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("Open in %s", studioName);
+    }
+    ImGui::Spacing();
 }
 
 bool EditorApplication::CanToggleFullscreenPagePreview() const
@@ -744,13 +794,15 @@ void EditorApplication::DrawSidebar(const editor::SidebarProblemSummary& problem
     ImGui::SetNextItemWidth(-1.0f);
     ImGui::InputTextWithHint(
         "##SidebarFilter",
-        "Filter pages and reticles...",
+        "Filter pages, reticles, containers, widgets...",
         layoutState_.sidebarFilter.data(),
         layoutState_.sidebarFilter.size());
     ImGui::EndDisabled();
     ShowItemTooltip(
-        "Type to filter pages and reticle templates by name. Start with 'page:', 'reticle:' or "
-        "'problem:' to aim the same filter at one section. Disabled while the tutorial is running.");
+        "Type to filter pages, reticle templates, containers and widgets by name. Start with 'page:', "
+        "'reticle:', 'problem:', 'container:' or 'widget:' to aim the same filter at one section. A matching "
+        "container shows its content; a matching widget shows the containers that own it. Disabled while the "
+        "tutorial is running.");
     if (tutorialActive && layoutState_.sidebarFilter[0] != '\0')
     {
         layoutState_.sidebarFilter[0] = '\0';
@@ -926,13 +978,21 @@ void EditorApplication::DrawSidebar(const editor::SidebarProblemSummary& problem
              widgetsMinimumHeight,
              containersExpanded,
              widgetsExpanded});
+        // Both LEVEL 1 sections list the same hierarchy: resolve ownership and the filter once.
+        if (const mfd::PageDefinition* hierarchyPage = ActivePage())
+        {
+            containerTreeView_.Rebuild(*hierarchyPage, filter);
+        }
+        else
+        {
+            containerTreeView_.Clear();
+        }
         DrawSidebarContainersSection(lowerLayout.pagesHeight);
         if (lowerLayout.sectionSpacing > 0.0f && editor::ui::DrawHorizontalSplitter(
                 "##SidebarWidgetsSplitter", sidebarBodyWidth, lowerLayout.sectionSpacing))
             layoutState_.sidebarWidgetsSplitFraction = editor::app::ResolveSidebarPagesFraction(
                 lowerLayout.pagesHeight, ImGui::GetIO().MouseDelta.y, lowerDistributableHeight);
         DrawSidebarWidgetsSection(lowerLayout.reticlesHeight);
-        DrawWidgetLibrary();
     }
 }
 
@@ -1017,19 +1077,18 @@ void EditorApplication::DrawSidebarContainersSection(const float sectionHeight)
         }
         else
         {
+            if (containerTreeView_.IsFiltering() && containerTreeView_.VisibleContainerCount() == 0U)
+            {
+                ImGui::TextDisabled("No container matches the filter.");
+            }
             for (const mfd::api1::ContainerDefinition& container : page->containers)
             {
-                bool owned = false;
-                for (const mfd::api1::ContainerDefinition& candidate : page->containers)
+                if (!containerTreeView_.IsRootContainer(container.id) ||
+                    !containerTreeView_.ShowsContainer(container.id))
                 {
-                    owned = std::any_of(candidate.children.begin(), candidate.children.end(),
-                                        [&container](const mfd::api1::ContainerChildPlacement& placement)
-                                        {
-                                            return placement.childId == container.id;
-                                        });
-                    if (owned) break;
+                    continue;
                 }
-                if (!owned && DrawContainerTreeNode(*page, container, 0U)) break;
+                if (DrawContainerTreeNode(*page, container, 0U)) break;
             }
         }
         ImGui::EndChild();
@@ -1043,7 +1102,6 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
 {
     if (depth > mfd::api1::kMaximumContainerDepth) return false;
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow |
-                               ImGuiTreeNodeFlags_OpenOnDoubleClick |
                                ImGuiTreeNodeFlags_SpanAvailWidth |
                                ImGuiTreeNodeFlags_AllowOverlap;
     if (container.children.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
@@ -1051,12 +1109,17 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
         documentState_.selection.containerId == container.id)
         flags |= ImGuiTreeNodeFlags_Selected;
     const std::string label = (container.name.empty() ? container.id : container.name) + "##container_" + container.id;
+    // While the filter narrows the tree, every listed branch is opened so the matches are visible.
+    if (containerTreeView_.IsFiltering()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
     const bool open = ImGui::TreeNodeEx(label.c_str(), flags);
     const ImVec2 rowMin = ImGui::GetItemRectMin();
     const ImVec2 rowMax = ImGui::GetItemRectMax();
-    ShowItemTooltip("Click to inspect this container. Drag it onto another container to reparent it.");
+    ShowItemTooltip("Click to select this container on the Page. Double-click to edit it in Container Studio. "
+                    "Drag it onto another container to reparent it.");
     if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
         SelectContainer(documentState_.selection.pageIndex, container.id);
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+        OpenFocusedLevel1Studio();
     if (ImGui::BeginDragDropSource())
     {
         ImGui::SetDragDropPayload("MFD_CONTAINER_ID", container.id.c_str(), container.id.size() + 1U);
@@ -1088,9 +1151,18 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
         Delete
     };
     ContainerRowAction requestedAction = ContainerRowAction::None;
+    mfd::api1::ContainerType requestedChildType = mfd::api1::ContainerType::Canvas;
     if (ImGui::BeginPopupContextItem(("ContainerContextMenu##" + container.id).c_str()))
     {
-        if (ImGui::MenuItem("Add child container")) requestedAction = ContainerRowAction::AddChild;
+        if (ImGui::BeginMenu("Add child container"))
+        {
+            if (const std::optional<mfd::api1::ContainerType> type = DrawContainerTypeMenuItems())
+            {
+                requestedAction = ContainerRowAction::AddChild;
+                requestedChildType = *type;
+            }
+            ImGui::EndMenu();
+        }
         if (ImGui::MenuItem("Rename container...")) requestedAction = ContainerRowAction::Rename;
         if (ImGui::MenuItem("Duplicate container hierarchy")) requestedAction = ContainerRowAction::Duplicate;
         ImGui::Separator();
@@ -1127,7 +1199,7 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
         switch (requestedAction)
         {
         case ContainerRowAction::AddChild:
-            AddChildContainer(containerId);
+            AddChildContainer(containerId, requestedChildType);
             return true;
         case ContainerRowAction::Rename:
             OpenContainerRenamePopup(containerId);
@@ -1149,11 +1221,17 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
         {
             if (child.kind == mfd::api1::ContainerChildKind::Widget)
             {
+                if (!containerTreeView_.ShowsWidget(child.childId)) continue;
                 if (ImGui::Selectable((child.childId + " (widget)").c_str(),
-                    documentState_.selection.kind == SelectionKind::Widget && documentState_.selection.widgetId == child.childId))
+                    documentState_.selection.kind == SelectionKind::Widget && documentState_.selection.widgetId == child.childId,
+                    ImGuiSelectableFlags_AllowDoubleClick))
+                {
                     SelectWidget(documentState_.selection.pageIndex, child.childId);
+                    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) OpenFocusedLevel1Studio();
+                }
                 continue;
             }
+            if (!containerTreeView_.ShowsContainer(child.childId)) continue;
             const mfd::api1::ContainerDefinition* definition =
                 mfd::api1::FindContainer(page.containers, child.childId);
             if (definition != nullptr && DrawContainerTreeNode(page, *definition, depth + 1U))
@@ -1167,21 +1245,51 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
     return false;
 }
 
+std::optional<mfd::api1::ContainerType> EditorApplication::DrawContainerTypeMenuItems()
+{
+    std::optional<mfd::api1::ContainerType> picked;
+    for (const editor::app::ContainerTypeChoice& choice : editor::app::ContainerTypeChoices())
+    {
+        if (ImGui::MenuItem(choice.label))
+        {
+            picked = choice.type;
+        }
+        ShowItemTooltip(choice.description);
+    }
+    return picked;
+}
+
 void EditorApplication::DrawContainerActionToolbar()
 {
     if (ActivePage() == nullptr) return;
-    if (IconButton("##sidebar_add_container_root", EditorIcon::Add, "Add a root container."))
+    if (IconButton("##sidebar_add_container_root", EditorIcon::Add, "Add a root container: pick its layout kind."))
     {
-        AddRootContainer();
+        ImGui::OpenPopup("AddRootContainerKind");
+    }
+    if (ImGui::BeginPopup("AddRootContainerKind"))
+    {
+        if (const std::optional<mfd::api1::ContainerType> type = DrawContainerTypeMenuItems())
+        {
+            AddRootContainer(*type);
+        }
+        ImGui::EndPopup();
     }
     const bool hasSelection = SelectedContainer() != nullptr;
     ImGui::SameLine();
     if (IconButton("##sidebar_add_child_container",
                    EditorIcon::AddChild,
-                   "Add a child container to the selected container.",
+                   "Add a child to the selected container: pick its layout kind.",
                    hasSelection))
     {
-        AddChildContainer(documentState_.selection.containerId);
+        ImGui::OpenPopup("AddChildContainerKind");
+    }
+    if (ImGui::BeginPopup("AddChildContainerKind"))
+    {
+        if (const std::optional<mfd::api1::ContainerType> type = DrawContainerTypeMenuItems())
+        {
+            AddChildContainer(documentState_.selection.containerId, *type);
+        }
+        ImGui::EndPopup();
     }
     ImGui::SameLine();
     if (IconButton("##sidebar_rename_container",
@@ -1206,6 +1314,14 @@ void EditorApplication::DrawContainerActionToolbar()
                    hasSelection))
     {
         DeleteContainer(documentState_.selection.containerId);
+    }
+    ImGui::SameLine();
+    if (IconButton("##sidebar_open_container_studio",
+                   EditorIcon::OpenStudio,
+                   "Edit the selected container in Container Studio (or double-click it).",
+                   hasSelection))
+    {
+        OpenFocusedLevel1Studio();
     }
 }
 
@@ -1300,6 +1416,12 @@ void EditorApplication::DrawWorkspace(const std::vector<editor::PagePreviewProbl
         tutorial_->DrawCoach();
         DrawEmptyWorkspacePlaceholder();
         return;
+    }
+
+    if (!editor::app::IsFocusedLevel1StudioSelection(documentState_.selection.kind))
+    {
+        // Leaving LEVEL 1 selections ends the studio request, so a later plain selection keeps the Page.
+        CloseFocusedLevel1Studio();
     }
 
     const bool libraryStudioVisible = IsLibraryStudioWorkspaceVisible();
@@ -1468,6 +1590,7 @@ void EditorApplication::DrawFocusedLevel1StudioPanel()
     const float panelWidth = std::max(0.0f, std::floor(ImGui::GetContentRegionAvail().x));
     ImGui::BeginChild("FocusedLevel1StudioPanel", ImVec2(panelWidth, 0.0f), false);
     tutorial_->DrawCoach();
+    DrawFocusedLevel1StudioHeader();
 
     ViewportState studioViewport;
     studioViewport.origin = ImGui::GetCursorScreenPos();
@@ -1485,6 +1608,38 @@ void EditorApplication::DrawFocusedLevel1StudioPanel()
         HandleFocusedLevel1StudioInteraction(studioViewport);
     }
     ImGui::EndChild();
+}
+
+void EditorApplication::DrawFocusedLevel1StudioHeader()
+{
+    if (IconButton("##studio_back_to_page", EditorIcon::Back, "Return to the Page preview (Esc)."))
+    {
+        CloseFocusedLevel1Studio();
+    }
+    ImGui::SameLine();
+
+    const mfd::PageDefinition* page = ActivePage();
+    const std::string pageName = page == nullptr ? std::string("Page") : "Page '" + page->name + "'";
+    std::string edited;
+    switch (documentState_.selection.kind)
+    {
+    case SelectionKind::Container:
+        edited = "Container Studio > " + documentState_.selection.containerId;
+        break;
+    case SelectionKind::Widget:
+        edited = "Widget Studio > " + documentState_.selection.widgetId;
+        break;
+    case SelectionKind::WidgetDefinition:
+        edited = "Widget Studio > shared definition";
+        break;
+    default:
+        break;
+    }
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted((pageName + "  >  " + edited).c_str());
+    ImGui::SameLine();
+    ImGui::TextDisabled("(Esc returns to the Page)");
+    ImGui::Separator();
 }
 
 void EditorApplication::DrawEmptyWorkspacePlaceholder()
@@ -1663,6 +1818,7 @@ void EditorApplication::DrawInspector()
         ImGui::TextDisabled("%s", contextLabel);
         ImGui::Spacing();
     }
+    DrawFocusedLevel1StudioInspectorAction();
 
     switch (documentState_.selection.kind)
     {

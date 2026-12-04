@@ -104,6 +104,11 @@ message PrimitivePatch
   // legacy RGBA alone, or neither for no update. Unknown values are invalid.
   optional ColorPreset color_preset = 31;
   optional ColorPreset fill_color_preset = 32;
+  // Text decorations. Each flag is an independent property; absent keeps the runtime value.
+  optional bool text_boxed = 33;
+  optional bool text_crossed = 34;
+  optional bool text_underlined = 35;
+  optional bool text_struck_through = 36;
 }
 
 message ReticlePatch

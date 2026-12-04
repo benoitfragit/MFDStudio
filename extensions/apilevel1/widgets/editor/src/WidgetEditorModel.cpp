@@ -26,6 +26,29 @@ void RemoveEdges(PageDefinition& page, const std::string_view id)
             [id](const ContainerChildPlacement& edge) { return edge.kind == ContainerChildKind::Widget && edge.childId == id; }),
             container.children.end());
 }
+/**
+ * @brief Moves one widget so that its resolved center lands on a page-space point.
+ * @note The authored position of a child is relative to its parent, so the move goes through the same
+ *       page-space gesture as a drag. A parent layout that owns the position (Linear, Grid, Stretch)
+ *       refuses the gesture and the widget stays where that layout places it.
+ */
+void MoveWidgetCenterToPagePoint(PageDefinition& page, const std::string_view id, const Vec2 pagePoint)
+{
+    const auto widget = std::find_if(page.widgets.begin(), page.widgets.end(),
+        [id](const WidgetInstance& candidate) { return candidate.id == id; });
+    if (widget == page.widgets.end()) return;
+    std::vector<ContainerLayoutNode> layouts;
+    std::string layoutError;
+    if (!EvaluateWidgetLayout(page.containers, page.widgets, layouts, layoutError)) return;
+    const std::size_t sourceIndex = page.containers.size() + static_cast<std::size_t>(widget - page.widgets.begin());
+    const auto layout = std::find_if(layouts.begin(), layouts.end(),
+        [sourceIndex](const ContainerLayoutNode& node) { return node.sourceIndex == sourceIndex; });
+    if (layout == layouts.end()) return;
+    const WidgetInstance inserted = *widget;
+    const Vec2 delta {pagePoint.x - layout->bounds.center.x, pagePoint.y - layout->bounds.center.y};
+    std::string gestureError;
+    WidgetEditorModel::ApplyGesture(page, inserted, delta, false, gestureError);
+}
 }
 WidgetInstance* WidgetEditorModel::Find(PageDefinition& page, const std::string_view id) noexcept
 {
@@ -59,6 +82,17 @@ std::string WidgetEditorModel::Insert(PageDefinition& page, std::shared_ptr<cons
     candidate.widgets.push_back(instance);
     if (!Replace(candidate, id, std::move(instance), parent, nullptr, error)) return {};
     page = std::move(candidate);
+    return id;
+}
+std::string WidgetEditorModel::Insert(PageDefinition& page, std::shared_ptr<const WidgetDefinition> definition,
+                                      std::string reference, const std::string_view parent, const Vec2 pagePoint,
+                                      std::string& error)
+{
+    if (!std::isfinite(pagePoint.x) || !std::isfinite(pagePoint.y))
+    { error = "The widget position must be finite."; return {}; }
+    const std::string id = Insert(page, std::move(definition), std::move(reference), parent, error);
+    if (id.empty()) return {};
+    MoveWidgetCenterToPagePoint(page, id, pagePoint);
     return id;
 }
 std::string WidgetEditorModel::Duplicate(PageDefinition& page, const std::string_view id, std::string& error)

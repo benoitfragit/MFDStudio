@@ -1833,6 +1833,10 @@ TEST(UdpRuntimeBridgeTests, CoalescingKeepsColorChoicesAtomicAndFillIndependent)
                 newer.patch.color = mfd::ColorRgba {120, 50, 180, 150};
             }
             newer.patch.primitivePatches["area"].colorPreset = mfd::ColorPreset::Red;
+            older.patch.primitivePatches["area"].textDecoration.boxed = true;
+            older.patch.primitivePatches["area"].textDecoration.underlined = true;
+            newer.patch.primitivePatches["area"].textDecoration.underlined = false;
+            newer.patch.primitivePatches["area"].textDecoration.struckThrough = true;
             mfd::CommandBatch batch;
             batch.commands = {older, newer};
             EXPECT_EQ(mfd::detail::CoalesceCommandBatch(batch), 1U);
@@ -1846,6 +1850,10 @@ TEST(UdpRuntimeBridgeTests, CoalescingKeepsColorChoicesAtomicAndFillIndependent)
             EXPECT_FALSE(area.color);
             EXPECT_EQ(area.fillColorPreset, mfd::ColorPreset::Yellow);
             EXPECT_FALSE(area.fillColor);
+            EXPECT_EQ(area.textDecoration.boxed, true);
+            EXPECT_EQ(area.textDecoration.underlined, false);
+            EXPECT_EQ(area.textDecoration.struckThrough, true);
+            EXPECT_FALSE(area.textDecoration.crossed.has_value());
         }
     }
 }

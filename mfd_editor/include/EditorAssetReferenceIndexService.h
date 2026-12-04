@@ -12,6 +12,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace editor
@@ -124,12 +125,29 @@ struct MissingAssetReference
 /**
  * @brief One non-fatal scan error such as invalid JSON or ambiguous metadata.
  */
+/**
+ * @brief Tells whether one scan error can hide page, window or template references.
+ */
+enum class AssetScanErrorImpact
+{
+    /** @brief The file or one of its reference lists could not be read, so references may be missing. */
+    ReferencesMayBeIncomplete,
+    /** @brief The file was read and its reference lists were scanned; only unrelated content is invalid. */
+    ContentOnly
+};
+
 struct AssetScanError
 {
     /** @brief File that triggered the scan error. */
     std::filesystem::path file;
     /** @brief Error message describing the scan failure. */
     std::string message;
+    /**
+     * @brief Whether the error can hide references.
+     * @note Global rename workflows must refuse on `ReferencesMayBeIncomplete` but may only warn on
+     * `ContentOnly`, otherwise one unrelated defect blocks every rename under the scanned root.
+     */
+    AssetScanErrorImpact impact = AssetScanErrorImpact::ReferencesMayBeIncomplete;
 };
 
 /**
@@ -160,4 +178,19 @@ public:
      */
     [[nodiscard]] AssetReferenceIndex BuildIndex(const AssetReferenceIndexRequest& request) const;
 };
+
+/**
+ * @brief Tells whether a file whose scan failed may still reference one asset.
+ *
+ * @details A scan error means the references declared by that file are not fully known. Global
+ * rename workflows use this probe to keep blocking only on files that could be affected: the raw
+ * bytes are searched for @p token without interpreting the JSON.
+ *
+ * @param file File reported by @ref AssetScanError::file.
+ * @param token Identifier or file name being renamed, compared ASCII case-insensitively.
+ * @return `true` when the file contains @p token, cannot be read, is not a regular file, or exceeds
+ * the bounded probe size; `false` only when the whole file was read and never mentions @p token.
+ * @note An empty @p token is always reported as mentioned so callers fail safe.
+ */
+[[nodiscard]] bool ScanErrorFileMayMention(const std::filesystem::path& file, std::string_view token);
 } // namespace editor

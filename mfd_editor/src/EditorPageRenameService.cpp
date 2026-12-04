@@ -492,10 +492,27 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
             {
                 continue;
             }
+            if (errorEntry.impact == AssetScanErrorImpact::ContentOnly)
+            {
+                // The window page list was read, so this defect cannot hide a reference to the page.
+                plan.warnings.push_back("Ignored unrelated scan issue in " + errorEntry.file.string() + ": " +
+                                        errorEntry.message);
+                continue;
+            }
+
+            // Only a window that may list this page file can hide a reference from the scan.
+            if (!ScanErrorFileMayMention(errorEntry.file, plan.pageFile.filename().string()))
+            {
+                plan.warnings.push_back(
+                    "Skipped one invalid window JSON that does not mention this page file: " +
+                        errorEntry.file.string() + " (" + errorEntry.message + ")");
+                continue;
+            }
 
             throw std::runtime_error(
                 "Safe global rename requires valid window JSON files under the scanned assets root. "
-                "Scan error: " +
+                "Fix this window first because it mentions '" + plan.pageFile.filename().string() +
+                "'. Scan error: " +
                 errorEntry.file.string() + " (" + errorEntry.message + ")");
         }
 

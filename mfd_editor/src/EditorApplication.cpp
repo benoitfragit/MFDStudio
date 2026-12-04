@@ -2297,7 +2297,10 @@ void EditorApplication::HandleShortcuts()
         }
     }
 
-    if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete))
+    // A popup or modal owns the keyboard: Delete must never edit the document behind it.
+    if (!io.WantTextInput &&
+        !ImGui::IsPopupOpen(static_cast<const char*>(nullptr), ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
+        ImGui::IsKeyPressed(ImGuiKey_Delete))
     {
         DeleteSelection();
     }
@@ -2309,6 +2312,12 @@ void EditorApplication::HandleShortcuts()
         if (services_.fullscreenPreview.IsActive())
         {
             ToggleFullscreenPagePreview();
+            return;
+        }
+
+        if (IsFocusedLevel1StudioWorkspaceVisible())
+        {
+            CloseFocusedLevel1Studio();
             return;
         }
 
@@ -2444,13 +2453,19 @@ void EditorApplication::DeleteSelection()
         return;
     }
 
-    if (documentState_.selection.kind == SelectionKind::LibraryReticle || documentState_.selection.kind == SelectionKind::LibraryPrimitive)
+    if (documentState_.selection.kind == SelectionKind::LibraryPrimitive)
+    {
+        DeleteSelectedLibraryPrimitive();
+        return;
+    }
+
+    if (documentState_.selection.kind == SelectionKind::LibraryReticle)
     {
         DeleteSelectedLibraryReticle();
         return;
     }
 
-    RebuildStatus("Select a page, container, page reticle, page strobe, or library reticle to delete it.", true);
+    RebuildStatus("Select a page, container, page reticle, page strobe, library reticle, or primitive to delete it.", true);
 }
 
 void EditorApplication::HandleDroppedFiles()
@@ -2547,6 +2562,20 @@ mfd::ReticleGroup MakeDimmedReticlePreviewCopy(const mfd::ReticleGroup& source, 
     }
 
     return copy;
+}
+
+void EditorApplication::DeleteSelectedLibraryPrimitive()
+{
+    mfd::ReticleGroup* reticle = SelectedLibraryReticle();
+    const editor::app::LibraryDeleteTarget target = editor::app::ResolveLibraryDeleteTarget(
+        documentState_.selection.kind, reticle != nullptr && SelectedLibraryPrimitive() != nullptr);
+    if (target != editor::app::LibraryDeleteTarget::Primitive)
+    {
+        RebuildStatus("Select one primitive of the open reticle template to delete it.", true);
+        return;
+    }
+
+    RemoveLibraryPrimitive(*reticle, documentState_.selection.primitiveIndex);
 }
 
 void EditorApplication::DeleteSelectedLibraryReticle()
@@ -4000,7 +4029,17 @@ void EditorApplication::DrawPagePreview(const ViewportState& viewport)
         if (const ImGuiPayload* widgetPayload = ImGui::AcceptDragDropPayload("MFD_WIDGET_DEFINITION"))
         {
             if (widgetPayload->DataSize == sizeof(std::size_t))
-                InsertWidgetDefinition(*static_cast<const std::size_t*>(widgetPayload->Data));
+            {
+                // Same placement rule as reticle drops: logical pointer position, snapped when enabled.
+                const ImVec2 dropMousePosition = ImGui::GetMousePos();
+                std::optional<mfd::Vec2> dropPosition;
+                if (IsPointInsideRect(dropMousePosition, viewport.origin, viewportMax))
+                {
+                    dropPosition = SnapToSharedGridIfEnabled(viewport.ToLogical(dropMousePosition),
+                                                             layoutState_.pagePreviewViewOptions);
+                }
+                InsertWidgetDefinition(*static_cast<const std::size_t*>(widgetPayload->Data), dropPosition);
+            }
         }
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("MFD_LIBRARY_RETICLE"))
         {
@@ -4220,7 +4259,16 @@ void EditorApplication::DrawLibraryPreview(const ViewportState& viewport)
             OpenReticleRenamePopup(reticle->id);
         }
 
-        if (ImGui::MenuItem("Delete library reticle", "Del"))
+        if (hasSelectedPrimitive && ImGui::MenuItem("Delete primitive", "Del"))
+        {
+            DeleteSelectedLibraryPrimitive();
+            ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+            return;
+        }
+
+        // Del targets the focused primitive, so the template entry only advertises it when no primitive is focused.
+        if (ImGui::MenuItem("Delete library reticle", hasSelectedPrimitive ? nullptr : "Del"))
         {
             DeleteSelectedLibraryReticle();
             ImGui::CloseCurrentPopup();
@@ -4500,7 +4548,7 @@ void EditorApplication::DrawFocusedLevel1StudioContextMenu()
         {
             EditWidgetVisual(true);
         }
-        if (ImGui::MenuItem("Insert into active Page"))
+        if (ImGui::MenuItem("Place on Page"))
         {
             InsertWidgetDefinition(widgetLibrarySelected_);
         }
@@ -4522,9 +4570,13 @@ void EditorApplication::DrawFocusedLevel1StudioContextMenu()
     }
     else if (documentState_.selection.kind == SelectionKind::Container)
     {
-        if (ImGui::MenuItem("Add child container"))
+        if (ImGui::BeginMenu("Add child container"))
         {
-            AddChildContainer(documentState_.selection.containerId);
+            if (const std::optional<mfd::api1::ContainerType> type = DrawContainerTypeMenuItems())
+            {
+                AddChildContainer(documentState_.selection.containerId, *type);
+            }
+            ImGui::EndMenu();
         }
         if (ImGui::MenuItem("Duplicate container hierarchy"))
         {
@@ -4536,9 +4588,9 @@ void EditorApplication::DrawFocusedLevel1StudioContextMenu()
         }
     }
     ImGui::Separator();
-    if (ImGui::MenuItem("Return to Page preview"))
+    if (ImGui::MenuItem("Return to Page preview", "Esc"))
     {
-        SelectPage(documentState_.selection.pageIndex, false);
+        CloseFocusedLevel1Studio();
     }
     ImGui::EndPopup();
 }
@@ -5068,9 +5120,9 @@ void EditorApplication::DrawFocusedLevel1StudioViewMenuItems()
             editor::app::SanitizeGridStepLogical(layoutState_.pagePreviewViewOptions.gridStepLogical);
     }
     ImGui::Separator();
-    if (ImGui::MenuItem("Return to Page preview"))
+    if (ImGui::MenuItem("Return to Page preview", "Esc"))
     {
-        SelectPage(documentState_.selection.pageIndex, false);
+        CloseFocusedLevel1Studio();
     }
     ImGui::Separator();
     DrawFullscreenPreviewMenuItem();
@@ -6824,6 +6876,7 @@ void EditorApplication::HandlePreviewInteraction(const ViewportState& viewport)
                                         pointer.y <= bounds.center.y + bounds.size.y * 0.5f;
                     if (!inside) continue;
                     SelectContainer(documentState_.selection.pageIndex, iterator->id);
+                    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) OpenFocusedLevel1Studio();
                     return;
                 }
             }
@@ -7999,6 +8052,8 @@ void EditorApplication::SelectContainer(const int pageIndex, std::string contain
     const bool selectionChanged = documentState_.selection.kind != SelectionKind::Container ||
                                   documentState_.selection.pageIndex != pageIndex ||
                                   documentState_.selection.containerId != containerId;
+    // Choosing a container is an explicit placement intent for the widget catalog; browsing definitions is not.
+    widgetInsertTargetContainerId_ = containerId;
     documentState_.selection.kind = SelectionKind::Container;
     documentState_.selection.pageIndex = pageIndex;
     documentState_.selection.containerId = std::move(containerId);
@@ -8008,7 +8063,7 @@ void EditorApplication::SelectContainer(const int pageIndex, std::string contain
     layoutState_.focusedStudioFitPending = selectionChanged;
 }
 
-void EditorApplication::AddRootContainer()
+void EditorApplication::AddRootContainer(const mfd::api1::ContainerType type)
 {
     mfd::PageDefinition* page = ActivePage();
     if (page == nullptr)
@@ -8018,7 +8073,7 @@ void EditorApplication::AddRootContainer()
 
     const UndoSnapshot before = CaptureCurrentSnapshot();
     const std::string id =
-        mfd::api1::ContainerEditorModel::AddRoot(*page, mfd::api1::ContainerType::Canvas);
+        mfd::api1::ContainerEditorModel::AddRoot(*page, type);
     if (id.empty())
     {
         RebuildStatus("The Page has reached the container limit.", true);
@@ -8028,7 +8083,7 @@ void EditorApplication::AddRootContainer()
     SelectContainer(documentState_.selection.pageIndex, id);
 }
 
-void EditorApplication::AddChildContainer(const std::string_view parentId)
+void EditorApplication::AddChildContainer(const std::string_view parentId, const mfd::api1::ContainerType type)
 {
     mfd::PageDefinition* page = ActivePage();
     if (page == nullptr)
@@ -8038,8 +8093,7 @@ void EditorApplication::AddChildContainer(const std::string_view parentId)
 
     const UndoSnapshot before = CaptureCurrentSnapshot();
     std::string error;
-    const std::string id = mfd::api1::ContainerEditorModel::AddChild(
-        *page, parentId, mfd::api1::ContainerType::Canvas, error);
+    const std::string id = mfd::api1::ContainerEditorModel::AddChild(*page, parentId, type, error);
     if (id.empty())
     {
         RebuildStatus(std::move(error), true);

@@ -368,10 +368,74 @@ const Font& TextLayoutCache::SelectFont(const Font& native, const float pixelSiz
     return largeFont_.texture.id ? largeFont_ : native;
 }
 
+namespace
+{
+/** @brief Mip level bias of the minified twin, in hundredths of a level as rlgl expects. */
+constexpr int kMinifiedFontLodBiasPercent = -100;
+} // namespace
+
+const Font& TextLayoutCache::SelectRasterFont(const Font& font, const float pixelSize)
+{
+    if (!(pixelSize < static_cast<float>(font.baseSize)) || font.texture.id == 0U || !IsWindowReady() ||
+        font.texture.id == GetFontDefault().texture.id ||
+        (largeFont_.texture.id != 0U && font.texture.id == largeFont_.texture.id))
+    {
+        return font;
+    }
+
+    // One attempt per source atlas: a failed copy falls back to the source font without retrying each frame.
+    if (minifiedSourceTexture_ != font.texture.id || minifiedSourceGlyphs_ != font.glyphs)
+    {
+        ReleaseMinifiedFont();
+        minifiedSourceTexture_ = font.texture.id;
+        minifiedSourceGlyphs_ = font.glyphs;
+        Image atlas = LoadImageFromTexture(font.texture);
+        if (atlas.data != nullptr)
+        {
+            Texture2D texture = LoadTextureFromImage(atlas);
+            UnloadImage(atlas);
+            if (texture.id != 0U)
+            {
+                GenTextureMipmaps(&texture);
+                SetTextureFilter(texture, TEXTURE_FILTER_TRILINEAR);
+                // One level sharper than the footprint: glyphs stay crisp while every atlas texel
+                // still contributes to at least one screen pixel.
+                rlTextureParameters(texture.id, RL_TEXTURE_MIPMAP_BIAS_RATIO, kMinifiedFontLodBiasPercent);
+                minifiedFont_ = font;
+                minifiedFont_.texture = texture;
+            }
+        }
+    }
+
+    if (minifiedFont_.texture.id == 0U)
+    {
+        return font;
+    }
+
+    // Metrics are re-read on every call because the source font owns them.
+    const Texture2D texture = minifiedFont_.texture;
+    minifiedFont_ = font;
+    minifiedFont_.texture = texture;
+    return minifiedFont_;
+}
+
+void TextLayoutCache::ReleaseMinifiedFont() noexcept
+{
+    if (minifiedFont_.texture.id != 0U && IsWindowReady())
+    {
+        rlDrawRenderBatchActive();
+        UnloadTexture(minifiedFont_.texture);
+    }
+    minifiedFont_ = {};
+    minifiedSourceTexture_ = 0U;
+    minifiedSourceGlyphs_ = nullptr;
+}
+
 void TextLayoutCache::Clear() noexcept
 {
     nativeStrokes_.Clear();
     largeStrokes_.Clear();
+    ReleaseMinifiedFont();
     if (largeFont_.texture.id && IsWindowReady())
     {
         rlDrawRenderBatchActive();

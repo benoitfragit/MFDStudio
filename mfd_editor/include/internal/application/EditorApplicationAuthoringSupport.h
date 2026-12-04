@@ -148,6 +148,18 @@ inline int FindPageTextOverride(const mfd::ReticleGroup& reticle, std::string_vi
 void ApplyTemplateGlyphStroke(mfd::MfdDocument& document, mfd::ReticleGroup& source,
                               std::size_t primitiveIndex, bool enabled, float thickness);
 
+/**
+ * @brief Updates the decorations of one template text and of its materialized page/strobe instances.
+ * @param document Document owning the pages that instantiate @p source.
+ * @param source Library template being edited.
+ * @param primitiveIndex Index of the text primitive inside @p source.
+ * @param decoration Complete decoration state to author.
+ * @pre @p primitiveIndex addresses an existing primitive of @p source.
+ * @note Primitives that are not text are left untouched.
+ */
+void ApplyTemplateTextDecoration(mfd::MfdDocument& document, mfd::ReticleGroup& source,
+                                 std::size_t primitiveIndex, const mfd::TextDecoration& decoration);
+
 /** @brief Assigns a valid default source ID when creating an external-stream primitive.
  * @param primitive Newly authored primitive; other primitive types are left intact.
  * @param ownerId Reticle identifier used to distinguish independent authored sources.
