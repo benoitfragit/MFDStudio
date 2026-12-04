@@ -13,17 +13,20 @@ public:
     static std::string Insert(PageDefinition& page, std::shared_ptr<const WidgetDefinition> definition,
                               std::string reference, std::string_view parent, std::string& error);
     /**
-     * @brief Inserts one instance at an authored position, for example where a definition was dropped.
-     * @param page Page changed only after validation succeeds.
+     * @brief Inserts one instance so that it appears at a page-space point, for example a drop position.
+     * @param page Page changed only when the insertion succeeds.
      * @param definition Shared definition referenced by the new instance.
      * @param reference Definition path relative to the page JSON.
      * @param parent Target container id, or empty for the Page root.
-     * @param position Authored logical position; must be finite.
+     * @param pagePoint Point in page logical coordinates where the instance center must land; must be finite.
      * @param error Reason when the insertion is refused.
      * @return The new instance id, or an empty string when nothing was inserted.
+     * @note Under a Canvas or Overlay parent the point is converted to the parent-relative authored
+     *       position. A parent layout that owns the position (Linear, Grid, Stretch) keeps its own
+     *       placement: the instance is still inserted, at the position that layout computes.
      */
     static std::string Insert(PageDefinition& page, std::shared_ptr<const WidgetDefinition> definition,
-                              std::string reference, std::string_view parent, Vec2 position, std::string& error);
+                              std::string reference, std::string_view parent, Vec2 pagePoint, std::string& error);
     static std::string Duplicate(PageDefinition& page, std::string_view id, std::string& error);
     static bool Remove(PageDefinition& page, std::string_view id, std::string& error);
     static bool Replace(PageDefinition& page, std::string_view previousId, WidgetInstance replacement,

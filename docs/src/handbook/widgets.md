@@ -127,8 +127,11 @@ the last container you selected (selecting a definition does not change it) and 
 be changed before **Place on Page**. If that container is deleted meanwhile, nothing is
 inserted and the target falls back to the Page root. Dragging a definition onto the
 Page inserts the instance where it is dropped, in logical Page coordinates and
-snapped to the shared grid when **Snap to grid** is on. Each placement is one Undo
-step.
+snapped to the shared grid when **Snap to grid** is on. When the target is a Canvas
+or Overlay container, the drop point is converted to the position relative to that
+container, so the instance still lands under the pointer. A Linear or Grid target
+places the instance itself and the drop point is not used. Each placement is one
+Undo step.
 
 Widget Studio initially fits the selected widget, then keeps an independent camera:
 the wheel zooms around the pointer, right-drag pans, and the recenter button fits the
