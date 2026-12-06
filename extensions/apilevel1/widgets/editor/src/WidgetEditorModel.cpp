@@ -3,6 +3,7 @@
 #include "mfd/apilevel1/ContainerLayoutEngine.h"
 #include <algorithm>
 #include <cmath>
+#include <optional>
 namespace mfd::api1
 {
 namespace
@@ -13,11 +14,11 @@ bool UsesId(const PageDefinition& page, const std::string& id)
     for (const auto& widget : page.widgets) if (PageNamesEqual(widget.id, id)) return true;
     return false;
 }
-bool SameGeometry(const WidgetInstance& first, const WidgetInstance& second) noexcept
+bool HasGeometry(const WidgetInstance& widget, const Vec2& position, const std::optional<Vec2>& size) noexcept
 {
-    if (first.position.x != second.position.x || first.position.y != second.position.y ||
-        first.size.has_value() != second.size.has_value()) return false;
-    return !first.size || (first.size->x == second.size->x && first.size->y == second.size->y);
+    if (widget.position.x != position.x || widget.position.y != position.y ||
+        widget.size.has_value() != size.has_value()) return false;
+    return !widget.size || (widget.size->x == size->x && widget.size->y == size->y);
 }
 void RemoveEdges(PageDefinition& page, const std::string_view id)
 {
@@ -26,28 +27,160 @@ void RemoveEdges(PageDefinition& page, const std::string_view id)
             [id](const ContainerChildPlacement& edge) { return edge.kind == ContainerChildKind::Widget && edge.childId == id; }),
             container.children.end());
 }
-/**
- * @brief Moves one widget so that its resolved center lands on a page-space point.
- * @note The authored position of a child is relative to its parent, so the move goes through the same
- *       page-space gesture as a drag. A parent layout that owns the position (Linear, Grid, Stretch)
- *       refuses the gesture and the widget stays where that layout places it.
- */
-void MoveWidgetCenterToPagePoint(PageDefinition& page, const std::string_view id, const Vec2 pagePoint)
+/** @brief Result of an authored geometry change attempted on a page copy that is not committed yet. */
+enum class GestureOutcome
 {
-    const auto widget = std::find_if(page.widgets.begin(), page.widgets.end(),
-        [id](const WidgetInstance& candidate) { return candidate.id == id; });
-    if (widget == page.widgets.end()) return;
+    /** @brief The authored geometry changed and the page copy is valid. */
+    Changed,
+    /** @brief The request is valid and leaves the authored geometry as it was. */
+    Unchanged,
+    /** @brief The parent layout owns this geometry; nothing was changed. */
+    ParentControlled,
+    /** @brief The request, the layout or the resulting page is invalid; the page copy must be discarded. */
+    Failed
+};
+bool CanInsert(const PageDefinition& page, const std::shared_ptr<const WidgetDefinition>& definition, std::string& error)
+{
+    if (definition && page.widgets.size() < kMaximumWidgetCount) return true;
+    error = "A valid definition and room for another widget are required.";
+    return false;
+}
+/**
+ * @brief Body of WidgetEditorModel::Replace on a page copy owned by the caller.
+ * @return `false` with @p error set when @p candidate must be discarded.
+ */
+bool ReplaceInPlace(PageDefinition& candidate, const std::string_view previousId, WidgetInstance replacement,
+                    const std::string_view parent, const ContainerChildPlacement* placement, std::string& error)
+{
+    auto* target = WidgetEditorModel::Find(candidate, previousId);
+    if (!target) { error = "Unknown widget instance."; return false; }
+    RemoveEdges(candidate, previousId);
+    *target = std::move(replacement);
+    if (!parent.empty())
+    {
+        auto* container = FindContainer(candidate.containers, parent);
+        if (!container) { error = "Unknown widget parent container."; return false; }
+        ContainerChildPlacement edge = placement ? *placement : ContainerChildPlacement {};
+        edge.kind = ContainerChildKind::Widget;
+        edge.childId = target->id;
+        container->children.push_back(std::move(edge));
+    }
+    return ValidatePageWidgets(candidate.containers, candidate.widgets, error);
+}
+/**
+ * @brief Appends one validated instance to a page copy owned by the caller.
+ * @pre CanInsert accepted @p definition.
+ * @return The new instance id, or an empty string with @p error set when @p candidate must be discarded.
+ */
+std::string InsertInPlace(PageDefinition& candidate, std::shared_ptr<const WidgetDefinition> definition,
+                          std::string reference, const std::string_view parent, std::string& error)
+{
+    WidgetInstance instance;
+    instance.id = WidgetEditorModel::UniqueId(candidate, definition->id);
+    instance.definition = std::move(definition);
+    instance.definitionFile = std::move(reference);
+    const std::string id = instance.id;
+    candidate.widgets.push_back(instance);
+    if (!ReplaceInPlace(candidate, id, std::move(instance), parent, nullptr, error)) return {};
+    return id;
+}
+/**
+ * @brief Body of WidgetEditorModel::ApplyGesture on a page copy owned by the caller.
+ * @param candidate Page copy; meaningful only when the outcome is not Failed.
+ * @param error Reason for the ParentControlled and Failed outcomes.
+ */
+GestureOutcome ApplyGestureInPlace(PageDefinition& candidate, const WidgetInstance& initial, const Vec2 delta,
+                                   const bool resize, std::string& error)
+{
+    if (!std::isfinite(delta.x) || !std::isfinite(delta.y) || !initial.definition)
+    { error = "Widget gesture must have finite coordinates and a definition."; return GestureOutcome::Failed; }
+    auto* target = WidgetEditorModel::Find(candidate, initial.id);
+    if (!target) { error = "Unknown widget instance."; return GestureOutcome::Failed; }
+    // The gesture restarts from `initial`; "changed" is judged against what the page holds now.
+    const Vec2 previousPosition = target->position;
+    const std::optional<Vec2> previousSize = target->size;
+    *target = initial;
+    Vec2 scale {1.0f, 1.0f};
+    bool resizeX = true, resizeY = true;
+    for (std::size_t parentIndex = 0; parentIndex < candidate.containers.size(); ++parentIndex)
+    {
+        const auto& parent = candidate.containers[parentIndex];
+        const auto edge = std::find_if(parent.children.begin(), parent.children.end(),
+            [&initial](const ContainerChildPlacement& child)
+            { return child.kind == ContainerChildKind::Widget && child.childId == initial.id; });
+        if (edge == parent.children.end()) continue;
+        const bool positioned = parent.type == ContainerType::Canvas || parent.type == ContainerType::Overlay;
+        if ((!resize && !positioned) || (positioned && edge->resizeMode == ChildResizeMode::Stretch))
+        {
+            error = "The parent layout controls this widget geometry; edit its placement instead.";
+            return GestureOutcome::ParentControlled;
+        }
+        if (positioned && edge->resizeMode == ChildResizeMode::Proportional)
+        {
+            std::vector<ContainerLayoutNode> layouts;
+            if (!EvaluateWidgetLayout(candidate.containers, candidate.widgets, layouts, error)) return GestureOutcome::Failed;
+            const auto layout = std::find_if(layouts.begin(), layouts.end(),
+                [parentIndex](const ContainerLayoutNode& node) { return node.sourceIndex == parentIndex; });
+            if (layout == layouts.end()) { error = "Missing parent layout."; return GestureOutcome::Failed; }
+            scale = {layout->viewport.size.x / parent.layoutReferenceSize.x,
+                     layout->viewport.size.y / parent.layoutReferenceSize.y};
+        }
+        if (parent.type == ContainerType::Grid)
+        {
+            resizeX = edge->horizontalAlignment != ContainerAlignment::Stretch;
+            resizeY = edge->verticalAlignment != ContainerAlignment::Stretch;
+        }
+        if (parent.type == ContainerType::Linear && parent.alignment == ContainerAlignment::Stretch)
+        {
+            resizeX = parent.orientation == LinearOrientation::Horizontal;
+            resizeY = parent.orientation == LinearOrientation::Vertical;
+        }
+        break;
+    }
+    if (!std::isfinite(scale.x) || !std::isfinite(scale.y) || scale.x <= 0.0f || scale.y <= 0.0f)
+    { error = "Cannot drag a widget inside an empty layout viewport."; return GestureOutcome::Failed; }
+    if (resize)
+    {
+        const auto size = initial.size.value_or(initial.definition->preferredSize);
+        const Vec2 changed {resizeX ? std::max(0.001f, size.x + 2.0f * delta.x / scale.x) : size.x,
+                            resizeY ? std::max(0.001f, size.y - 2.0f * delta.y / scale.y) : size.y};
+        if (changed.x != size.x || changed.y != size.y) target->size = changed;
+    }
+    else
+    {
+        target->position = {initial.position.x + delta.x / scale.x, initial.position.y + delta.y / scale.y};
+    }
+    if (HasGeometry(*target, previousPosition, previousSize)) return GestureOutcome::Unchanged;
+    if (!ValidatePageWidgets(candidate.containers, candidate.widgets, error)) return GestureOutcome::Failed;
+    return GestureOutcome::Changed;
+}
+/**
+ * @brief Moves one widget of a page copy so that its resolved center lands on a page-space point.
+ * @note The authored position of a child is relative to its parent, so the move goes through the same
+ *       page-space gesture as a drag: no layout rule is restated here.
+ * @return `true` when the widget is where it must be: moved onto the point, already on it, or left to
+ *         a parent layout that owns the position (Linear, Grid, Stretch). `false` with @p error set
+ *         when the point cannot be honoured; @p candidate must then be discarded.
+ */
+bool PlaceWidgetCenterAtPagePoint(PageDefinition& candidate, const std::string_view id, const Vec2 pagePoint,
+                                  std::string& error)
+{
+    const auto widget = std::find_if(candidate.widgets.begin(), candidate.widgets.end(),
+        [id](const WidgetInstance& instance) { return instance.id == id; });
+    if (widget == candidate.widgets.end()) { error = "Unknown widget instance."; return false; }
     std::vector<ContainerLayoutNode> layouts;
-    std::string layoutError;
-    if (!EvaluateWidgetLayout(page.containers, page.widgets, layouts, layoutError)) return;
-    const std::size_t sourceIndex = page.containers.size() + static_cast<std::size_t>(widget - page.widgets.begin());
+    if (!EvaluateWidgetLayout(candidate.containers, candidate.widgets, layouts, error)) return false;
+    const std::size_t sourceIndex =
+        candidate.containers.size() + static_cast<std::size_t>(widget - candidate.widgets.begin());
     const auto layout = std::find_if(layouts.begin(), layouts.end(),
         [sourceIndex](const ContainerLayoutNode& node) { return node.sourceIndex == sourceIndex; });
-    if (layout == layouts.end()) return;
+    if (layout == layouts.end()) { error = "Missing widget layout."; return false; }
     const WidgetInstance inserted = *widget;
     const Vec2 delta {pagePoint.x - layout->bounds.center.x, pagePoint.y - layout->bounds.center.y};
     std::string gestureError;
-    WidgetEditorModel::ApplyGesture(page, inserted, delta, false, gestureError);
+    if (ApplyGestureInPlace(candidate, inserted, delta, false, gestureError) != GestureOutcome::Failed) return true;
+    error = "Cannot place the widget at the requested position: " + gestureError;
+    return false;
 }
 }
 WidgetInstance* WidgetEditorModel::Find(PageDefinition& page, const std::string_view id) noexcept
@@ -71,16 +204,10 @@ std::string WidgetEditorModel::UniqueId(const PageDefinition& page, const std::s
 std::string WidgetEditorModel::Insert(PageDefinition& page, std::shared_ptr<const WidgetDefinition> definition,
                                       std::string reference, const std::string_view parent, std::string& error)
 {
-    if (!definition || page.widgets.size() >= kMaximumWidgetCount)
-    { error = "A valid definition and room for another widget are required."; return {}; }
+    if (!CanInsert(page, definition, error)) return {};
     PageDefinition candidate = page;
-    WidgetInstance instance;
-    instance.id = UniqueId(page, definition->id);
-    instance.definition = std::move(definition);
-    instance.definitionFile = std::move(reference);
-    const std::string id = instance.id;
-    candidate.widgets.push_back(instance);
-    if (!Replace(candidate, id, std::move(instance), parent, nullptr, error)) return {};
+    const std::string id = InsertInPlace(candidate, std::move(definition), std::move(reference), parent, error);
+    if (id.empty()) return {};
     page = std::move(candidate);
     return id;
 }
@@ -90,9 +217,12 @@ std::string WidgetEditorModel::Insert(PageDefinition& page, std::shared_ptr<cons
 {
     if (!std::isfinite(pagePoint.x) || !std::isfinite(pagePoint.y))
     { error = "The widget position must be finite."; return {}; }
-    const std::string id = Insert(page, std::move(definition), std::move(reference), parent, error);
-    if (id.empty()) return {};
-    MoveWidgetCenterToPagePoint(page, id, pagePoint);
+    if (!CanInsert(page, definition, error)) return {};
+    // Insertion and placement share one page copy, committed only when both succeeded.
+    PageDefinition candidate = page;
+    const std::string id = InsertInPlace(candidate, std::move(definition), std::move(reference), parent, error);
+    if (id.empty() || !PlaceWidgetCenterAtPagePoint(candidate, id, pagePoint, error)) return {};
+    page = std::move(candidate);
     return id;
 }
 std::string WidgetEditorModel::Duplicate(PageDefinition& page, const std::string_view id, std::string& error)
@@ -131,81 +261,15 @@ bool WidgetEditorModel::Replace(PageDefinition& page, const std::string_view pre
                                 const std::string_view parent, const ContainerChildPlacement* placement, std::string& error)
 {
     PageDefinition candidate = page;
-    auto* target = Find(candidate, previousId);
-    if (!target) { error = "Unknown widget instance."; return false; }
-    RemoveEdges(candidate, previousId);
-    *target = std::move(replacement);
-    if (!parent.empty())
-    {
-        auto* container = FindContainer(candidate.containers, parent);
-        if (!container) { error = "Unknown widget parent container."; return false; }
-        ContainerChildPlacement edge = placement ? *placement : ContainerChildPlacement {};
-        edge.kind = ContainerChildKind::Widget;
-        edge.childId = target->id;
-        container->children.push_back(std::move(edge));
-    }
-    if (!ValidatePageWidgets(candidate.containers, candidate.widgets, error)) return false;
+    if (!ReplaceInPlace(candidate, previousId, std::move(replacement), parent, placement, error)) return false;
     page = std::move(candidate);
     return true;
 }
 bool WidgetEditorModel::ApplyGesture(PageDefinition& page, const WidgetInstance& initial, const Vec2 delta,
                                     const bool resize, std::string& error)
 {
-    if (!std::isfinite(delta.x) || !std::isfinite(delta.y) || !initial.definition)
-    { error = "Widget gesture must have finite coordinates and a definition."; return false; }
     PageDefinition candidate = page;
-    auto* target = Find(candidate, initial.id);
-    if (!target) { error = "Unknown widget instance."; return false; }
-    *target = initial;
-    Vec2 scale {1.0f, 1.0f};
-    bool resizeX = true, resizeY = true;
-    for (std::size_t parentIndex = 0; parentIndex < candidate.containers.size(); ++parentIndex)
-    {
-        const auto& parent = candidate.containers[parentIndex];
-        const auto edge = std::find_if(parent.children.begin(), parent.children.end(),
-            [&initial](const ContainerChildPlacement& child)
-            { return child.kind == ContainerChildKind::Widget && child.childId == initial.id; });
-        if (edge == parent.children.end()) continue;
-        const bool positioned = parent.type == ContainerType::Canvas || parent.type == ContainerType::Overlay;
-        if ((!resize && !positioned) || (positioned && edge->resizeMode == ChildResizeMode::Stretch))
-        { error = "The parent layout controls this widget geometry; edit its placement instead."; return false; }
-        if (positioned && edge->resizeMode == ChildResizeMode::Proportional)
-        {
-            std::vector<ContainerLayoutNode> layouts;
-            if (!EvaluateWidgetLayout(candidate.containers, candidate.widgets, layouts, error)) return false;
-            const auto layout = std::find_if(layouts.begin(), layouts.end(),
-                [parentIndex](const ContainerLayoutNode& node) { return node.sourceIndex == parentIndex; });
-            if (layout == layouts.end()) { error = "Missing parent layout."; return false; }
-            scale = {layout->viewport.size.x / parent.layoutReferenceSize.x,
-                     layout->viewport.size.y / parent.layoutReferenceSize.y};
-        }
-        if (parent.type == ContainerType::Grid)
-        {
-            resizeX = edge->horizontalAlignment != ContainerAlignment::Stretch;
-            resizeY = edge->verticalAlignment != ContainerAlignment::Stretch;
-        }
-        if (parent.type == ContainerType::Linear && parent.alignment == ContainerAlignment::Stretch)
-        {
-            resizeX = parent.orientation == LinearOrientation::Horizontal;
-            resizeY = parent.orientation == LinearOrientation::Vertical;
-        }
-        break;
-    }
-    if (!std::isfinite(scale.x) || !std::isfinite(scale.y) || scale.x <= 0.0f || scale.y <= 0.0f)
-    { error = "Cannot drag a widget inside an empty layout viewport."; return false; }
-    if (resize)
-    {
-        const auto size = initial.size.value_or(initial.definition->preferredSize);
-        const Vec2 changed {resizeX ? std::max(0.001f, size.x + 2.0f * delta.x / scale.x) : size.x,
-                            resizeY ? std::max(0.001f, size.y - 2.0f * delta.y / scale.y) : size.y};
-        if (changed.x != size.x || changed.y != size.y) target->size = changed;
-    }
-    else
-    {
-        target->position = {initial.position.x + delta.x / scale.x, initial.position.y + delta.y / scale.y};
-    }
-    if (SameGeometry(*target, *Find(page, initial.id))) return false;
-    if (!ValidatePageWidgets(candidate.containers, candidate.widgets, error)) return false;
+    if (ApplyGestureInPlace(candidate, initial, delta, resize, error) != GestureOutcome::Changed) return false;
     page = std::move(candidate);
     return true;
 }
