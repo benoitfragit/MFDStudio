@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <cstdarg>
+#include <cstring>
 #include <filesystem>
 #include <limits>
 #include <string>
@@ -142,6 +144,223 @@ TEST(ExternalStreamRegistry, DuplicateConsumersStillReportTheirDiagnostic)
     EXPECT_EQ(registry.Feedback().front().status.result, mfd::StreamResult::Error);
     EXPECT_FALSE(registry.Feedback().front().status.hasImage);
     registry.EndFrame();
+}
+const mfd::ExternalStreamFeedback* FindFeedback(const mfd::ExternalStreamRegistry& registry, const std::string& id)
+{
+    for (const auto& feedback : registry.Feedback())
+        if (feedback.streamId == id) return &feedback;
+    return nullptr;
+}
+bool ReportsDuplicate(const mfd::ExternalStreamFeedback& feedback)
+{
+    return feedback.status.result == mfd::StreamResult::Error && !feedback.status.hasImage &&
+           feedback.status.diagnostic.find("Duplicate streamId") != std::string::npos;
+}
+/** One observed primitive of a synthetic frame. */
+struct Reference
+{
+    std::string streamId;
+    bool visible = false;
+};
+void ObserveFrame(mfd::ExternalStreamRegistry& registry, const std::vector<Reference>& references)
+{
+    registry.BeginFrame();
+    for (const Reference& reference : references) registry.Observe(StreamReticle(reference.streamId), reference.visible);
+    registry.Update();
+}
+int receiverCreations = 0;
+void CountReceiverCreation(int /*logLevel*/, const char* text, va_list /*arguments*/)
+{
+    // The registry logs this line exactly once per receiver it creates.
+    constexpr char kCreationPrefix[] = "External stream: instance=";
+    if (std::strncmp(text, kCreationPrefix, sizeof(kCreationPrefix) - 1U) == 0) ++receiverCreations;
+}
+/** Counts receivers created by registries while it is alive. */
+class ReceiverCreationCounter
+{
+public:
+    ReceiverCreationCounter() { receiverCreations = 0; SetTraceLogCallback(CountReceiverCreation); }
+    ~ReceiverCreationCounter() { SetTraceLogCallback(nullptr); }
+    ReceiverCreationCounter(const ReceiverCreationCounter&) = delete;
+    ReceiverCreationCounter& operator=(const ReceiverCreationCounter&) = delete;
+    int Count() const noexcept { return receiverCreations; }
+};
+TEST(ExternalStreamRegistry, DuplicateSplitAroundAFullObservationTableIsNeverASingleConsumer)
+{
+    // "dup" is referenced once hidden, then once visible, with nine other ids observed in between.
+    const std::vector<Reference> frame {
+        {"dup", false}, {"other", false}, {"v1", true}, {"v2", true}, {"v3", true}, {"v4", true},
+        {"v5", true}, {"v6", true}, {"extra", true}, {"dup", true}};
+    const std::vector<std::string> expected {"v1", "v2", "v3", "v4"};
+    mfd::ExternalStreamRegistry registry;
+    for (int frameIndex = 0; frameIndex < 4; ++frameIndex)
+    {
+        ObserveFrame(registry, frame);
+        const mfd::ExternalStreamFeedback* duplicate = FindFeedback(registry, "dup");
+        EXPECT_TRUE(duplicate == nullptr || ReportsDuplicate(*duplicate)) << "frame " << frameIndex;
+        EXPECT_EQ(ActiveStreamIds(registry), expected) << "frame " << frameIndex;
+        registry.EndFrame();
+    }
+}
+TEST(ExternalStreamRegistry, DuplicateIsRejectedForEveryTraversalOrder)
+{
+    // Two references to "dup" and nine single consumers: wherever the two references are met,
+    // "dup" must lose to the single consumers and can never be reported as a valid stream.
+    const std::vector<std::string> singles {"s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"};
+    for (std::size_t first = 0; first <= singles.size(); ++first)
+    {
+        for (std::size_t second = first; second <= singles.size(); ++second)
+        {
+            for (const bool hiddenFirst : {true, false})
+            {
+                std::vector<Reference> frame;
+                for (std::size_t index = 0; index <= singles.size(); ++index)
+                {
+                    if (index == first) frame.push_back({"dup", !hiddenFirst});
+                    if (index == second) frame.push_back({"dup", hiddenFirst});
+                    if (index < singles.size()) frame.push_back({singles[index], true});
+                }
+                mfd::ExternalStreamRegistry registry;
+                for (int frameIndex = 0; frameIndex < 2; ++frameIndex)
+                {
+                    ObserveFrame(registry, frame);
+                    const std::vector<std::string> expected {"s1", "s2", "s3", "s4"};
+                    EXPECT_EQ(ActiveStreamIds(registry), expected)
+                        << "first " << first << " second " << second << " hiddenFirst " << hiddenFirst
+                        << " frame " << frameIndex;
+                    registry.EndFrame();
+                }
+            }
+        }
+    }
+}
+TEST(ExternalStreamRegistry, VisibilityIsAggregatedOverMixedReferencesInEitherOrder)
+{
+    // One visible and one hidden reference make a visible duplicate: it outranks hidden streams
+    // and reports its diagnostic, whichever reference is observed last.
+    for (const bool visibleFirst : {true, false})
+    {
+        mfd::ExternalStreamRegistry registry;
+        ObserveFrame(registry, {{"h1", false}, {"h2", false}, {"h3", false}, {"h4", false},
+                                {"mixed", visibleFirst}, {"mixed", !visibleFirst}});
+        const mfd::ExternalStreamFeedback* mixed = FindFeedback(registry, "mixed");
+        ASSERT_NE(mixed, nullptr) << "visibleFirst " << visibleFirst;
+        EXPECT_TRUE(ReportsDuplicate(*mixed)) << "visibleFirst " << visibleFirst;
+        EXPECT_EQ(ActiveStreamIds(registry).size(), 4U);
+        registry.EndFrame();
+    }
+}
+TEST(ExternalStreamRegistry, ReferenceCountsStayExactBeyondEightObservedIds)
+{
+    mfd::ExternalStreamRegistry registry;
+    std::vector<Reference> frame;
+    for (int index = 0; index < 12; ++index) frame.push_back({"hidden" + std::to_string(index), false});
+    frame.push_back({"pair", true});
+    frame.push_back({"solo", true});
+    frame.push_back({"pair", true});
+    for (int frameIndex = 0; frameIndex < 3; ++frameIndex)
+    {
+        ObserveFrame(registry, frame);
+        const std::vector<std::string> expected {"solo", "pair", "hidden0", "hidden1"};
+        EXPECT_EQ(ActiveStreamIds(registry), expected) << "frame " << frameIndex;
+        const mfd::ExternalStreamFeedback* pair = FindFeedback(registry, "pair");
+        const mfd::ExternalStreamFeedback* solo = FindFeedback(registry, "solo");
+        ASSERT_NE(pair, nullptr);
+        ASSERT_NE(solo, nullptr);
+        EXPECT_TRUE(ReportsDuplicate(*pair)) << "frame " << frameIndex;
+        EXPECT_FALSE(ReportsDuplicate(*solo)) << "frame " << frameIndex;
+        registry.EndFrame();
+    }
+}
+TEST(ExternalStreamRegistry, FourActiveStreamsKeepTheirReceiversWhileHiddenStreamsComeAndGo)
+{
+    ReceiverCreationCounter creations;
+    mfd::ExternalStreamRegistry registry;
+    const std::vector<Reference> active {{"a1", true}, {"a2", true}, {"a3", true}, {"a4", true}};
+    const std::vector<std::string> expected {"a1", "a2", "a3", "a4"};
+
+    ObserveFrame(registry, active);
+    registry.EndFrame();
+    ASSERT_EQ(creations.Count(), 4);
+
+    // Hidden streams observed before, between and after the active ones never take an endpoint.
+    std::vector<Reference> crowded;
+    for (int index = 0; index < 5; ++index) crowded.push_back({"before" + std::to_string(index), false});
+    crowded.push_back(active[0]);
+    crowded.push_back({"between", false});
+    crowded.insert(crowded.end(), active.begin() + 1, active.end());
+    for (int index = 0; index < 5; ++index) crowded.push_back({"after" + std::to_string(index), false});
+    for (int frameIndex = 0; frameIndex < 3; ++frameIndex)
+    {
+        ObserveFrame(registry, crowded);
+        EXPECT_EQ(ActiveStreamIds(registry), expected) << "crowded frame " << frameIndex;
+        registry.EndFrame();
+    }
+    ObserveFrame(registry, active);
+    EXPECT_EQ(ActiveStreamIds(registry), expected);
+    registry.EndFrame();
+    EXPECT_EQ(creations.Count(), 4);
+}
+TEST(ExternalStreamRegistry, IdenticalFramesNeverRecreateReceivers)
+{
+    ReceiverCreationCounter creations;
+    mfd::ExternalStreamRegistry registry;
+    // The frame that used to evict "dup" while observing and to give it a fresh receiver afterwards.
+    const std::vector<Reference> frame {
+        {"dup", false}, {"other", false}, {"v1", true}, {"v2", true}, {"v3", true}, {"v4", true},
+        {"v5", true}, {"v6", true}, {"extra", true}, {"dup", true}};
+    for (int frameIndex = 0; frameIndex < 5; ++frameIndex)
+    {
+        ObserveFrame(registry, frame);
+        registry.EndFrame();
+        EXPECT_EQ(creations.Count(), 4) << "frame " << frameIndex;
+    }
+}
+TEST(ExternalStreamRegistry, ConsumerCountTransitionsBetweenFramesAreReportedExactly)
+{
+    mfd::ExternalStreamRegistry registry;
+    std::vector<Reference> single;
+    for (int index = 0; index < 9; ++index) single.push_back({"hidden" + std::to_string(index), false});
+    single.push_back({"stream", true});
+    std::vector<Reference> duplicated = single;
+    duplicated.insert(duplicated.begin(), Reference {"stream", false});
+
+    for (int cycle = 0; cycle < 2; ++cycle)
+    {
+        ObserveFrame(registry, single);
+        const mfd::ExternalStreamFeedback* alone = FindFeedback(registry, "stream");
+        ASSERT_NE(alone, nullptr) << "cycle " << cycle;
+        EXPECT_FALSE(ReportsDuplicate(*alone)) << "cycle " << cycle;
+        registry.EndFrame();
+
+        ObserveFrame(registry, duplicated);
+        const mfd::ExternalStreamFeedback* shared = FindFeedback(registry, "stream");
+        ASSERT_NE(shared, nullptr) << "cycle " << cycle;
+        EXPECT_TRUE(ReportsDuplicate(*shared)) << "cycle " << cycle;
+        registry.EndFrame();
+    }
+}
+TEST(ExternalStreamRegistry, IdsBeyondTheObservationTableNeverGetAnEndpoint)
+{
+    // The table tracks 64 ids per frame. Ids met after it is full are ignored for the frame, so
+    // a count the registry could not complete can never present a stream as a single consumer.
+    mfd::ExternalStreamRegistry registry;
+    std::vector<Reference> frame;
+    frame.push_back({"tracked", true});
+    for (int index = 0; index < 80; ++index) frame.push_back({"filler" + std::to_string(index), false});
+    frame.push_back({"late", true});
+    frame.push_back({"tracked", true});
+    for (int frameIndex = 0; frameIndex < 2; ++frameIndex)
+    {
+        ObserveFrame(registry, frame);
+        const std::vector<std::string> active = ActiveStreamIds(registry);
+        EXPECT_EQ(active.size(), 4U) << "frame " << frameIndex;
+        EXPECT_FALSE(Contains(active, "late")) << "frame " << frameIndex;
+        const mfd::ExternalStreamFeedback* tracked = FindFeedback(registry, "tracked");
+        ASSERT_NE(tracked, nullptr) << "frame " << frameIndex;
+        EXPECT_TRUE(ReportsDuplicate(*tracked)) << "frame " << frameIndex;
+        registry.EndFrame();
+    }
 }
 TEST(ExternalStreamModel, LoadsExampleAndRejectsUnsafeGeometry)
 {
