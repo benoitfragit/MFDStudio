@@ -96,6 +96,8 @@ const char* ReticleReferenceKindLabel(const editor::ReticleReferenceKind kind) n
         return "Page strobe";
     case editor::ReticleReferenceKind::PageDynamicTemplate:
         return "Page dynamic template";
+    case editor::ReticleReferenceKind::WidgetReticleTemplate:
+        return "Widget visual";
     case editor::ReticleReferenceKind::PageReticleTemplate:
     default:
         return "Page reticle";

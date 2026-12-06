@@ -151,8 +151,9 @@ ParsedAssetKind ClassifyDocument(const json& document)
         return ParsedAssetKind::Unknown;
     }
 
-    if (const json* pages = FindField(document, {"pageFiles", "pages", "pageJsons"});
-        pages != nullptr && pages->is_array())
+    // A page list of the wrong JSON type still declares a window: ParseWindowPageFiles reports it
+    // instead of letting the file be scanned as another asset kind with no page reference at all.
+    if (FindField(document, {"pageFiles", "pages", "pageJsons"}) != nullptr)
     {
         return ParsedAssetKind::Window;
     }
@@ -613,9 +614,255 @@ void ProcessTemplateDocument(const ParsedAssetFile& asset, AssetReferenceIndex& 
     ScanImageElements(*elements, asset.file, {}, asset.templateId, asset.templateId, index);
 }
 
+void ProcessParsedAsset(const ParsedAssetFile& asset,
+                        const std::unordered_map<std::string, std::string>& pageNamesByPath,
+                        const std::unordered_map<std::string, std::filesystem::path>& templateFilesById,
+                        AssetReferenceIndex& index)
+{
+    switch (asset.kind)
+    {
+    case ParsedAssetKind::Window:
+        ProcessWindowDocument(asset, pageNamesByPath, index);
+        break;
+    case ParsedAssetKind::Page:
+        ProcessPageDocument(asset, templateFilesById, index);
+        break;
+    case ParsedAssetKind::TemplateAsset:
+        ProcessTemplateDocument(asset, index);
+        break;
+    case ParsedAssetKind::WidgetAsset:
+        if (!asset.document.at("visuals").is_array() || asset.document.at("visuals").size() > 7)
+            AddScanError(index, asset.file, "Invalid widget visuals array");
+        else for (const auto& visual : asset.document.at("visuals"))
+        {
+            if (visual.contains("reticle")) ScanReticleNode(visual.at("reticle"), asset.file, {},
+                ReticleReferenceKind::WidgetReticleTemplate, templateFilesById, index);
+        }
+        break;
+    case ParsedAssetKind::Unknown:
+    default:
+        break;
+    }
+}
+
 std::string GenericPathKey(const std::filesystem::path& path)
 {
     return path.generic_string();
+}
+
+char AsciiLower(const char character) noexcept
+{
+    return character >= 'A' && character <= 'Z' ? static_cast<char>(character - 'A' + 'a') : character;
+}
+
+std::string AsciiLowercase(const std::string_view value)
+{
+    std::string lowered;
+    lowered.reserve(value.size());
+
+    for (const char character : value)
+    {
+        lowered.push_back(AsciiLower(character));
+    }
+
+    return lowered;
+}
+
+bool HasNonAsciiByte(const std::string_view value) noexcept
+{
+    return std::any_of(value.begin(),
+                       value.end(),
+                       [](const char character)
+                       {
+                           return static_cast<unsigned char>(character) >= 0x80U;
+                       });
+}
+
+int HexDigitValue(const char character) noexcept
+{
+    if (character >= '0' && character <= '9')
+    {
+        return character - '0';
+    }
+    if (character >= 'a' && character <= 'f')
+    {
+        return character - 'a' + 10;
+    }
+    if (character >= 'A' && character <= 'F')
+    {
+        return character - 'A' + 10;
+    }
+
+    return -1;
+}
+
+/** @brief Reads the four hexadecimal digits of one JSON unicode escape; fails when truncated or not hexadecimal. */
+bool ReadEscapedCodeUnit(const std::string_view content, const std::size_t digitsOffset, std::uint32_t& codeUnit) noexcept
+{
+    constexpr std::size_t kDigitCount = 4U;
+    if (digitsOffset > content.size() || content.size() - digitsOffset < kDigitCount)
+    {
+        return false;
+    }
+
+    codeUnit = 0U;
+    for (std::size_t digit = 0U; digit < kDigitCount; ++digit)
+    {
+        const int value = HexDigitValue(content[digitsOffset + digit]);
+        if (value < 0)
+        {
+            return false;
+        }
+
+        codeUnit = (codeUnit << 4U) | static_cast<std::uint32_t>(value);
+    }
+
+    return true;
+}
+
+/** @brief Appends one Unicode scalar value as UTF-8, folding ASCII letters to lower case. */
+void AppendSearchableCodePoint(std::string& text, const std::uint32_t codePoint)
+{
+    if (codePoint < 0x80U)
+    {
+        text.push_back(AsciiLower(static_cast<char>(codePoint)));
+    }
+    else if (codePoint < 0x800U)
+    {
+        text.push_back(static_cast<char>(0xC0U | (codePoint >> 6U)));
+        text.push_back(static_cast<char>(0x80U | (codePoint & 0x3FU)));
+    }
+    else if (codePoint < 0x10000U)
+    {
+        text.push_back(static_cast<char>(0xE0U | (codePoint >> 12U)));
+        text.push_back(static_cast<char>(0x80U | ((codePoint >> 6U) & 0x3FU)));
+        text.push_back(static_cast<char>(0x80U | (codePoint & 0x3FU)));
+    }
+    else
+    {
+        text.push_back(static_cast<char>(0xF0U | (codePoint >> 18U)));
+        text.push_back(static_cast<char>(0x80U | ((codePoint >> 12U) & 0x3FU)));
+        text.push_back(static_cast<char>(0x80U | ((codePoint >> 6U) & 0x3FU)));
+        text.push_back(static_cast<char>(0x80U | (codePoint & 0x3FU)));
+    }
+}
+
+/**
+ * @brief Decodes the JSON unicode escape whose digits start at @p digitsOffset, pairing surrogates.
+ * @param digitsOffset Offset of the first hexadecimal digit; advanced past everything consumed.
+ * @return `false` when the escape is truncated, not hexadecimal, or one half of a broken surrogate pair.
+ */
+bool AppendEscapedCodePoint(const std::string_view content, std::size_t& digitsOffset, std::string& text)
+{
+    constexpr std::uint32_t kHighSurrogateFirst = 0xD800U;
+    constexpr std::uint32_t kLowSurrogateFirst = 0xDC00U;
+    constexpr std::uint32_t kSurrogateLast = 0xDFFFU;
+    constexpr std::size_t kDigitCount = 4U;
+    constexpr std::size_t kEscapePrefixLength = 2U;
+
+    std::uint32_t codeUnit = 0U;
+    if (!ReadEscapedCodeUnit(content, digitsOffset, codeUnit))
+    {
+        return false;
+    }
+    digitsOffset += kDigitCount;
+
+    if (codeUnit < kHighSurrogateFirst || codeUnit > kSurrogateLast)
+    {
+        AppendSearchableCodePoint(text, codeUnit);
+        return true;
+    }
+
+    std::uint32_t lowSurrogate = 0U;
+    const bool followedByEscape = codeUnit < kLowSurrogateFirst &&
+                                  content.size() - digitsOffset >= kEscapePrefixLength &&
+                                  content[digitsOffset] == '\\' &&
+                                  content[digitsOffset + 1U] == 'u';
+    if (!followedByEscape ||
+        !ReadEscapedCodeUnit(content, digitsOffset + kEscapePrefixLength, lowSurrogate) ||
+        lowSurrogate < kLowSurrogateFirst ||
+        lowSurrogate > kSurrogateLast)
+    {
+        return false;
+    }
+    digitsOffset += kEscapePrefixLength + kDigitCount;
+
+    AppendSearchableCodePoint(
+        text,
+        0x10000U + ((codeUnit - kHighSurrogateFirst) << 10U) + (lowSurrogate - kLowSurrogateFirst));
+    return true;
+}
+
+/**
+ * @brief Rewrites raw JSON text into the form identifiers and paths take once a JSON parser decoded them.
+ *
+ * @details Every string escape is replaced by the bytes it denotes and ASCII letters are folded to
+ * lower case, so one reference has a single searchable spelling. The pass is purely lexical because
+ * a file with a scan error may not be parseable at all.
+ *
+ * @return `false` when the text cannot be decoded reliably: a NUL byte (binary or UTF-16/32 content),
+ * an unknown or truncated escape, or an unpaired surrogate.
+ */
+bool DecodeSearchableJsonText(const std::string_view content, std::string& text)
+{
+    text.clear();
+    text.reserve(content.size());
+
+    std::size_t index = 0U;
+    while (index < content.size())
+    {
+        const char character = content[index];
+        if (character == '\0')
+        {
+            return false;
+        }
+        if (character != '\\')
+        {
+            text.push_back(AsciiLower(character));
+            ++index;
+            continue;
+        }
+        if (index + 1U >= content.size())
+        {
+            return false;
+        }
+
+        const char escape = content[index + 1U];
+        index += 2U;
+        switch (escape)
+        {
+        case '"':
+        case '\\':
+        case '/':
+            text.push_back(escape);
+            break;
+        case 'b':
+            text.push_back('\b');
+            break;
+        case 'f':
+            text.push_back('\f');
+            break;
+        case 'n':
+            text.push_back('\n');
+            break;
+        case 'r':
+            text.push_back('\r');
+            break;
+        case 't':
+            text.push_back('\t');
+            break;
+        case 'u':
+            if (!AppendEscapedCodePoint(content, index, text))
+            {
+                return false;
+            }
+            break;
+        default:
+            return false;
+        }
+    }
+
+    return true;
 }
 
 void SortIndex(AssetReferenceIndex& index)
@@ -723,7 +970,21 @@ bool ScanErrorFileMayMention(const std::filesystem::path& file, const std::strin
         return true;
     }
 
-    return Lowercase(content).find(Lowercase(token)) != std::string::npos;
+    std::string searchableText;
+    if (!DecodeSearchableJsonText(content, searchableText))
+    {
+        return true;
+    }
+
+    const std::string searchableToken = AsciiLowercase(token);
+    if (searchableText.find(searchableToken) != std::string::npos)
+    {
+        return true;
+    }
+
+    // Letters outside ASCII have case and normalization variants that file systems may treat as
+    // equal and that this probe cannot enumerate: only pure ASCII content clears such a token.
+    return HasNonAsciiByte(searchableToken) && HasNonAsciiByte(searchableText);
 }
 
 AssetReferenceIndex AssetReferenceIndexService::BuildIndex(const AssetReferenceIndexRequest& request) const
@@ -875,29 +1136,14 @@ AssetReferenceIndex AssetReferenceIndexService::BuildIndex(const AssetReferenceI
 
     for (const ParsedAssetFile& asset : parsedAssets)
     {
-        switch (asset.kind)
+        try
         {
-        case ParsedAssetKind::Window:
-            ProcessWindowDocument(asset, pageNamesByPath, index);
-            break;
-        case ParsedAssetKind::Page:
-            ProcessPageDocument(asset, templateFilesById, index);
-            break;
-        case ParsedAssetKind::TemplateAsset:
-            ProcessTemplateDocument(asset, index);
-            break;
-        case ParsedAssetKind::WidgetAsset:
-            if (!asset.document.at("visuals").is_array() || asset.document.at("visuals").size() > 7)
-                AddScanError(index, asset.file, "Invalid widget visuals array");
-            else for (const auto& visual : asset.document.at("visuals"))
-            {
-                if (visual.contains("reticle")) ScanReticleNode(visual.at("reticle"), asset.file, {},
-                    ReticleReferenceKind::WidgetReticleTemplate, templateFilesById, index);
-            }
-            break;
-        case ParsedAssetKind::Unknown:
-        default:
-            break;
+            ProcessParsedAsset(asset, pageNamesByPath, templateFilesById, index);
+        }
+        catch (const nlohmann::json::exception& exception)
+        {
+            // A wrongly typed field interrupted the scan of this file: its references may be incomplete.
+            AddScanError(index, asset.file, exception.what());
         }
     }
 

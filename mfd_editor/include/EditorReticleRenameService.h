@@ -36,17 +36,18 @@ struct RenameReticleRequest
 };
 
 /**
- * @brief One exact page-level reference that would be rewritten by the reticle rename.
+ * @brief One exact reference that would be rewritten by the reticle rename.
+ * @note The owner is a page JSON, or a widget definition JSON whose visual instantiates the template.
  */
 struct RenameReticleReference
 {
-    /** @brief Semantic kind of page-level reference. */
+    /** @brief Semantic kind of reference. */
     ReticleReferenceKind kind = ReticleReferenceKind::PageReticleTemplate;
-    /** @brief Page JSON file owning the reference. */
+    /** @brief Page or widget definition JSON file owning the reference. */
     std::filesystem::path pageFile {};
-    /** @brief Authored page name owning the reference. */
+    /** @brief Authored page name owning the reference; the file stem for a widget definition. */
     std::string pageName {};
-    /** @brief Page reticle or strobe id owning the reference when available. */
+    /** @brief Page reticle, strobe or widget visual reticle id owning the reference when available. */
     std::string ownerReticleId {};
 };
 
@@ -86,7 +87,7 @@ struct RenameReticlePlan
     bool renameTemplateFile = false;
     /** @brief Asset root scanned for references and collisions. */
     std::filesystem::path assetsRoot {};
-    /** @brief Exact page-level references discovered for the target template id. */
+    /** @brief Exact page and widget definition references discovered for the target template id. */
     std::vector<RenameReticleReference> references {};
     /** @brief Blocking page-level collisions discovered while evaluating the rename. */
     std::vector<RenameReticleCollision> collisions {};
@@ -109,7 +110,7 @@ struct RenameReticleResult
     std::vector<std::filesystem::path> modifiedFiles {};
     /** @brief Files deleted on disk by the rename. */
     std::vector<std::filesystem::path> deletedFiles {};
-    /** @brief Number of distinct page JSON files rewritten. */
+    /** @brief Number of distinct page JSON files rewritten; widget definitions are only listed in modifiedFiles. */
     std::size_t updatedPageCount = 0U;
     /** @brief Indicates whether the backing template JSON file was moved to a new path. */
     bool renamedTemplateFile = false;

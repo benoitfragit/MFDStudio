@@ -283,6 +283,15 @@ bool HasWarningAbout(const std::vector<std::string>& warnings, const std::string
     return std::any_of(warnings.begin(), warnings.end(), [&fileName](const std::string& warning)
                        { return warning.find(fileName) != std::string::npos; });
 }
+
+/**
+ * JSON spelling of the letter "a" as a unicode escape.
+ * Assembled at run time: a compiler may translate such an escape written inside a raw string literal.
+ */
+std::string EscapedLowerA()
+{
+    return std::string(1U, '\\') + "u0061";
+}
 } // namespace
 
 TEST(ReticleRenameServiceTests, RejectsUnchangedAndBlankTemplateIdsWithoutWriting)
@@ -1055,4 +1064,232 @@ TEST(ReticleRenameServiceTests, RenamesReticleInsideUserTreeWithoutAssetsFolder)
     ASSERT_TRUE(service.Execute(plan, loaded, files, nullptr, &error)) << error;
     const json pageDocument = json::parse(ReadTextFile(radarFile));
     EXPECT_EQ(pageDocument.at("staticReticles").front().at("template").get<std::string>(), "threat_box");
+}
+
+TEST(ReticleRenameServiceTests, InvalidPageNamingTheTemplateThroughJsonEscapesStillBlocks)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetsRoot = tempDir.Path() / "assets";
+    const std::filesystem::path reticleFolder = assetsRoot / "reticles";
+    const std::filesystem::path windowFile = assetsRoot / "windows" / "current.json";
+    const std::filesystem::path radarFile = assetsRoot / "pages" / "radar.json";
+    const std::filesystem::path brokenPageFile = assetsRoot / "pages" / "broken.json";
+    const std::filesystem::path templateFile = reticleFolder / "track_box.json";
+
+    WritePageJson(radarFile, "Radar", {{"track", "track_box"}});
+    WriteTemplateJson(templateFile, "track_box");
+    WriteWindowJson(windowFile, reticleFolder, {radarFile}, "Radar");
+    // Truncated page whose template reference spells "track_box" with one \u escape.
+    const std::string brokenPage = R"json({ "name": "Broken", "staticReticles": [ { "template": "tr)json" +
+                                   EscapedLowerA() + R"json(ck_box" )json";
+    ASSERT_EQ(brokenPage.find("track_box"), std::string::npos);
+    WriteTextFile(brokenPageFile, brokenPage);
+
+    mfd::PageDefinition radarPage = MakePage("Radar", true);
+    AddStaticTemplateReference(radarPage, "track", "track_box");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, reticleFolder, {{radarFile, radarPage}});
+    AddTemplate(loaded, files, templateFile, MakeTemplate("track_box"));
+
+    editor::ReticleRenameService service;
+    const editor::RenameReticlePlan plan = service.BuildPlan(
+        loaded,
+        files,
+        editor::RenameReticleRequest {"track_box", "threat_box", assetsRoot, false});
+
+    EXPECT_FALSE(plan.canExecute);
+    EXPECT_NE(plan.error.find("broken.json"), std::string::npos) << plan.error;
+    EXPECT_EQ(ReadTextFile(brokenPageFile), brokenPage);
+}
+
+TEST(ReticleRenameServiceTests, RenamesEscapedTemplateIdInValidPageOfAnotherWindow)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetsRoot = tempDir.Path() / "assets";
+    const std::filesystem::path reticleFolder = assetsRoot / "reticles";
+    const std::filesystem::path windowFile = assetsRoot / "windows" / "current.json";
+    const std::filesystem::path radarFile = assetsRoot / "pages" / "radar.json";
+    const std::filesystem::path escapedPageFile = assetsRoot / "pages" / "escaped.json";
+    const std::filesystem::path templateFile = reticleFolder / "track_box.json";
+
+    WritePageJson(radarFile, "Radar", {{"track", "track_box"}});
+    WriteTemplateJson(templateFile, "track_box");
+    WriteWindowJson(windowFile, reticleFolder, {radarFile}, "Radar");
+    const std::string escapedPage = R"json({"name":"Escaped","staticReticles":[{"id":"track","template":"tr)json" +
+                                    EscapedLowerA() + R"json(ck_box"}]})json";
+    ASSERT_EQ(escapedPage.find("track_box"), std::string::npos);
+    WriteTextFile(escapedPageFile, escapedPage);
+
+    mfd::PageDefinition radarPage = MakePage("Radar", true);
+    AddStaticTemplateReference(radarPage, "track", "track_box");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, reticleFolder, {{radarFile, radarPage}});
+    AddTemplate(loaded, files, templateFile, MakeTemplate("track_box"));
+
+    editor::ReticleRenameService service;
+    const editor::RenameReticlePlan plan = service.BuildPlan(
+        loaded,
+        files,
+        editor::RenameReticleRequest {"track_box", "threat_box", assetsRoot, false});
+
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    std::string error;
+    ASSERT_TRUE(service.Execute(plan, loaded, files, nullptr, &error)) << error;
+    EXPECT_EQ(json::parse(ReadTextFile(escapedPageFile)).at("staticReticles").front().at("template").get<std::string>(),
+              "threat_box");
+}
+
+TEST(ReticleRenameServiceTests, RenamesStrobeListReferencesInPagesOfOtherWindows)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetsRoot = tempDir.Path() / "assets";
+    const std::filesystem::path reticleFolder = assetsRoot / "reticles";
+    const std::filesystem::path windowFile = assetsRoot / "windows" / "current.json";
+    const std::filesystem::path radarFile = assetsRoot / "pages" / "radar.json";
+    const std::filesystem::path supportFile = assetsRoot / "pages" / "support.json";
+    const std::filesystem::path mixedFile = assetsRoot / "pages" / "mixed.json";
+    const std::filesystem::path templateFile = reticleFolder / "track_box.json";
+
+    WritePageJson(radarFile, "Radar", {{"track", "track_box"}});
+    // Neither page belongs to the current window: both are rewritten from their JSON on disk.
+    WritePageJson(supportFile, "Support", {}, std::make_optional(std::make_pair(std::string("cursor"), std::string("track_box"))));
+    WritePageJson(mixedFile,
+                  "Mixed",
+                  {{"secondary", "track_box"}},
+                  std::make_optional(std::make_pair(std::string("cursor"), std::string("track_box"))));
+    WriteTemplateJson(templateFile, "track_box");
+    WriteWindowJson(windowFile, reticleFolder, {radarFile}, "Radar");
+
+    mfd::PageDefinition radarPage = MakePage("Radar", true);
+    AddStaticTemplateReference(radarPage, "track", "track_box");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, reticleFolder, {{radarFile, radarPage}});
+    AddTemplate(loaded, files, templateFile, MakeTemplate("track_box"));
+
+    editor::ReticleRenameService service;
+    const editor::RenameReticlePlan plan = service.BuildPlan(
+        loaded,
+        files,
+        editor::RenameReticleRequest {"track_box", "threat_box", assetsRoot, false});
+
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    EXPECT_EQ(plan.references.size(), 4U);
+
+    std::string error;
+    ASSERT_TRUE(service.Execute(plan, loaded, files, nullptr, &error)) << error;
+
+    const json support = json::parse(ReadTextFile(supportFile));
+    EXPECT_EQ(support.at("strobes").front().at("template").get<std::string>(), "threat_box");
+    const json mixed = json::parse(ReadTextFile(mixedFile));
+    EXPECT_EQ(mixed.at("staticReticles").front().at("template").get<std::string>(), "threat_box");
+    EXPECT_EQ(mixed.at("strobes").front().at("template").get<std::string>(), "threat_box");
+    EXPECT_EQ(ReadTextFile(supportFile).find("track_box"), std::string::npos);
+    EXPECT_EQ(ReadTextFile(mixedFile).find("track_box"), std::string::npos);
+}
+
+TEST(ReticleRenameServiceTests, RenamesTemplateReferencedByWidgetDefinitionVisual)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetsRoot = tempDir.Path() / "assets";
+    const std::filesystem::path reticleFolder = assetsRoot / "reticles";
+    const std::filesystem::path windowFile = assetsRoot / "windows" / "current.json";
+    const std::filesystem::path radarFile = assetsRoot / "pages" / "radar.json";
+    const std::filesystem::path widgetFile = assetsRoot / "widgets" / "button.json";
+    const std::filesystem::path templateFile = reticleFolder / "track_box.json";
+
+    WritePageJson(radarFile, "Radar", {{"track", "track_box"}});
+    WriteTemplateJson(templateFile, "track_box");
+    WriteWindowJson(windowFile, reticleFolder, {radarFile}, "Radar");
+    WriteTextFile(widgetFile,
+                  R"json({
+  "schemaVersion": 1,
+  "id": "button",
+  "type": "button",
+  "visuals": [
+    {"state": "normal", "reticle": {"id": "face", "template": "track_box"}},
+    {"state": "pressed", "reticle": {"id": "face", "template": "other_box"}}
+  ]
+})json");
+
+    mfd::PageDefinition radarPage = MakePage("Radar", true);
+    AddStaticTemplateReference(radarPage, "track", "track_box");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, reticleFolder, {{radarFile, radarPage}});
+    AddTemplate(loaded, files, templateFile, MakeTemplate("track_box"));
+
+    editor::ReticleRenameService service;
+    const editor::RenameReticlePlan plan = service.BuildPlan(
+        loaded,
+        files,
+        editor::RenameReticleRequest {"track_box", "threat_box", assetsRoot, false});
+
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    std::string error;
+    ASSERT_TRUE(service.Execute(plan, loaded, files, nullptr, &error)) << error;
+
+    const json widget = json::parse(ReadTextFile(widgetFile));
+    EXPECT_EQ(widget.at("visuals").at(0).at("reticle").at("template").get<std::string>(), "threat_box");
+    EXPECT_EQ(widget.at("visuals").at(1).at("reticle").at("template").get<std::string>(), "other_box");
+}
+
+TEST(ReticleRenameServiceTests, InvalidJsonBelowAnAncestorFolderNamedWindowsStillBlocks)
+{
+    ScopedTempDir tempDir;
+    // The whole project lives below a folder that happens to be called "windows".
+    const std::filesystem::path assetsRoot = tempDir.Path() / "windows" / "project" / "assets";
+    const std::filesystem::path reticleFolder = assetsRoot / "reticles";
+    const std::filesystem::path windowFile = assetsRoot / "hmi" / "current.json";
+    const std::filesystem::path radarFile = assetsRoot / "pages" / "radar.json";
+    const std::filesystem::path brokenPageFile = assetsRoot / "pages" / "broken.json";
+    const std::filesystem::path templateFile = reticleFolder / "track_box.json";
+
+    WritePageJson(radarFile, "Radar", {{"track", "track_box"}});
+    WriteTemplateJson(templateFile, "track_box");
+    WriteWindowJson(windowFile, reticleFolder, {radarFile}, "Radar");
+    WriteTextFile(brokenPageFile, R"json({ "name": "Broken", "staticReticles": [ { "template": "track_box" )json");
+
+    mfd::PageDefinition radarPage = MakePage("Radar", true);
+    AddStaticTemplateReference(radarPage, "track", "track_box");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, reticleFolder, {{radarFile, radarPage}});
+    AddTemplate(loaded, files, templateFile, MakeTemplate("track_box"));
+
+    editor::ReticleRenameService service;
+    const editor::RenameReticlePlan plan = service.BuildPlan(
+        loaded,
+        files,
+        editor::RenameReticleRequest {"track_box", "threat_box", assetsRoot, false});
+
+    EXPECT_FALSE(plan.canExecute);
+    EXPECT_NE(plan.error.find("broken.json"), std::string::npos) << plan.error;
+}
+
+TEST(ReticleRenameServiceTests, InvalidJsonInsideWindowsFolderIsJudgedByItsContent)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetsRoot = tempDir.Path() / "assets";
+    const std::filesystem::path reticleFolder = assetsRoot / "reticles";
+    const std::filesystem::path windowFile = assetsRoot / "windows" / "current.json";
+    const std::filesystem::path radarFile = assetsRoot / "pages" / "radar.json";
+    const std::filesystem::path unrelatedBrokenFile = assetsRoot / "windows" / "unrelated.json";
+    const std::filesystem::path misplacedBrokenPageFile = assetsRoot / "windows" / "misplaced_page.json";
+    const std::filesystem::path templateFile = reticleFolder / "track_box.json";
+
+    WritePageJson(radarFile, "Radar", {{"track", "track_box"}});
+    WriteTemplateJson(templateFile, "track_box");
+    WriteWindowJson(windowFile, reticleFolder, {radarFile}, "Radar");
+    WriteTextFile(unrelatedBrokenFile, R"json({ "title": "Draft", "pages": ["../pages/engine.json")json");
+
+    mfd::PageDefinition radarPage = MakePage("Radar", true);
+    AddStaticTemplateReference(radarPage, "track", "track_box");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, reticleFolder, {{radarFile, radarPage}});
+    AddTemplate(loaded, files, templateFile, MakeTemplate("track_box"));
+
+    editor::ReticleRenameService service;
+    const editor::RenameReticleRequest request {"track_box", "threat_box", assetsRoot, false};
+    const editor::RenameReticlePlan unrelatedPlan = service.BuildPlan(loaded, files, request);
+    ASSERT_TRUE(unrelatedPlan.canExecute) << unrelatedPlan.error;
+    EXPECT_TRUE(HasWarningAbout(unrelatedPlan.warnings, "unrelated.json"));
+
+    // A truncated page stored in the windows folder cannot be classified: only its content decides.
+    WriteTextFile(misplacedBrokenPageFile,
+                  R"json({ "name": "Misplaced", "staticReticles": [ { "template": "track_box" )json");
+    const editor::RenameReticlePlan blockedPlan = service.BuildPlan(loaded, files, request);
+    EXPECT_FALSE(blockedPlan.canExecute);
+    EXPECT_NE(blockedPlan.error.find("misplaced_page.json"), std::string::npos) << blockedPlan.error;
 }

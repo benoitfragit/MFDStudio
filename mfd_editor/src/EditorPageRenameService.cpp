@@ -96,6 +96,12 @@ std::filesystem::path NormalizePath(std::filesystem::path path)
     return path.lexically_normal();
 }
 
+/** @brief Compares two asset paths the way the scanned tree is keyed: normalized and ASCII case-insensitive. */
+bool PathsEqual(const std::filesystem::path& lhs, const std::filesystem::path& rhs)
+{
+    return PathKey(NormalizePath(lhs)) == PathKey(NormalizePath(rhs));
+}
+
 bool PathExists(const std::filesystem::path& path) noexcept
 {
     if (path.empty())
@@ -484,48 +490,49 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
 
         for (const AssetScanError& errorEntry : index.errors)
         {
-            if (!HasPathComponent(errorEntry.file, "windows"))
-            {
-                continue;
-            }
-            if (currentWindowInsideAssetsRoot && NormalizePath(errorEntry.file) == currentWindowFile)
+            if (currentWindowInsideAssetsRoot && PathsEqual(errorEntry.file, currentWindowFile))
             {
                 continue;
             }
             if (errorEntry.impact == AssetScanErrorImpact::ContentOnly)
             {
-                // The window page list was read, so this defect cannot hide a reference to the page.
-                plan.warnings.push_back("Ignored unrelated scan issue in " + errorEntry.file.string() + ": " +
-                                        errorEntry.message);
+                // The file was parsed and every page list was read, so this defect cannot hide a
+                // reference to the page. Only window-folder issues are worth showing here.
+                if (HasPathComponent(errorEntry.file, "windows"))
+                {
+                    plan.warnings.push_back("Ignored unrelated scan issue in " + errorEntry.file.string() + ": " +
+                                            errorEntry.message);
+                }
                 continue;
             }
 
-            // Only a window that may list this page file can hide a reference from the scan.
+            // A file that could not be scanned may be a window wherever it is stored: neither its
+            // folder nor its name proves otherwise. Only content that never names this page file does.
             if (!ScanErrorFileMayMention(errorEntry.file, plan.pageFile.filename().string()))
             {
                 plan.warnings.push_back(
-                    "Skipped one invalid window JSON that does not mention this page file: " +
+                    "Skipped one invalid JSON file that does not mention this page file: " +
                         errorEntry.file.string() + " (" + errorEntry.message + ")");
                 continue;
             }
 
             throw std::runtime_error(
                 "Safe global rename requires valid window JSON files under the scanned assets root. "
-                "Fix this window first because it mentions '" + plan.pageFile.filename().string() +
-                "'. Scan error: " +
+                "Fix this file first because it mentions '" + plan.pageFile.filename().string() +
+                "' and may be a window listing this page. Scan error: " +
                 errorEntry.file.string() + " (" + errorEntry.message + ")");
         }
 
         std::unordered_map<std::string, std::vector<RenamePageReference>> referencesByWindow;
         for (const PageReference& reference : index.pages)
         {
-            if (NormalizePath(reference.pageFile) != plan.pageFile)
+            if (!PathsEqual(reference.pageFile, plan.pageFile))
             {
                 continue;
             }
 
             const std::filesystem::path windowFile = NormalizePath(reference.windowFile);
-            if (currentWindowInsideAssetsRoot && windowFile == currentWindowFile)
+            if (currentWindowInsideAssetsRoot && PathsEqual(windowFile, currentWindowFile))
             {
                 continue;
             }
@@ -577,7 +584,8 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
             }
 
             const std::filesystem::path windowFile = NormalizePath(references.front().windowFile);
-            const bool currentWindowReference = currentWindowInsideAssetsRoot && windowFile == currentWindowFile;
+            const bool currentWindowReference =
+                currentWindowInsideAssetsRoot && PathsEqual(windowFile, currentWindowFile);
 
             const json windowDocument = LoadJsonFile(windowFile);
             const bool updatesDefaultPage = WindowDocumentUpdatesDefaultPage(windowDocument, plan.oldPageName);
@@ -621,7 +629,7 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
             for (const std::filesystem::path& candidatePageFile : ParseWindowPageFiles(windowDocument, windowFile))
             {
                 const std::filesystem::path normalizedCandidatePageFile = NormalizePath(candidatePageFile);
-                if (normalizedCandidatePageFile == plan.pageFile)
+                if (PathsEqual(normalizedCandidatePageFile, plan.pageFile))
                 {
                     continue;
                 }

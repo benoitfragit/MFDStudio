@@ -131,6 +131,15 @@ bool HasWarningAbout(const std::vector<std::string>& warnings, const std::string
     return std::any_of(warnings.begin(), warnings.end(), [&fileName](const std::string& warning)
                        { return warning.find(fileName) != std::string::npos; });
 }
+
+/**
+ * JSON spelling of the letter "a" as a unicode escape.
+ * Assembled at run time: a compiler may translate such an escape written inside a raw string literal.
+ */
+std::string EscapedLowerA()
+{
+    return std::string(1U, '\\') + "u0061";
+}
 } // namespace
 
 TEST(PageRenameServiceTests, RenamesPageReferencedByOneWindowAndKeepsWrapperCompatibility)
@@ -780,4 +789,151 @@ TEST(PageRenameServiceTests, MalformedPageListMentioningThePageStillBlocks)
 
     EXPECT_FALSE(plan.canExecute);
     EXPECT_NE(plan.error.find("other.json"), std::string::npos);
+}
+
+TEST(PageRenameServiceTests, InvalidWindowNamingThePageThroughJsonEscapesStillBlocks)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path windowFile = assetRoot / "windows" / "demo.json";
+    const std::filesystem::path brokenWindowFile = assetRoot / "windows" / "broken.json";
+    const std::filesystem::path radarFile = assetRoot / "pages" / "radar.json";
+
+    WriteTextFile(windowFile, R"json({"pages":["../pages/radar.json"],"defaultPage":"Radar"})json");
+    // Truncated window whose page entry spells "radar.json" with one \u escape and escaped solidi.
+    const std::string brokenContent =
+        R"json({ "defaultPage": "Radar", "pages": ["..\/pages\/r)json" + EscapedLowerA() + R"json(dar.json")json";
+    ASSERT_EQ(brokenContent.find("radar.json"), std::string::npos);
+    WriteTextFile(brokenWindowFile, brokenContent);
+    WriteTextFile(radarFile, R"json({"name":"Radar","staticReticles":[]})json");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, {{radarFile, "Radar", true}});
+
+    editor::PageRenameService service;
+    const editor::RenamePagePlan plan =
+        service.BuildPlan(loaded, files, editor::RenamePageRequest {0, "Tactical", assetRoot});
+
+    EXPECT_FALSE(plan.canExecute);
+    EXPECT_NE(plan.error.find("broken.json"), std::string::npos) << plan.error;
+    EXPECT_EQ(ReadTextFile(brokenWindowFile), brokenContent);
+}
+
+TEST(PageRenameServiceTests, RenamesDefaultPageOfValidWindowNamingThePageThroughJsonEscapes)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path windowFile = assetRoot / "windows" / "demo.json";
+    const std::filesystem::path escapedWindowFile = assetRoot / "windows" / "escaped.json";
+    const std::filesystem::path radarFile = assetRoot / "pages" / "radar.json";
+
+    WriteTextFile(windowFile, R"json({"pages":["../pages/radar.json"],"defaultPage":"Radar"})json");
+    const std::string escapedContent = R"json({"pages":["..\/pages\/r)json" + EscapedLowerA() +
+                                       R"json(dar.json"],"defaultPage":"R)json" + EscapedLowerA() + R"json(dar"})json";
+    ASSERT_EQ(escapedContent.find("adar"), std::string::npos);
+    WriteTextFile(escapedWindowFile, escapedContent);
+    WriteTextFile(radarFile, R"json({"name":"Radar","staticReticles":[]})json");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, {{radarFile, "Radar", true}});
+
+    editor::PageRenameService service;
+    const editor::RenamePagePlan plan =
+        service.BuildPlan(loaded, files, editor::RenamePageRequest {0, "Tactical", assetRoot});
+
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    ASSERT_EQ(plan.references.size(), 2U);
+
+    std::string error;
+    ASSERT_TRUE(service.Execute(plan, loaded, files, nullptr, &error)) << error;
+    EXPECT_EQ(json::parse(ReadTextFile(escapedWindowFile)).at("defaultPage").get<std::string>(), "Tactical");
+    EXPECT_EQ(json::parse(ReadTextFile(windowFile)).at("defaultPage").get<std::string>(), "Tactical");
+}
+
+TEST(PageRenameServiceTests, InvalidWindowOutsideAnyWindowsFolderNamingThePageStillBlocks)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path projectRoot = tempDir.Path() / "my_mfd";
+    const std::filesystem::path windowFile = projectRoot / "hmi" / "demo.json";
+    const std::filesystem::path brokenWindowFile = projectRoot / "hmi" / "broken.json";
+    const std::filesystem::path radarFile = projectRoot / "pages" / "radar.json";
+
+    WriteTextFile(windowFile, R"json({"pages":["../pages/radar.json"],"defaultPage":"Radar"})json");
+    WriteTextFile(brokenWindowFile, R"json({ "defaultPage": "Radar", "pages": ["../pages/radar.json")json");
+    WriteTextFile(radarFile, R"json({"name":"Radar","staticReticles":[]})json");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, {{radarFile, "Radar", true}});
+
+    editor::PageRenameService service;
+    const editor::RenamePagePlan plan =
+        service.BuildPlan(loaded, files, editor::RenamePageRequest {0, "Tactical", projectRoot});
+
+    EXPECT_FALSE(plan.canExecute);
+    EXPECT_NE(plan.error.find("broken.json"), std::string::npos) << plan.error;
+}
+
+TEST(PageRenameServiceTests, InvalidUnrelatedFilesOutsideAnyWindowsFolderDoNotBlock)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path projectRoot = tempDir.Path() / "my_mfd";
+    const std::filesystem::path windowFile = projectRoot / "hmi" / "demo.json";
+    const std::filesystem::path brokenWindowFile = projectRoot / "hmi" / "broken.json";
+    const std::filesystem::path brokenPageFile = projectRoot / "pages" / "broken_page.json";
+    const std::filesystem::path radarFile = projectRoot / "pages" / "radar.json";
+
+    WriteTextFile(windowFile, R"json({"pages":["../pages/radar.json"],"defaultPage":"Radar"})json");
+    WriteTextFile(brokenWindowFile, R"json({ "defaultPage": "Engine", "pages": ["../pages/engine.json")json");
+    WriteTextFile(brokenPageFile, R"json({ "name": "Broken", "staticReticles": [ )json");
+    WriteTextFile(radarFile, R"json({"name":"Radar","staticReticles":[]})json");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, {{radarFile, "Radar", true}});
+
+    editor::PageRenameService service;
+    const editor::RenamePagePlan plan =
+        service.BuildPlan(loaded, files, editor::RenamePageRequest {0, "Tactical", projectRoot});
+
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    EXPECT_TRUE(HasWarningAbout(plan.warnings, "broken.json"));
+    EXPECT_TRUE(HasWarningAbout(plan.warnings, "broken_page.json"));
+}
+
+TEST(PageRenameServiceTests, WindowWithNonArrayPageListNamingThePageBlocks)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path windowFile = assetRoot / "windows" / "demo.json";
+    const std::filesystem::path malformedWindowFile = assetRoot / "windows" / "malformed.json";
+    const std::filesystem::path radarFile = assetRoot / "pages" / "radar.json";
+
+    WriteTextFile(windowFile, R"json({"pages":["../pages/radar.json"],"defaultPage":"Radar"})json");
+    // Valid JSON, but the page list is an object: no page reference can be read from it.
+    WriteTextFile(malformedWindowFile,
+                  R"json({"title":"Malformed","pages":{"first":"../pages/radar.json"},"defaultPage":"Radar"})json");
+    WriteTextFile(radarFile, R"json({"name":"Radar","staticReticles":[]})json");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, {{radarFile, "Radar", true}});
+
+    editor::PageRenameService service;
+    const editor::RenamePagePlan plan =
+        service.BuildPlan(loaded, files, editor::RenamePageRequest {0, "Tactical", assetRoot});
+
+    EXPECT_FALSE(plan.canExecute);
+    EXPECT_NE(plan.error.find("malformed.json"), std::string::npos) << plan.error;
+}
+
+TEST(PageRenameServiceTests, RenamesDefaultPageOfWindowNamingThePageFileWithAnotherLetterCase)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path windowFile = assetRoot / "windows" / "demo.json";
+    const std::filesystem::path otherWindowFile = assetRoot / "windows" / "other.json";
+    const std::filesystem::path radarFile = assetRoot / "pages" / "radar.json";
+
+    WriteTextFile(windowFile, R"json({"pages":["../pages/radar.json"],"defaultPage":"Radar"})json");
+    // Windows resolves this entry to the same file; the editor compares asset paths case-insensitively.
+    WriteTextFile(otherWindowFile, R"json({"pages":["../Pages/Radar.JSON"],"defaultPage":"Radar"})json");
+    WriteTextFile(radarFile, R"json({"name":"Radar","staticReticles":[]})json");
+    auto [loaded, files] = MakeLoadedWindow(windowFile, {{radarFile, "Radar", true}});
+
+    editor::PageRenameService service;
+    const editor::RenamePagePlan plan =
+        service.BuildPlan(loaded, files, editor::RenamePageRequest {0, "Tactical", assetRoot});
+
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    std::string error;
+    ASSERT_TRUE(service.Execute(plan, loaded, files, nullptr, &error)) << error;
+    EXPECT_EQ(json::parse(ReadTextFile(otherWindowFile)).at("defaultPage").get<std::string>(), "Tactical");
 }

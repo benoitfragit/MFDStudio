@@ -153,20 +153,6 @@ bool IsPathInsideRoot(const std::filesystem::path& path, const std::filesystem::
     return true;
 }
 
-bool HasPathComponent(const std::filesystem::path& path, const std::string_view component)
-{
-    const std::string loweredComponent = Lowercase(component);
-    for (const auto& part : path)
-    {
-        if (Lowercase(part.string()) == loweredComponent)
-        {
-            return true;
-        }
-    }
-
-    return false;
-}
-
 bool HasJsonExtension(const std::filesystem::path& path)
 {
     return Lowercase(path.extension().string()) == ".json";
@@ -190,7 +176,8 @@ bool IsTemplateReferenceKind(const ReticleReferenceKind kind)
 {
     return kind == ReticleReferenceKind::PageReticleTemplate ||
            kind == ReticleReferenceKind::PageStrobeTemplate ||
-           kind == ReticleReferenceKind::PageDynamicTemplate;
+           kind == ReticleReferenceKind::PageDynamicTemplate ||
+           kind == ReticleReferenceKind::WidgetReticleTemplate;
 }
 
 void AppendUniquePath(std::vector<std::filesystem::path>& paths, const std::filesystem::path& candidate)
@@ -569,6 +556,19 @@ std::size_t RewritePageTemplateReferences(json& document,
         }
     }
 
+    if (pageNode.contains("strobes"))
+    {
+        if (!pageNode.at("strobes").is_array())
+        {
+            throw std::runtime_error("Page strobes field must be a JSON array.");
+        }
+
+        for (auto& strobeNode : pageNode.at("strobes"))
+        {
+            RewriteTemplateReferenceField(strobeNode, normalizedOldTemplateId, newTemplateId, updatedReferenceCount);
+        }
+    }
+
     if (pageNode.contains("strobe"))
     {
         if (!pageNode.at("strobe").is_object())
@@ -611,6 +611,36 @@ std::size_t RewritePageTemplateReferences(json& document,
                 bindingNode["templateId"] = std::string(newTemplateId);
                 ++updatedReferenceCount;
             }
+        }
+    }
+
+    return updatedReferenceCount;
+}
+
+/** @brief Recognizes a widget definition asset with the same convention as the reference index. */
+bool IsWidgetDefinitionDocument(const json& document)
+{
+    return document.is_object() && document.contains("schemaVersion") && document.contains("visuals");
+}
+
+std::size_t RewriteWidgetTemplateReferences(json& document,
+                                            const std::string_view oldTemplateId,
+                                            const std::string_view newTemplateId)
+{
+    json& visuals = document.at("visuals");
+    if (!visuals.is_array())
+    {
+        throw std::runtime_error("Widget visuals field must be a JSON array.");
+    }
+
+    const std::string normalizedOldTemplateId = NormalizeIdentifier(oldTemplateId);
+    std::size_t updatedReferenceCount = 0U;
+    for (auto& visualNode : visuals)
+    {
+        if (visualNode.is_object() && visualNode.contains("reticle"))
+        {
+            RewriteTemplateReferenceField(
+                visualNode.at("reticle"), normalizedOldTemplateId, newTemplateId, updatedReferenceCount);
         }
     }
 
@@ -803,10 +833,6 @@ RenameReticlePlan ReticleRenameService::BuildPlan(const mfd::LoadedWindowConfigu
                 continue;
             }
 
-            if (HasPathComponent(errorEntry.file, "windows"))
-            {
-                continue;
-            }
             if (errorEntry.impact == AssetScanErrorImpact::ContentOnly)
             {
                 // Page reticle lists and template ids were read, so this defect cannot hide a reference.
@@ -815,7 +841,8 @@ RenameReticlePlan ReticleRenameService::BuildPlan(const mfd::LoadedWindowConfigu
                 continue;
             }
 
-            // Only a file naming this template id or its JSON file can hide a reference from the scan.
+            // A file that could not be scanned may be a page or a widget wherever it is stored: its
+            // folder proves nothing. Only content that never names this template id or its JSON file does.
             if (!ScanErrorFileMayMention(errorEntry.file, plan.oldReticleName) &&
                 !ScanErrorFileMayMention(errorEntry.file, plan.currentTemplateFile.filename().string()))
             {
@@ -1068,17 +1095,30 @@ bool ReticleRenameService::Execute(const RenameReticlePlan& plan,
                 continue;
             }
 
-            json pageDocument = LoadJsonFile(normalizedFile);
-            if (RewritePageTemplateReferences(pageDocument, plan.oldReticleName, plan.newReticleName) == 0U)
+            json assetDocument = LoadJsonFile(normalizedFile);
+            const bool widgetDefinition = IsWidgetDefinitionDocument(assetDocument);
+            const std::size_t rewrittenReferenceCount =
+                widgetDefinition
+                    ? RewriteWidgetTemplateReferences(assetDocument, plan.oldReticleName, plan.newReticleName)
+                    : RewritePageTemplateReferences(assetDocument, plan.oldReticleName, plan.newReticleName);
+            if (rewrittenReferenceCount == 0U)
             {
-                continue;
+                // The plan found references here. Skipping the file would report success while
+                // leaving them on the old template id, so refuse before anything is written.
+                throw std::runtime_error(
+                    "The references to reticle template '" + plan.oldReticleName +
+                    "' planned for this file could not be rewritten; reopen the rename to rescan the assets: " +
+                    normalizedFile.string());
             }
 
             writes.push_back(PendingWrite {
                 normalizedFile,
-                pageDocument.dump(2) + '\n',
-                true});
-            updatedPageKeys.insert(PageUsageKey(normalizedFile));
+                assetDocument.dump(2) + '\n',
+                !widgetDefinition});
+            if (!widgetDefinition)
+            {
+                updatedPageKeys.insert(PageUsageKey(normalizedFile));
+            }
         }
 
         auto updatedPages = loaded.document.pages;
