@@ -5,11 +5,50 @@
 namespace mfd
 {
 ExternalStreamRegistry::ExternalStreamRegistry() : instance_(stream::NewStreamInstance())
-{ entries_.reserve(kObservedStreamCapacity); feedback_.reserve(kActiveStreamLimit); }
-void ExternalStreamRegistry::Clear() { entries_.clear(); feedback_.clear(); }
+{
+    observations_.resize(kObservedStreamCapacity);
+    entries_.reserve(kActiveStreamLimit);
+    feedback_.reserve(kActiveStreamLimit);
+}
+void ExternalStreamRegistry::Clear() { entries_.clear(); feedback_.clear(); observedCount_ = 0; }
 void ExternalStreamRegistry::BeginFrame()
 {
-    for (Entry& entry : entries_) { entry.references = 0; entry.visible = false; }
+    observedCount_ = 0;
+    observationOverflowed_ = false;
+    // Until Update runs, no endpoint may be drawn from the counts of the previous frame.
+    for (Entry& entry : entries_) { entry.observation = kNotObserved; entry.references = 0; entry.visible = false; }
+}
+std::size_t ExternalStreamRegistry::FindObservation(const std::string& streamId) const noexcept
+{
+    for (std::size_t index = 0; index < observedCount_; ++index)
+        if (observations_[index].id == streamId) return index;
+    return kNotObserved;
+}
+std::size_t ExternalStreamRegistry::TrackObservation(const std::string& streamId)
+{
+    // An id that owns an endpoint is resolved through it, so the steady state scans four entries
+    // at most; only the other ids search the table.
+    const auto owner = std::find_if(entries_.begin(), entries_.end(), [&streamId](const Entry& entry)
+                                    { return entry.id == streamId; });
+    if (owner != entries_.end() && owner->observation != kNotObserved) return owner->observation;
+    if (owner == entries_.end())
+    {
+        const std::size_t tracked = FindObservation(streamId);
+        if (tracked != kNotObserved) return tracked;
+    }
+    if (observedCount_ == kObservedStreamCapacity) return kNotObserved;
+
+    Observation& observation = observations_[observedCount_];
+    observation.id.assign(streamId);
+    observation.references = 0;
+    observation.visible = false;
+    observation.endpoint = kNoEndpoint;
+    if (owner != entries_.end())
+    {
+        observation.endpoint = static_cast<std::size_t>(owner - entries_.begin());
+        owner->observation = observedCount_;
+    }
+    return observedCount_++;
 }
 void ExternalStreamRegistry::Observe(const ReticleGroup& reticle, const bool visible)
 {
@@ -17,67 +56,111 @@ void ExternalStreamRegistry::Observe(const ReticleGroup& reticle, const bool vis
     {
         const auto* geometry = std::get_if<ExternalStreamGeometry>(&primitive.geometry);
         if (!geometry) continue;
-        const bool primitiveVisible = visible && primitive.style.visible;
-        auto position = std::find_if(entries_.begin(), entries_.end(), [geometry](const Entry& entry)
-                                    { return entry.id == geometry->streamId; });
-        if (position == entries_.end())
+        const std::size_t tracked = TrackObservation(geometry->streamId);
+        if (tracked == kNotObserved)
         {
-            // Four old entries may coexist with four newly observed IDs until Update retires them.
-            if (entries_.size() == kObservedStreamCapacity)
-            {
-                if (!limitReported_) TraceLog(LOG_WARNING, "External stream limit (4) reached");
-                limitReported_ = true;
-                position = primitiveVisible ? FindReplaceableHiddenEntry() : entries_.end();
-                if (position == entries_.end()) continue;
-                *position = Entry {};
-            }
-            else
-            {
-                entries_.emplace_back();
-                position = entries_.end() - 1;
-            }
-            position->id = geometry->streamId;
+            // Never make room by forgetting an id: its later references would restart from zero
+            // and a duplicated stream could pass for a single consumer.
+            observationOverflowed_ = true;
+            continue;
         }
-        ++position->references;
-        position->visible = primitiveVisible;
-        position->playback = geometry->playback;
-        position->stopRevision = geometry->stopRevision;
+        Observation& observation = observations_[tracked];
+        ++observation.references;
+        observation.visible = observation.visible || (visible && primitive.style.visible);
+        observation.playback = geometry->playback;
+        observation.stopRevision = geometry->stopRevision;
     }
 }
-auto ExternalStreamRegistry::FindReplaceableHiddenEntry() -> std::vector<Entry>::iterator
+int ExternalStreamRegistry::SelectionRank(const Observation& observation) noexcept
 {
-    // Entries not observed yet this frame may still turn out visible, so they are never candidates.
-    auto candidate = entries_.end();
-    for (auto entry = entries_.begin(); entry != entries_.end(); ++entry)
+    if (!observation.visible) return 2;
+    return observation.references == 1 ? 0 : 1;
+}
+bool ExternalStreamRegistry::HasRank(const Observation& observation, const int rank) noexcept
+{
+    return rank == kAnyRank || SelectionRank(observation) == rank;
+}
+void ExternalStreamRegistry::AppendCandidates(const int rank, Selection& selection, std::size_t& count) const noexcept
+{
+    // Streams that already own an endpoint come first, in endpoint order, so receivers are not churned.
+    for (const Entry& entry : entries_)
     {
-        if (entry->references == 0 || entry->visible) continue;
-        if (!entry->receiver) return entry;
-        if (candidate == entries_.end()) candidate = entry;
+        if (count == kActiveStreamLimit) return;
+        if (entry.observation != kNotObserved && HasRank(observations_[entry.observation], rank))
+            selection[count++] = entry.observation;
     }
-    return candidate;
+    // Then the other ids, in first-observation order.
+    for (std::size_t index = 0; index < observedCount_ && count < kActiveStreamLimit; ++index)
+    {
+        if (observations_[index].endpoint == kNoEndpoint && HasRank(observations_[index], rank))
+            selection[count++] = index;
+    }
 }
-int ExternalStreamRegistry::SelectionRank(const Entry& entry) noexcept
+std::size_t ExternalStreamRegistry::SelectEndpoints(Selection& selection) const noexcept
 {
-    if (!entry.visible) return 2;
-    return entry.references == 1 ? 0 : 1;
+    constexpr int kRankCount = 3;
+    std::size_t count = 0;
+    if (observedCount_ <= kActiveStreamLimit)
+    {
+        // Every observed stream fits: endpoints keep their order whatever their priority.
+        AppendCandidates(kAnyRank, selection, count);
+        return count;
+    }
+    for (int rank = 0; rank < kRankCount && count < kActiveStreamLimit; ++rank)
+        AppendCandidates(rank, selection, count);
+    return count;
+}
+bool ExternalStreamRegistry::KeepsEndpoints(const Selection& selection, const std::size_t count) const noexcept
+{
+    if (count != entries_.size()) return false;
+    for (std::size_t index = 0; index < count; ++index)
+        if (observations_[selection[index]].endpoint != index) return false;
+    return true;
+}
+void ExternalStreamRegistry::AssignEndpoints(const Selection& selection, const std::size_t count)
+{
+    // Endpoints follow the selection order. Moving the kept ones out first leaves in entries_ only
+    // the streams that vanished or lost their endpoint: clearing it is the single place where
+    // receivers are destroyed.
+    std::array<Entry, kActiveStreamLimit> assigned;
+    for (std::size_t index = 0; index < count; ++index)
+    {
+        const Observation& observation = observations_[selection[index]];
+        if (observation.endpoint != kNoEndpoint) assigned[index] = std::move(entries_[observation.endpoint]);
+        else assigned[index].id = observation.id;
+    }
+    entries_.clear();
+    for (std::size_t index = 0; index < count; ++index) entries_.push_back(std::move(assigned[index]));
 }
 void ExternalStreamRegistry::Update()
 {
     feedback_.clear();
-    entries_.erase(std::remove_if(entries_.begin(), entries_.end(), [](const Entry& entry)
-                                  { return entry.references == 0; }), entries_.end());
-    if (entries_.size() > kActiveStreamLimit)
+    if (observationOverflowed_ && !observationOverflowReported_)
+        TraceLog(LOG_WARNING, "External stream observation limit (%d ids per frame) reached; further ids are ignored",
+                 static_cast<int>(kObservedStreamCapacity));
+    observationOverflowReported_ = observationOverflowed_;
+    if (observedCount_ > kActiveStreamLimit)
     {
         if (!limitReported_) TraceLog(LOG_WARNING, "External stream limit (4) reached; additional streams use their replacement color");
         limitReported_ = true;
-        // Drawable streams keep the four endpoints; ties keep observation order, so receivers are not churned.
-        std::stable_sort(entries_.begin(), entries_.end(), [](const Entry& lhs, const Entry& rhs)
-                         { return SelectionRank(lhs) < SelectionRank(rhs); });
-        entries_.resize(kActiveStreamLimit);
     }
-    else if (entries_.size() < kActiveStreamLimit) limitReported_ = false;
-    for (Entry& entry : entries_)
+    else if (observedCount_ < kActiveStreamLimit) limitReported_ = false;
+
+    Selection selection {};
+    const std::size_t selectedCount = SelectEndpoints(selection);
+    // Steady state: the same streams keep the same endpoints and nothing is moved.
+    if (!KeepsEndpoints(selection, selectedCount)) AssignEndpoints(selection, selectedCount);
+    for (std::size_t index = 0; index < selectedCount; ++index)
     {
+        Observation& observation = observations_[selection[index]];
+        Entry& entry = entries_[index];
+        // Keep both links valid after a reassignment, should Update run again before BeginFrame.
+        observation.endpoint = index;
+        entry.observation = selection[index];
+        entry.playback = observation.playback;
+        entry.stopRevision = observation.stopRevision;
+        entry.references = observation.references;
+        entry.visible = observation.visible;
         if (!entry.receiver)
         {
             entry.receiver = std::make_unique<stream::StreamReceiver>(instance_, entry.id);

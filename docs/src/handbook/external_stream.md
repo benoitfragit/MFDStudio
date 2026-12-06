@@ -74,9 +74,15 @@ the runtime still performs the final bind, so concurrent launches can still race
   when instantiating multiple reticles. Four active endpoints per renderer.
   When more than four stream IDs are authored on the displayed page, endpoints
   go first to visible streams with a single consumer, then to visible duplicate
-  IDs, then to hidden streams; inside one priority the authored order decides.
+  IDs, then to hidden streams; inside one priority a stream that already owns
+  an endpoint keeps it, then the authored order decides.
   A hidden stream therefore never takes the endpoint of a visible one, and the
   streams left without endpoint draw their replacement color.
+  Every reference on the displayed page is counted before endpoints are handed
+  out, hidden ones included: a stream ID is a single consumer or a duplicate
+  whatever the order in which its primitives are drawn, and a stream is visible
+  as soon as one of its references is. The count covers 64 stream IDs per frame;
+  IDs met beyond that are ignored for the frame and draw their replacement color.
   A template's stream ID is persistent configuration: creating two simultaneous
   instances of that template does not create two sources. Use separate authored
   stream IDs/templates for independent sources; duplicate consumers report an error.
