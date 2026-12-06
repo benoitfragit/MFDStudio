@@ -14,16 +14,20 @@ public:
                               std::string reference, std::string_view parent, std::string& error);
     /**
      * @brief Inserts one instance so that it appears at a page-space point, for example a drop position.
-     * @param page Page changed only when the insertion succeeds.
+     * @param page Page changed only when the insertion and the placement both succeed.
      * @param definition Shared definition referenced by the new instance.
      * @param reference Definition path relative to the page JSON.
      * @param parent Target container id, or empty for the Page root.
      * @param pagePoint Point in page logical coordinates where the instance center must land; must be finite.
-     * @param error Reason when the insertion is refused.
+     * @param error Reason when the insertion is refused; left untouched on success.
      * @return The new instance id, or an empty string when nothing was inserted.
-     * @note Under a Canvas or Overlay parent the point is converted to the parent-relative authored
-     *       position. A parent layout that owns the position (Linear, Grid, Stretch) keeps its own
-     *       placement: the instance is still inserted, at the position that layout computes.
+     * @note The operation is transactional. At the Page root and under a Canvas or Overlay parent the
+     *       point is converted to the parent-relative authored position; when that position cannot be
+     *       honoured (layout that cannot be evaluated, position outside the authored coordinate range)
+     *       the page is left exactly as it was and no instance is inserted.
+     * @note A parent layout that owns the position (Linear, Grid) keeps its own placement: the instance
+     *       is inserted at the position that layout computes, which is a success. A point the instance
+     *       already occupies is a success too.
      */
     static std::string Insert(PageDefinition& page, std::shared_ptr<const WidgetDefinition> definition,
                               std::string reference, std::string_view parent, Vec2 pagePoint, std::string& error);

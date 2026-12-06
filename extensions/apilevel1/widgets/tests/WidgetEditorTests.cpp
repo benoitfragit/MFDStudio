@@ -3,7 +3,10 @@
 #include "mfd/apilevel1/widgets/WidgetAssetService.h"
 #include "mfd/apilevel1/widgets/WidgetJson.h"
 #include "mfd/apilevel1/ContainerEditorModel.h"
+#include "mfd/apilevel1/ContainerLayoutEngine.h"
 #include "EditorPageImportService.h"
+#include "EditorUndoHistory.h"
+#include "mfd/model/RuntimeBudgets.h"
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <chrono>
@@ -385,6 +388,241 @@ TEST_F(WidgetFiles, InsertRejectsNonFinitePositionAndMissingTargetWithoutMutatio
     EXPECT_FALSE(error.empty());
     EXPECT_EQ(page.widgets.size(), before);
     EXPECT_EQ(page.containers.front().children.size(), 1U);
+}
+namespace
+{
+/** @brief Resolved page-space center of one widget; fails the test when the layout cannot be evaluated. */
+mfd::Vec2 ResolvedCenter(const mfd::PageDefinition& page, const std::string& id)
+{
+    std::vector<mfd::api1::ContainerLayoutNode> layouts;
+    std::string error;
+    EXPECT_TRUE(mfd::api1::EvaluateWidgetLayout(page.containers, page.widgets, layouts, error)) << error;
+    for (std::size_t index = 0; index < page.widgets.size(); ++index)
+    {
+        if (page.widgets[index].id != id) continue;
+        const std::size_t sourceIndex = page.containers.size() + index;
+        for (const auto& node : layouts)
+            if (node.sourceIndex == sourceIndex) return node.bounds.center;
+    }
+    ADD_FAILURE() << "No layout node for widget " << id;
+    return {};
+}
+/** @brief Everything a widget insertion may change: instances, their geometry and the ownership edges. */
+std::string AuthoredShape(const mfd::PageDefinition& page)
+{
+    std::string shape;
+    for (const auto& widget : page.widgets)
+    {
+        shape += "widget " + widget.id + " " + std::to_string(widget.position.x) + "," + std::to_string(widget.position.y);
+        shape += widget.size ? " " + std::to_string(widget.size->x) + "x" + std::to_string(widget.size->y) + "\n" : " auto\n";
+    }
+    for (const auto& container : page.containers)
+    {
+        shape += "container " + container.id + ":";
+        for (const auto& child : container.children) shape += " " + child.childId;
+        shape += "\n";
+    }
+    return shape;
+}
+/** @brief Appends one Canvas owned by @p parent, with its center offset from the parent content center. */
+void AddCanvas(mfd::PageDefinition& page, const std::string& id, const std::string& parent,
+               const mfd::api1::ContainerRect& geometry, const mfd::api1::ChildResizeMode resizeMode)
+{
+    mfd::api1::ContainerDefinition canvas;
+    canvas.id = id;
+    canvas.name = id;
+    canvas.type = mfd::api1::ContainerType::Canvas;
+    canvas.geometry = geometry;
+    canvas.layoutReferenceSize = geometry.size;
+    page.containers.push_back(canvas);
+    mfd::api1::ContainerChildPlacement edge;
+    edge.childId = id;
+    edge.kind = mfd::api1::ContainerChildKind::Container;
+    edge.resizeMode = resizeMode;
+    mfd::api1::FindContainer(page.containers, parent)->children.push_back(edge);
+}
+}
+TEST_F(WidgetFiles, InsertWhosePlacementIsRefusedAtTheRootLeavesThePageUntouched)
+{
+    auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& page = loaded.document.pages.front();
+    const auto definition = page.widgets[0].definition;
+    const std::string before = AuthoredShape(page);
+    // Finite, so it passes the argument check, yet beyond the authored coordinate range.
+    const mfd::Vec2 unreachable {2.0f * mfd::runtime_validation::kMaxAbsCoordinate, 0.0f};
+    std::string error;
+    const auto id = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "", unreachable, error);
+    EXPECT_TRUE(id.empty());
+    EXPECT_FALSE(error.empty());
+    EXPECT_EQ(AuthoredShape(page), before);
+}
+TEST_F(WidgetFiles, InsertWhosePlacementIsRefusedInsideACanvasLeavesNoInstanceAndNoEdge)
+{
+    auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& page = loaded.document.pages.front();
+    page.containers[0].type = mfd::api1::ContainerType::Canvas;
+    page.containers[0].geometry = {{0.4f, -0.3f}, {1.0f, 0.8f}};
+    page.containers[0].layoutReferenceSize = page.containers[0].geometry.size;
+    const auto definition = page.widgets[0].definition;
+    const std::string before = AuthoredShape(page);
+    std::string error;
+    const auto id = mfd::api1::WidgetEditorModel::Insert(
+        page, definition, "../widgets/Button.json", "Panel", mfd::Vec2 {0.0f, -2.0f * mfd::runtime_validation::kMaxAbsCoordinate}, error);
+    EXPECT_TRUE(id.empty());
+    EXPECT_FALSE(error.empty());
+    EXPECT_EQ(AuthoredShape(page), before);
+
+    // The same insertion with a reachable point still works afterwards.
+    const mfd::Vec2 drop {0.5f, -0.25f};
+    const auto placed = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "Panel", drop, error);
+    ASSERT_FALSE(placed.empty()) << error;
+    const mfd::Vec2 center = ResolvedCenter(page, placed);
+    EXPECT_NEAR(center.x, drop.x, 0.00001f);
+    EXPECT_NEAR(center.y, drop.y, 0.00001f);
+}
+TEST_F(WidgetFiles, InsertAtThePointTheInstanceAlreadyOccupiesIsASuccess)
+{
+    auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& page = loaded.document.pages.front();
+    page.containers[0].type = mfd::api1::ContainerType::Canvas;
+    page.containers[0].geometry = {{0.4f, -0.3f}, {1.0f, 0.8f}};
+    page.containers[0].layoutReferenceSize = page.containers[0].geometry.size;
+    const auto definition = page.widgets[0].definition;
+    std::string error;
+    // A new root instance is authored at the page origin: asking for the origin moves nothing.
+    const auto rootId = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "", mfd::Vec2 {}, error);
+    ASSERT_FALSE(rootId.empty()) << error;
+    EXPECT_FLOAT_EQ(mfd::api1::WidgetEditorModel::Find(page, rootId)->position.x, 0.0f);
+    EXPECT_FLOAT_EQ(mfd::api1::WidgetEditorModel::Find(page, rootId)->position.y, 0.0f);
+    // A new child sits on its parent content center: asking for that point moves nothing either.
+    const auto childId = mfd::api1::WidgetEditorModel::Insert(
+        page, definition, "../widgets/Button.json", "Panel", mfd::Vec2 {0.4f, -0.3f}, error);
+    ASSERT_FALSE(childId.empty()) << error;
+    EXPECT_EQ(page.containers[0].children.back().childId, childId);
+    EXPECT_FLOAT_EQ(mfd::api1::WidgetEditorModel::Find(page, childId)->position.x, 0.0f);
+    EXPECT_FLOAT_EQ(mfd::api1::WidgetEditorModel::Find(page, childId)->position.y, 0.0f);
+}
+TEST_F(WidgetFiles, InsertLandsUnderThePointerInsideNestedAndScaledCanvases)
+{
+    auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& page = loaded.document.pages.front();
+    page.containers[0].type = mfd::api1::ContainerType::Canvas;
+    page.containers[0].geometry = {{0.3f, 0.2f}, {2.0f, 1.0f}};
+    page.containers[0].layoutReferenceSize = {1.0f, 1.0f};
+    AddCanvas(page, "Fixed", "Panel", {{-0.2f, 0.1f}, {0.6f, 0.4f}}, mfd::api1::ChildResizeMode::Fixed);
+    AddCanvas(page, "Scaled", "Panel", {{0.15f, -0.1f}, {0.4f, 0.3f}}, mfd::api1::ChildResizeMode::Proportional);
+    AddCanvas(page, "Deep", "Scaled", {{0.05f, 0.02f}, {0.2f, 0.1f}}, mfd::api1::ChildResizeMode::Proportional);
+    const auto definition = page.widgets[0].definition;
+    const mfd::Vec2 drop {0.37f, -0.21f};
+    for (const char* parent : {"Fixed", "Scaled", "Deep"})
+    {
+        std::string error;
+        const auto id = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", parent, drop, error);
+        ASSERT_FALSE(id.empty()) << parent << ": " << error;
+        EXPECT_EQ(mfd::api1::FindContainer(page.containers, parent)->children.back().childId, id) << parent;
+        const mfd::Vec2 center = ResolvedCenter(page, id);
+        EXPECT_NEAR(center.x, drop.x, 0.00001f) << parent;
+        EXPECT_NEAR(center.y, drop.y, 0.00001f) << parent;
+    }
+}
+TEST_F(WidgetFiles, InsertFollowsEachParentLayoutKind)
+{
+    const mfd::Vec2 drop {0.31f, -0.17f};
+    for (const auto type : {mfd::api1::ContainerType::Canvas, mfd::api1::ContainerType::Overlay,
+                            mfd::api1::ContainerType::Linear, mfd::api1::ContainerType::Grid})
+    {
+        auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+        auto& page = loaded.document.pages.front();
+        page.containers[0].type = type;
+        page.containers[0].geometry = {{0.2f, 0.1f}, {1.0f, 0.8f}};
+        page.containers[0].layoutReferenceSize = page.containers[0].geometry.size;
+        const auto definition = page.widgets[0].definition;
+        const auto typeIndex = static_cast<int>(type);
+        std::string error;
+        const auto id = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "Panel", drop, error);
+        ASSERT_FALSE(id.empty()) << "type " << typeIndex << ": " << error;
+        EXPECT_TRUE(error.empty()) << "type " << typeIndex << ": " << error;
+        EXPECT_EQ(page.containers[0].children.back().childId, id) << "type " << typeIndex;
+        const bool positioned = type == mfd::api1::ContainerType::Canvas || type == mfd::api1::ContainerType::Overlay;
+        if (positioned)
+        {
+            const mfd::Vec2 center = ResolvedCenter(page, id);
+            EXPECT_NEAR(center.x, drop.x, 0.00001f) << "type " << typeIndex;
+            EXPECT_NEAR(center.y, drop.y, 0.00001f) << "type " << typeIndex;
+        }
+        else
+        {
+            // The layout owns the position: the authored one stays neutral.
+            EXPECT_FLOAT_EQ(page.widgets.back().position.x, 0.0f) << "type " << typeIndex;
+            EXPECT_FLOAT_EQ(page.widgets.back().position.y, 0.0f) << "type " << typeIndex;
+        }
+    }
+}
+TEST_F(WidgetFiles, PositionedInsertIsOneUndoStepAndARefusedOneRecordsNothing)
+{
+    auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& page = loaded.document.pages.front();
+    page.containers[0].type = mfd::api1::ContainerType::Canvas;
+    page.containers[0].geometry = {{0.4f, -0.3f}, {1.0f, 0.8f}};
+    page.containers[0].layoutReferenceSize = page.containers[0].geometry.size;
+    const auto definition = page.widgets[0].definition;
+    const std::string original = AuthoredShape(page);
+    editor::UndoHistory<mfd::PageDefinition> history;
+    std::string error;
+
+    // Same protocol as the editor: capture, attempt, record only when the model reports success.
+    mfd::PageDefinition snapshot = page;
+    const auto refused = mfd::api1::WidgetEditorModel::Insert(
+        page, definition, "../widgets/Button.json", "Panel", mfd::Vec2 {2.0f * mfd::runtime_validation::kMaxAbsCoordinate, 0.0f}, error);
+    if (!refused.empty()) history.Record(std::move(snapshot));
+    EXPECT_FALSE(history.CanUndo());
+    EXPECT_EQ(AuthoredShape(page), original);
+
+    snapshot = page;
+    const auto id = mfd::api1::WidgetEditorModel::Insert(
+        page, definition, "../widgets/Button.json", "Panel", mfd::Vec2 {0.55f, -0.2f}, error);
+    ASSERT_FALSE(id.empty()) << error;
+    history.Record(std::move(snapshot));
+    const std::string inserted = AuthoredShape(page);
+
+    auto undone = history.Undo(page);
+    ASSERT_TRUE(undone.has_value());
+    page = std::move(*undone);
+    EXPECT_EQ(AuthoredShape(page), original);
+    EXPECT_FALSE(history.CanUndo());
+
+    auto redone = history.Redo(page);
+    ASSERT_TRUE(redone.has_value());
+    page = std::move(*redone);
+    EXPECT_EQ(AuthoredShape(page), inserted);
+    const mfd::Vec2 center = ResolvedCenter(page, id);
+    EXPECT_NEAR(center.x, 0.55f, 0.00001f);
+    EXPECT_NEAR(center.y, -0.2f, 0.00001f);
+}
+TEST_F(WidgetFiles, PositionedInsertSurvivesSaveAndReload)
+{
+    auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& page = loaded.document.pages.front();
+    page.containers[0].type = mfd::api1::ContainerType::Canvas;
+    page.containers[0].geometry = {{0.4f, -0.3f}, {1.0f, 0.8f}};
+    page.containers[0].layoutReferenceSize = page.containers[0].geometry.size;
+    const auto definition = page.widgets[0].definition;
+    const mfd::Vec2 drop {0.55f, -0.2f};
+    std::string error;
+    const auto id = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "Panel", drop, error);
+    ASSERT_FALSE(id.empty()) << error;
+
+    Write(source / "pages/Home.json",
+          editor::SerializePageToJsonString(page, loaded.document.reticleLibrary, Layout(loaded), 0U));
+    const auto reloaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    const auto& reloadedPage = reloaded.document.pages.front();
+    const auto* widget = mfd::api1::WidgetEditorModel::Find(reloadedPage, id);
+    ASSERT_NE(widget, nullptr);
+    EXPECT_NEAR(widget->position.x, 0.15f, 0.00001f);
+    EXPECT_NEAR(widget->position.y, 0.10f, 0.00001f);
+    const mfd::Vec2 center = ResolvedCenter(reloadedPage, id);
+    EXPECT_NEAR(center.x, drop.x, 0.00001f);
+    EXPECT_NEAR(center.y, drop.y, 0.00001f);
 }
 TEST(WidgetEditorAbi, PlacementFieldsFollowTheParentContainerType)
 {

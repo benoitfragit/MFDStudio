@@ -133,6 +133,12 @@ container, so the instance still lands under the pointer. A Linear or Grid targe
 places the instance itself and the drop point is not used. Each placement is one
 Undo step.
 
+A drop either inserts the instance at the drop point or changes nothing. When the
+point cannot be honoured under the Page root, a Canvas or an Overlay (for example
+a position outside the authored coordinate range, or a layout that cannot be
+evaluated), no instance is created, the selection and the Undo history are left
+as they were, and the status bar gives the reason.
+
 Widget Studio initially fits the selected widget, then keeps an independent camera:
 the wheel zooms around the pointer, right-drag pans, and the recenter button fits the
 selection again. Instance widgets expose direct move and resize gestures through
