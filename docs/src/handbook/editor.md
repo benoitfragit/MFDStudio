@@ -164,6 +164,14 @@ the page file or the template being renamed. Defects that cannot hide a referenc
 such as an image primitive without a file, and invalid files that never mention
 the renamed asset are listed under **Warnings** and left untouched.
 
+An invalid file is judged by its content, never by its folder or name: a broken
+JSON may be a window or a page wherever it is stored. JSON string escapes are
+decoded before the search, so a name spelled with unicode escapes or escaped
+slashes still counts as a mention. A file that cannot be decoded reliably (binary
+or UTF-16 content, a truncated escape) blocks the rename until it is fixed. When
+the renamed file name contains non-ASCII letters, only an invalid file whose
+content is pure ASCII is treated as unrelated.
+
 The **Pages** and **Reticle library** headers show live counts of entries passing
 the current filter, and a line near the filter surfaces pending validation
 problems (click it to open the Problems panel).
@@ -206,9 +214,14 @@ and **Reticle > Rename selected library reticle globally...** open the same
 review dialogue. Confirm only after checking references and the optional
 **Rename template JSON file too** setting. Cancel leaves the template and its
 page references unchanged. The page-local reticle instance id is different
-from the shared template id. An invalid page or reticle JSON elsewhere in the
-asset tree blocks the rename only when it mentions the template id or its JSON
-file; other invalid files are listed as warnings and left untouched.
+from the shared template id. An invalid JSON file elsewhere in the asset tree
+blocks the rename only when it mentions the template id or its JSON file; other
+invalid files are listed as warnings and left untouched.
+
+The rename rewrites every reference found in the scanned tree: page reticles,
+every entry of a page `strobes` list, dynamic reticle bindings, and widget
+definition visuals that instantiate the template. If a planned file can no longer
+be rewritten when you confirm, nothing is written and the popup reports the file.
 
 Click a text or time primitive on a page reticle to open its instance override. The **Primitive** selector in **Text & time overrides** also lets you search by ID. The canvas outlines the chosen primitive when gizmos are visible.
 

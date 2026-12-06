@@ -183,14 +183,20 @@ public:
  * @brief Tells whether a file whose scan failed may still reference one asset.
  *
  * @details A scan error means the references declared by that file are not fully known. Global
- * rename workflows use this probe to keep blocking only on files that could be affected: the raw
- * bytes are searched for @p token without interpreting the JSON.
+ * rename workflows use this probe to keep blocking only on files that could be affected. The file
+ * may not be parseable, so its raw text is searched after a lexical pass that replaces every JSON
+ * string escape (unicode escapes and surrogate pairs, escaped solidus, ...) by the characters it
+ * denotes: a reference has the same spelling here as once a JSON parser has decoded it.
  *
  * @param file File reported by @ref AssetScanError::file.
  * @param token Identifier or file name being renamed, compared ASCII case-insensitively.
- * @return `true` when the file contains @p token, cannot be read, is not a regular file, or exceeds
- * the bounded probe size; `false` only when the whole file was read and never mentions @p token.
+ * @return `false` only when the whole file was read, decoded and never mentions @p token. `true`
+ * when it mentions @p token, cannot be read, is not a regular file, exceeds the bounded probe size,
+ * or cannot be decoded reliably (NUL bytes, unknown or truncated escape, unpaired surrogate).
  * @note An empty @p token is always reported as mentioned so callers fail safe.
+ * @note A @p token holding non-ASCII characters is only dismissed by content that is pure ASCII once
+ * decoded, because the case and normalization variants of such characters are not enumerated.
+ * @note File-system aliases of a file name (symbolic links, Windows short names) are not detected.
  */
 [[nodiscard]] bool ScanErrorFileMayMention(const std::filesystem::path& file, std::string_view token);
 } // namespace editor

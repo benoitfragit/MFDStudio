@@ -320,3 +320,148 @@ TEST(AssetReferenceIndexServiceTests, BuildIndexReportsInvalidJsonWithoutCrashin
 
     EXPECT_TRUE(foundInvalidTemplateError);
 }
+
+namespace
+{
+/** Writes exact bytes: the mention probe works on file content, never on a decoded document. */
+void WriteBinaryFile(const std::filesystem::path& path, const std::string& content)
+{
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    ASSERT_TRUE(output.is_open()) << path.string();
+    output.write(content.data(), static_cast<std::streamsize>(content.size()));
+}
+
+/**
+ * JSON unicode escape for one UTF-16 code unit given as four hexadecimal digits.
+ * Assembled at run time: a compiler may translate such an escape written inside a raw string literal.
+ */
+std::string UnicodeEscape(const std::string& hexDigits)
+{
+    return std::string(1U, '\\') + "u" + hexDigits;
+}
+} // namespace
+
+TEST(ScanErrorFileMayMentionTests, FindsPlainAndCaseVariantMentionsAndRejectsUnrelatedContent)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path file = tempDir.Path() / "broken.json";
+    WriteBinaryFile(file, R"json({ "pages": ["../pages/Radar.JSON")json");
+
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(file, "radar.json"));
+    EXPECT_FALSE(editor::ScanErrorFileMayMention(file, "engine.json"));
+}
+
+TEST(ScanErrorFileMayMentionTests, DecodesJsonEscapesBeforeSearching)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path unicodeFile = tempDir.Path() / "unicode.json";
+    const std::filesystem::path upperHexFile = tempDir.Path() / "upper_hex.json";
+    const std::filesystem::path solidusFile = tempDir.Path() / "solidus.json";
+
+    WriteBinaryFile(unicodeFile, R"json({ "template": "tr)json" + UnicodeEscape("0061") + R"json(ck_box" )json");
+    WriteBinaryFile(upperHexFile, R"json({ "template": "track)json" + UnicodeEscape("005F") + R"json(box" )json");
+    WriteBinaryFile(solidusFile, R"json({ "pages": ["..\/pages\/radar.json")json");
+
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(unicodeFile, "track_box"));
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(upperHexFile, "track_box"));
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(solidusFile, "pages/radar.json"));
+    EXPECT_FALSE(editor::ScanErrorFileMayMention(unicodeFile, "threat_box"));
+}
+
+TEST(ScanErrorFileMayMentionTests, DecodesEscapedNonAsciiCharactersAndSurrogatePairs)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path accentFile = tempDir.Path() / "accent.json";
+    const std::filesystem::path surrogateFile = tempDir.Path() / "surrogate.json";
+    const std::string accentedId = "rep\xC3\xA8re";            // U+00E8 in UTF-8
+    const std::string emojiId = "cible_\xF0\x9F\x8E\xAF";       // U+1F3AF in UTF-8
+
+    WriteBinaryFile(accentFile, R"json({ "template": "rep)json" + UnicodeEscape("00e8") + R"json(re" )json");
+    WriteBinaryFile(surrogateFile,
+                    R"json({ "template": "cible_)json" + UnicodeEscape("d83c") + UnicodeEscape("dfaf") + R"json(" )json");
+
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(accentFile, accentedId));
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(surrogateFile, emojiId));
+}
+
+TEST(ScanErrorFileMayMentionTests, StaysConservativeWhenTheContentCannotBeDecodedReliably)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path truncatedEscapeFile = tempDir.Path() / "truncated_escape.json";
+    const std::filesystem::path utf16File = tempDir.Path() / "utf16.json";
+    const std::filesystem::path loneSurrogateFile = tempDir.Path() / "lone_surrogate.json";
+
+    WriteBinaryFile(truncatedEscapeFile, R"json({ "template": "tr)json" + std::string(1U, '\\') + "u00");
+    WriteBinaryFile(utf16File, std::string("{\0 \0\"\0t\0", 8U));
+    WriteBinaryFile(loneSurrogateFile, R"json({ "template": "x)json" + UnicodeEscape("d83c") + R"json(y" )json");
+
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(truncatedEscapeFile, "track_box"));
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(utf16File, "track_box"));
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(loneSurrogateFile, "track_box"));
+}
+
+TEST(ScanErrorFileMayMentionTests, NonAsciiTokenIsOnlyDismissedByPureAsciiContent)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path asciiFile = tempDir.Path() / "ascii.json";
+    const std::filesystem::path otherAccentFile = tempDir.Path() / "other_accent.json";
+    const std::string accentedFileName = "rep\xC3\xA8re.json"; // lower-case U+00E8
+
+    WriteBinaryFile(asciiFile, R"json({ "pages": ["../pages/engine.json")json");
+    // Upper-case U+00C8: a case-insensitive file system resolves it to the same file.
+    WriteBinaryFile(otherAccentFile, std::string(R"json({ "pages": ["../pages/REP)json") + "\xC3\x88" + R"json(RE.json")json");
+
+    EXPECT_FALSE(editor::ScanErrorFileMayMention(asciiFile, accentedFileName));
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(otherAccentFile, accentedFileName));
+}
+
+TEST(ScanErrorFileMayMentionTests, MissingFileAndEmptyTokenAreReportedAsPossiblyRelated)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path file = tempDir.Path() / "present.json";
+    WriteBinaryFile(file, "{}");
+
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(tempDir.Path() / "absent.json", "radar.json"));
+    EXPECT_TRUE(editor::ScanErrorFileMayMention(file, ""));
+}
+
+TEST(AssetReferenceIndexServiceTests, BuildIndexReportsWindowWhosePageListIsNotAnArray)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path windowFile = assetRoot / "windows" / "malformed.json";
+
+    WriteTextFile(windowFile, R"({"title":"Malformed","pages":{"first":"../pages/radar.json"}})");
+
+    editor::AssetReferenceIndexService service;
+    const editor::AssetReferenceIndex index = service.BuildIndex(editor::AssetReferenceIndexRequest {assetRoot});
+
+    ASSERT_EQ(index.errors.size(), 1U);
+    EXPECT_EQ(index.errors.front().file, std::filesystem::absolute(windowFile).lexically_normal());
+    EXPECT_EQ(index.errors.front().impact, editor::AssetScanErrorImpact::ReferencesMayBeIncomplete);
+}
+
+TEST(AssetReferenceIndexServiceTests, BuildIndexAttributesWronglyTypedReticleFieldsToTheirFile)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path pageFile = assetRoot / "pages" / "typed.json";
+    const std::filesystem::path validPageFile = assetRoot / "pages" / "valid.json";
+    const std::filesystem::path templateFile = assetRoot / "reticles" / "track_box.json";
+
+    // A numeric reticle id cannot be read as a string: the scan of this page stops there.
+    WriteTextFile(pageFile, R"({"name":"Typed","staticReticles":[{"id":5,"template":"track_box"}]})");
+    WriteTextFile(validPageFile, R"({"name":"Valid","staticReticles":[{"id":"track","template":"track_box"}]})");
+    WriteTextFile(templateFile, R"({"id":"track_box","elements":[]})");
+
+    editor::AssetReferenceIndexService service;
+    editor::AssetReferenceIndex index;
+    ASSERT_NO_THROW(index = service.BuildIndex(editor::AssetReferenceIndexRequest {assetRoot}));
+
+    ASSERT_EQ(index.errors.size(), 1U);
+    EXPECT_EQ(index.errors.front().file, std::filesystem::absolute(pageFile).lexically_normal());
+    EXPECT_EQ(index.errors.front().impact, editor::AssetScanErrorImpact::ReferencesMayBeIncomplete);
+    EXPECT_NE(FindReference(index, editor::ReticleReferenceKind::PageReticleTemplate, validPageFile, "track", "track_box"),
+              nullptr);
+}
