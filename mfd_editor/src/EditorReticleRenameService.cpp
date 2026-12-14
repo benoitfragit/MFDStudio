@@ -1009,7 +1009,8 @@ bool ReticleRenameService::Execute(const RenameReticlePlan& plan,
                                    mfd::LoadedWindowConfiguration& loaded,
                                    EditorFileLayout& files,
                                    RenameReticleResult* result,
-                                   std::string* error) const
+                                   std::string* error,
+                                    mfd::AssetFileRevisions* revisions) const
 {
     try
     {
@@ -1156,7 +1157,7 @@ bool ReticleRenameService::Execute(const RenameReticlePlan& plan,
                                          !PathsEqual(plan.currentTemplateFile, plan.targetTemplateFile);
             transactionWrites.push_back({write.file, std::move(write.content), !newTemplateFile});
         }
-        internal::CommitAssetFiles(transactionWrites, plan.filesToDelete);
+        internal::CommitAssetFiles(transactionWrites, plan.filesToDelete, {}, revisions);
         loaded.document.reticleLibrary.swap(serializedLibrary);
         loaded.document.pages.swap(updatedPages);
         files = std::move(updatedFiles);

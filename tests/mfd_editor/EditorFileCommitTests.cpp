@@ -48,6 +48,26 @@ protected:
     std::filesystem::path root;
 };
 
+TEST_F(EditorFileCommitTests, FailedTransactionDoesNotPublishNewRevisions)
+{
+    const auto file = root / "page.json";
+    Write(file, "old");
+    const auto revision = mfd::MakeAssetFileRevision("old", std::filesystem::last_write_time(file));
+    mfd::AssetFileRevisions revisions {{file, revision}};
+    EXPECT_THROW(CommitAssetFiles({{file, "new"}}, {},
+        [](const FileCommitPoint point, const std::filesystem::path&)
+        {
+            if (point == FileCommitPoint::Promote)
+            {
+                throw std::runtime_error("injected failure");
+            }
+        }, &revisions), std::runtime_error);
+    ASSERT_EQ(revisions.size(), 1U);
+    EXPECT_EQ(revisions.at(file).fingerprint, revision.fingerprint);
+    EXPECT_EQ(revisions.at(file).writeTime, revision.writeTime);
+    EXPECT_EQ(Read(file), "old");
+}
+
 TEST_F(EditorFileCommitTests, EveryHandledFailureRestoresBytesAndRemovesNewFiles)
 {
     const auto first = root / "page.json";

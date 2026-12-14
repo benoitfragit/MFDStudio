@@ -1613,7 +1613,8 @@ void ValidateSaveTargets(const mfd::LoadedWindowConfiguration& loaded,
 
 void SaveFilesTransactionally(const std::vector<std::pair<std::filesystem::path, json>>& files,
                               const std::vector<std::filesystem::path>& removedFiles,
-                              const std::map<std::filesystem::path, std::string>& resources = {})
+                              const std::map<std::filesystem::path, std::string>& resources = {},
+                              mfd::AssetFileRevisions* revisions = nullptr)
 {
     std::vector<internal::AssetFileWrite> writes;
     writes.reserve(files.size());
@@ -1647,7 +1648,7 @@ void SaveFilesTransactionally(const std::vector<std::pair<std::filesystem::path,
             std::filesystem::create_directories(write.target.parent_path());
         }
     }
-    internal::CommitAssetFiles(writes, removedFiles);
+    internal::CommitAssetFiles(writes, removedFiles, {}, revisions);
 }
 
 std::optional<std::string> TryReadTemplateId(const std::filesystem::path& path)
@@ -1862,7 +1863,8 @@ std::string SerializeWindowToJsonString(const mfd::WindowAssetDefinition& window
 
 bool SaveEditorDocument(const mfd::LoadedWindowConfiguration& loaded,
                         const EditorFileLayout& layout,
-                        std::string* error)
+                        std::string* error,
+                        mfd::AssetFileRevisions* revisions)
 {
     try
     {
@@ -1902,7 +1904,7 @@ bool SaveEditorDocument(const mfd::LoadedWindowConfiguration& loaded,
             }
         }
 
-        SaveFilesTransactionally(files, removedFiles, layout.stagedResources);
+        SaveFilesTransactionally(files, removedFiles, layout.stagedResources, revisions);
 
         if (error != nullptr)
         {

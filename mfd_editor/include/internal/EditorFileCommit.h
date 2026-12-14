@@ -13,6 +13,8 @@
 #include <string_view>
 #include <vector>
 
+#include "mfd/io/AssetFileRevision.h"
+
 namespace editor::internal
 {
 /** @brief One fully serialized asset, prepared before changing live files. */
@@ -32,12 +34,14 @@ using FileCommitCheckpoint = std::function<void(FileCommitPoint, const std::file
  * @param writes Serialized assets; targets must be distinct from each other and deletions.
  * @param deletions Obsolete files removed only after all writes have been promoted.
  * @param checkpoint Optional internal I/O fault injection; empty in production.
+ * @param revisions Optional output of staged byte revisions, replaced only on successful commit.
  * @throws std::exception On failure, including retained backup paths if rollback fails.
  * @note Provides handled-failure rollback, not multi-file crash atomicity. No concurrent writers.
  */
 void CommitAssetFiles(const std::vector<AssetFileWrite>& writes,
                       const std::vector<std::filesystem::path>& deletions,
-                      const FileCommitCheckpoint& checkpoint = {});
+                      const FileCommitCheckpoint& checkpoint = {},
+                      mfd::AssetFileRevisions* revisions = nullptr);
 
 /**
  * @brief Replaces one recovery file only after an adjacent temporary file is fully written.

@@ -14,10 +14,12 @@
 #include <optional>
 #include <vector>
 
+#include "mfd/io/AssetFileRevision.h"
+
 namespace editor::internal
 {
 /** @brief Largest file whose content is compared when its metadata did not change. */
-constexpr std::uintmax_t kMaxFingerprintedAssetBytes = 4U * 1024U * 1024U;
+constexpr std::uintmax_t kMaxFingerprintedAssetBytes = mfd::kMaxAssetFingerprintBytes;
 
 /** @brief Existence, timestamp and size of one file, read without opening its content. */
 struct AssetFileMetadata
@@ -121,7 +123,8 @@ struct AssetScanReport
  * @details Each cycle first sweeps inexpensive metadata (existence, timestamp, size), then spends a byte
  * budget on content fingerprints so an edit that keeps timestamp and size is still detected. Both sweeps
  * are round-robin: a collection larger than one budget is covered over several cycles. The first
- * observation of each file after @ref Rearm is its baseline and never reports a change.
+ * observation of a file without a supplied revision is its baseline. Supplied revisions are compared
+ * from the first cycle, so an edit between a load/save and that cycle cannot become the baseline.
  *
  * @note Not thread-safe: one thread owns the instance. Only the interruption flag is shared.
  */
@@ -132,10 +135,11 @@ public:
     explicit AssetFileSurveillance(AssetFileProbe& probe) noexcept;
 
     /**
-     * @brief Replaces the tracked set; every baseline is retaken by the following cycles.
+     * @brief Replaces the tracked set, using supplied revisions instead of retaking their baselines.
+     * @param revisions Revisions captured by successful authoring I/O.
      * @param files Result of @ref NormalizeWatchedFiles; consumed on success, left untouched when the call throws.
      */
-    void Rearm(std::vector<std::filesystem::path>&& files);
+    void Rearm(std::vector<std::filesystem::path>&& files, const mfd::AssetFileRevisions& revisions = {});
 
     /**
      * @brief Runs one bounded cycle of filesystem work.

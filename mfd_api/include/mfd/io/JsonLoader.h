@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "mfd/io/AssetFileRevision.h"
 #include "mfd/control/CommandTransport.h"
 #include "mfd/control/FeedbackTransport.h"
 #include "mfd/MfdExport.h"
@@ -105,6 +106,15 @@ public:
      */
     LoadedWindowConfiguration LoadWindowConfigurationForAuthoring(
         const std::filesystem::path& windowFile) const;
+
+    /**
+     * @brief Loads authored assets and returns the revisions of the JSON bytes actually parsed.
+     * @param windowFile Root Window asset.
+     * @param revisions Replaced only on a successful load; no derived transport files are included.
+     * @note Authoring only. Runtime loading and existing entry points retain their behavior.
+     */
+    LoadedWindowConfiguration LoadWindowConfigurationForAuthoring(
+        const std::filesystem::path& windowFile, AssetFileRevisions& revisions) const;
 
     /**
      * @brief Loads a legacy pages JSON or a window JSON and returns only the document.

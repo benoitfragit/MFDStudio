@@ -104,8 +104,11 @@ std::string JsonScalarToString(const nlohmann::json& value)
     return value.dump();
 }
 
-nlohmann::json LoadJsonFile(const std::filesystem::path& path)
+nlohmann::json LoadJsonFile(const std::filesystem::path& path, AssetFileRevisions* revisions,
+                            const std::uintmax_t maxBytes, const bool strict)
 {
+    const auto writeTime = revisions != nullptr ? std::filesystem::last_write_time(path)
+                                                : std::filesystem::file_time_type {};
     std::ifstream stream(path, std::ios::binary | std::ios::ate);
     if (!stream.is_open())
     {
@@ -118,11 +121,11 @@ nlohmann::json LoadJsonFile(const std::filesystem::path& path)
         throw std::runtime_error("Unable to determine JSON file size: " + path.string());
     }
 
-    if (static_cast<std::uintmax_t>(fileSize) > runtime_validation::kMaxJsonFileBytes)
+    if (static_cast<std::uintmax_t>(fileSize) > maxBytes)
     {
         throw std::runtime_error(
             "JSON file exceeds the " +
-            std::to_string(runtime_validation::kMaxJsonFileBytes) +
+            std::to_string(maxBytes) +
             " byte runtime budget: " + path.string());
     }
 
@@ -135,7 +138,35 @@ nlohmann::json LoadJsonFile(const std::filesystem::path& path)
     try
     {
         nlohmann::json document;
-        stream >> document;
+        if (revisions == nullptr)
+        {
+            stream >> document;
+            return document;
+        }
+
+        // Capture the same bounded byte buffer that the authoring parser consumes.
+        std::string bytes(static_cast<std::size_t>(fileSize), '\0');
+        if (!bytes.empty())
+        {
+            stream.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        }
+        if (!stream || stream.peek() != std::char_traits<char>::eof() || stream.bad())
+        {
+            throw std::runtime_error("JSON file changed size or could not be read: " + path.string());
+        }
+
+        if (strict)
+        {
+            document = nlohmann::json::parse(bytes);
+        }
+        else
+        {
+            // Preserve the established stream parser semantics for Window/Page/template JSON.
+            std::istringstream parser(bytes);
+            parser >> document;
+        }
+        // Shared widgets use the first parsed definition, so retain its first revision too.
+        revisions->try_emplace(path.lexically_normal(), MakeAssetFileRevision(bytes, writeTime));
         return document;
     }
     catch (const nlohmann::json::parse_error& exception)

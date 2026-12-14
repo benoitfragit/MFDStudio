@@ -17,6 +17,8 @@
 #include <memory>
 #include <vector>
 
+#include "mfd/io/AssetFileRevision.h"
+
 namespace editor
 {
 namespace internal
@@ -48,7 +50,7 @@ class EditorAssetWatcher
 {
 public:
     /** @brief Largest file whose content is compared when its metadata did not change. */
-    static constexpr std::uintmax_t kMaxFingerprintedBytes = 4U * 1024U * 1024U;
+    static constexpr std::uintmax_t kMaxFingerprintedBytes = mfd::kMaxAssetFingerprintBytes;
 
     /** @brief Starts the idle worker; it sleeps until files are watched. */
     EditorAssetWatcher();
@@ -70,10 +72,11 @@ public:
      * @brief Replaces the tracked files; their current state becomes the new baseline.
      * @param files Files to track. Missing or unreadable files are recorded as absent so that a later
      * reappearance is reported as an external change.
-     * @note Returns without touching the filesystem: the worker captures the baseline. Results of cycles
+     * @param revisions Known revisions from the bytes loaded or written; other files are baselined by the worker.
+     * @note Returns without touching the filesystem: the worker compares the supplied revisions. Results of cycles
      * started on the previous file set, including a change not collected yet, are discarded.
      */
-    void Watch(std::vector<std::filesystem::path> files);
+    void Watch(std::vector<std::filesystem::path> files, mfd::AssetFileRevisions revisions = {});
 
     /**
      * @brief Returns whether a finished cycle found an external change, then schedules the next cycle.

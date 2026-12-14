@@ -1725,7 +1725,7 @@ void ApplyReticleTextOverrides(const json& node, ReticleGroup& group)
     }
 }
 
-ReticleLibrary LoadReticleLibrary(const std::filesystem::path& folder)
+ReticleLibrary LoadReticleLibrary(const std::filesystem::path& folder, AssetFileRevisions* revisions = nullptr)
 {
     if (!std::filesystem::exists(folder))
     {
@@ -1748,7 +1748,7 @@ ReticleLibrary LoadReticleLibrary(const std::filesystem::path& folder)
     {
         try
         {
-            const json templateJson = LoadJsonFile(file);
+            const json templateJson = LoadJsonFile(file, revisions);
             if (templateJson.contains("template"))
             {
                 throw std::runtime_error("Template chaining is not supported in reticle library files");
@@ -2623,7 +2623,8 @@ WindowAssetDefinition ParseWindowAssetDefinition(const json& root,
 PageDefinition ParsePage(const json& node,
                          const ReticleLibrary& library,
                          const std::filesystem::path& baseFolder,
-                         const std::filesystem::path& assetRoot)
+                         const std::filesystem::path& assetRoot,
+                         AssetFileRevisions* revisions = nullptr)
 {
     std::string pageName;
     if (node.contains("name"))
@@ -2665,8 +2666,17 @@ PageDefinition ParsePage(const json& node,
     page.layers = ParsePageLayerDefinitions(node);
     page.editor = ParsePageEditorState(node);
     page.dynamicReticleBindings = ParseDynamicReticleLayerBindings(node);
+    api1::WidgetJsonReader readWidgetJson;
+    if (revisions != nullptr)
+    {
+        readWidgetJson = [revisions](const std::filesystem::path& file)
+        {
+            return LoadJsonFile(file, revisions, 1048576U, true);
+        };
+    }
     page.widgets = api1::ParsePageWidgets(node, baseFolder, assetRoot,
-        [&library](const json& visual, const std::filesystem::path& folder) { return ParseReticle(visual, library, folder); });
+        [&library](const json& visual, const std::filesystem::path& folder) { return ParseReticle(visual, library, folder); },
+        readWidgetJson);
     page.containers = page.widgets.empty() ? api1::ParsePageContainers(node) : api1::detail::ParseContainerCatalog(node);
     std::string widgetError;
     if (!api1::ValidatePageWidgets(page.containers, page.widgets, widgetError)) throw std::runtime_error(widgetError);
@@ -3398,16 +3408,17 @@ void ValidateGeneratedTransportMapAgainstDocument(const GeneratedTransportMap& m
     }
 }
 LoadedWindowConfiguration LoadWindowConfigurationImpl(const std::filesystem::path& windowFile,
-                                                      const bool loadGeneratedTransportMap)
+                                                      const bool loadGeneratedTransportMap,
+                                                      AssetFileRevisions* revisions = nullptr)
 {
     const std::filesystem::path resolvedWindowFile = NormalizePath(windowFile);
-    const json root = LoadJsonFile(resolvedWindowFile);
+    const json root = LoadJsonFile(resolvedWindowFile, revisions);
 
     LoadedWindowConfiguration loaded;
     loaded.window = ParseWindowAssetDefinition(root, resolvedWindowFile);
     loaded.document.sourceFile = resolvedWindowFile;
     loaded.document.reticleLibraryFolder = loaded.window.reticleLibraryFolder;
-    loaded.document.reticleLibrary = LoadReticleLibrary(loaded.window.reticleLibraryFolder);
+    loaded.document.reticleLibrary = LoadReticleLibrary(loaded.window.reticleLibraryFolder, revisions);
 
     std::unordered_set<std::string> pageNames;
 
@@ -3417,8 +3428,9 @@ LoadedWindowConfiguration LoadWindowConfigurationImpl(const std::filesystem::pat
 
         try
         {
-            const json pageRoot = LoadJsonFile(pageFile);
-            page = ParsePage(*FindPageNode(pageRoot), loaded.document.reticleLibrary, pageFile.parent_path(), api1::WidgetAssetRoot(resolvedWindowFile));
+            const json pageRoot = LoadJsonFile(pageFile, revisions);
+            page = ParsePage(*FindPageNode(pageRoot), loaded.document.reticleLibrary, pageFile.parent_path(),
+                             api1::WidgetAssetRoot(resolvedWindowFile), revisions);
         }
         catch (const std::exception& exception)
         {
@@ -3492,6 +3504,15 @@ LoadedWindowConfiguration JsonLoader::LoadWindowConfigurationForAuthoring(
     const std::filesystem::path& windowFile) const
 {
     return LoadWindowConfigurationImpl(windowFile, false);
+}
+
+LoadedWindowConfiguration JsonLoader::LoadWindowConfigurationForAuthoring(
+    const std::filesystem::path& windowFile, AssetFileRevisions& revisions) const
+{
+    AssetFileRevisions captured;
+    auto loaded = LoadWindowConfigurationImpl(windowFile, false, &captured);
+    revisions = std::move(captured);
+    return loaded;
 }
 
 std::shared_ptr<const api1::WidgetDefinition> JsonLoader::LoadWidgetAsset(const std::filesystem::path& file,

@@ -59,7 +59,8 @@ target_link_libraries(mfd_runtime
         EnTT::EnTT)
 
 set(MFD_IO_JSON_PUBLIC_HEADERS
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/mfd/io/JsonLoader.h)
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/mfd/io/JsonLoader.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/mfd/io/AssetFileRevision.h)
 
 set(MFD_IO_JSON_PRIVATE_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/io/json/JsonNumberParsing.h
