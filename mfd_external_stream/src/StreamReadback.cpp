@@ -66,7 +66,6 @@ private:
     D3D11_MAPPED_SUBRESOURCE data_ {};
     bool mapped_ = false;
 };
-unsigned int ReadGlError() { return glGetError(); }
 }
 CpuReadback::CpuReadback(const GlInterop& api, ID3D11Device* device, const std::uint32_t width,
                          const std::uint32_t height, const std::uint32_t format)
@@ -75,23 +74,27 @@ CpuReadback::CpuReadback(const GlInterop& api, ID3D11Device* device, const std::
       pixelFormat_(format == static_cast<std::uint32_t>(StreamPixelFormat::Bgra32) ? 0x80E1 : GL_RGBA)
 {
     if (!api_.bindBuffer) throw std::runtime_error("CPU fallback requires OpenGL pixel buffer binding support");
+    if (!api_.readError) throw std::runtime_error("CPU fallback requires OpenGL error reporting");
     D3D11_TEXTURE2D_DESC desc {};
     desc.Width = width; desc.Height = height; desc.ArraySize = 1; desc.MipLevels = 1;
     desc.Format = NativeFormat(format); desc.SampleDesc.Count = 1;
     desc.Usage = D3D11_USAGE_STAGING; desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
     CheckHr(device->CreateTexture2D(&desc, nullptr, &staging_), "Create external stream staging texture");
     CreateCompletionQuery(device, completion_);
-    // Errors other renderer code left pending are counted as foreign, never blamed on this allocation.
-    const GlErrorBoundary errors(ReadGlError, foreignGlErrors_);
-    UploadState state(api_);
-    texture_.Create();
-    glBindTexture(GL_TEXTURE_2D, texture_.Get());
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<GLsizei>(width), static_cast<GLsizei>(height),
-                 0, pixelFormat_, GL_UNSIGNED_BYTE, nullptr);
+    // Errors other renderer code left pending are recorded as foreign, never blamed on this allocation.
+    const GlErrorBoundary errors(api_.readError, foreignErrors_);
+    {
+        UploadState state(api_);
+        texture_.Create();
+        glBindTexture(GL_TEXTURE_2D, texture_.Get());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<GLsizei>(width), static_cast<GLsizei>(height),
+                     0, pixelFormat_, GL_UNSIGNED_BYTE, nullptr);
+    }
+    // Checked once the caller's state is restored, so the restoration is covered too.
     errors.Verify("Cannot allocate CPU fallback OpenGL texture");
 }
 void CpuReadback::Begin(ID3D11DeviceContext* context, ID3D11Texture2D* source)
@@ -120,11 +123,13 @@ bool CpuReadback::Upload(ID3D11DeviceContext* context)
         for (std::size_t row = 0; row < height_; ++row)
             std::memcpy(pixels_.data() + row * rowBytes, source + row * mapped.RowPitch, rowBytes);
     }
-    const GlErrorBoundary errors(ReadGlError, foreignGlErrors_);
-    UploadState state(api_);
-    glBindTexture(GL_TEXTURE_2D, texture_.Get());
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(width_), static_cast<GLsizei>(height_),
-                    pixelFormat_, GL_UNSIGNED_BYTE, pixels_.data());
+    const GlErrorBoundary errors(api_.readError, foreignErrors_);
+    {
+        UploadState state(api_);
+        glBindTexture(GL_TEXTURE_2D, texture_.Get());
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(width_), static_cast<GLsizei>(height_),
+                        pixelFormat_, GL_UNSIGNED_BYTE, pixels_.data());
+    }
     errors.Verify("CPU fallback OpenGL upload failed");
     return true;
 }
