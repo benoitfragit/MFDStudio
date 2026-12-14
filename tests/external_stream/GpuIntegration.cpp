@@ -20,7 +20,19 @@ void CloseTestContext();
 namespace
 {
 bool childCleanupFailed = false;
+bool raiseForeignGlErrors = false;
 void Require(bool condition, const char* message) { if (!condition) throw std::runtime_error(message); }
+/** @brief Modes forcing the CPU path: plain "cpu" and every OpenGL error scenario ("gl-*"). */
+bool UsesCpuPath(const std::string& mode) { return mode == "cpu" || mode.rfind("gl-", 0) == 0; }
+/** @brief Modes injecting a genuine OpenGL failure that must leave the receiver terminally failed. */
+bool InjectsGlFailure(const std::string& mode)
+{ return mode == "gl-init-error" || mode == "gl-upload-error" || mode == "gl-context-lost"; }
+/** @brief Leaves real, unrelated errors in the context, as other rendering code could before a stream update. */
+void RaiseForeignGlErrors()
+{
+    glEnable(0xFFFF);
+    glLineWidth(-1.0f);
+}
 class Child
 {
 public:
@@ -115,6 +127,7 @@ int Produce(const std::string& instance, const bool bgra)
 }
 void Tick(mfd::stream::StreamReceiver& receiver, mfd::StreamPlayback playback, std::uint64_t revision, bool visible)
 {
+    if (raiseForeignGlErrors) RaiseForeignGlErrors();
     receiver.Update(playback, revision, visible);
     if (visible) receiver.EndFrame();
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -241,7 +254,7 @@ bool HasHardware(const std::string& mode)
     if (!wglGetCurrentContext()) { std::puts("SKIP: no OpenGL context"); return false; }
     mfd::stream::detail::GlInterop api;
     if (!api.SyncAvailable()) { std::puts("SKIP: no OpenGL sync support"); return false; }
-    if (mode != "cpu" && mode != "unsupported" && !api.Available())
+    if (!UsesCpuPath(mode) && mode != "unsupported" && !api.Available())
     { std::puts("SKIP: direct WGL entry points unavailable for this interop test"); return false; }
     try
     {
@@ -268,18 +281,47 @@ void CheckUnsupportedDisplay()
     Require(mfd::stream::detail::ReservedStreamBytes() == initialBytes, "Unsupported generation leaked resources");
     std::puts("PASS: unsupported display stops retries and releases partial resources");
 }
+/** @brief An OpenGL failure of the stream's own operation stays terminal, named and leak-free. */
+void CheckFatalGlFailure(const std::string& mode)
+{
+    const auto initialBytes = mfd::stream::detail::ReservedStreamBytes();
+    {
+        const auto instance = mfd::stream::NewStreamInstance();
+        mfd::stream::StreamReceiver receiver(instance, "test");
+        Child producer(std::wstring(instance.begin(), instance.end()));
+        // A failed texture allocation leaves no display path; later failures are runtime errors.
+        const auto expected = mode == "gl-init-error" ? mfd::StreamResult::Unsupported : mfd::StreamResult::Error;
+        const std::string reason = mode == "gl-init-error" ? "Cannot allocate CPU fallback OpenGL texture (GL_OUT_OF_MEMORY)" :
+                                   mode == "gl-upload-error" ? "CPU fallback OpenGL upload failed (GL_INVALID_OPERATION)" :
+                                   "OpenGL context lost";
+        for (int attempt = 0; attempt < 300 && receiver.Status().result != expected; ++attempt)
+            Tick(receiver, mfd::StreamPlayback::Play, 0, true);
+        Require(receiver.Status().result == expected, "Injected OpenGL failure was not reported as fatal");
+        const auto diagnostic = receiver.Status().diagnostic;
+        std::printf("status: %s\n", diagnostic.c_str());
+        Require(diagnostic.find(reason) != std::string::npos, "Missing OpenGL failure reason");
+        Require(!receiver.Status().hasImage && receiver.Texture() == 0, "Failed stream kept a drawable image");
+        for (int attempt = 0; attempt < 100; ++attempt) receiver.Update(mfd::StreamPlayback::Play, 0, true);
+        Require(receiver.Status().diagnostic == diagnostic && !receiver.Status().hasImage,
+                "Terminal OpenGL failure was retried");
+    }
+    Require(mfd::stream::detail::ReservedStreamBytes() == initialBytes, "Failed stream leaked resources");
+    std::puts("PASS: genuine OpenGL failure is terminal, named and releases its resources");
+}
 int Consume(const std::string& mode)
 {
     OpenTestContext();
     if (!HasHardware(mode)) { CloseTestContext(); return 77; }
     SetEnvironmentVariableA("MFD_STREAM_TEST_INTEROP", mode.c_str());
+    raiseForeignGlErrors = mode == "gl-foreign-error";
     int result = 0;
     const auto initialBytes = mfd::stream::detail::ReservedStreamBytes();
     try
     {
-        if (mode == "unsupported")
+        if (mode == "unsupported" || InjectsGlFailure(mode))
         {
-            CheckUnsupportedDisplay();
+            if (mode == "unsupported") CheckUnsupportedDisplay();
+            else CheckFatalGlFailure(mode);
             Require(!childCleanupFailed, "Producer teardown deadline expired");
             SetEnvironmentVariableA("MFD_STREAM_TEST_INTEROP", nullptr);
             CloseTestContext();
@@ -317,6 +359,10 @@ int Consume(const std::string& mode)
         {
             std::printf("status: %s\n", receiver.Status().diagnostic.c_str());
             Require(receiver.Status().hasImage, "No frame within bounded startup deadline"); CheckPixels(receiver);
+            // The unrelated errors raised before every update are reported, never blamed on the stream.
+            Require(!raiseForeignGlErrors ||
+                    receiver.Status().diagnostic.find("unrelated OpenGL error") != std::string::npos,
+                    "Ignored foreign OpenGL errors were not reported");
             Require(mode.empty() || mode == "runtime-lock" ? direct : receiver.Status().diagnostic.find("CPU fallback") != std::string::npos,
                     "Unexpected display path");
             if (mode == "runtime-lock")

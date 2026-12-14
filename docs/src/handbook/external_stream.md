@@ -138,6 +138,20 @@ copies without mapping/uploading them. Copies from a previous Stop epoch are
 also discarded. Reconfiguration waits for an in-flight copy to retire; a paused
 image remains owned by its old generation until replaced or stopped.
 
+OpenGL keeps error flags per context, not per caller, and the stream shares its
+context with the rest of the renderer (text atlases and their mipmaps, images,
+plugins). The CPU path therefore brackets texture creation and each upload with an
+error boundary: flags already pending when the operation starts were raised by
+other code, so they are drained, counted and reported in the status diagnostic
+(`ignored N unrelated OpenGL error(s) ...`) without failing the stream; only a flag
+raised between the two ends of the boundary is the stream's own failure and stops
+the endpoint. Draining is bounded to 16 reads. `GL_CONTEXT_LOST`, or a queue that
+still reports errors after that bound (lost or non-current context), is fatal. A
+clean context costs one `glGetError` on each side of an upload, as before; no
+`glFinish`, readback or extra synchronization is added, and nothing is checked
+inside primitive drawing loops. Draining consumes the unrelated flags, so read the
+stream diagnostic when investigating another component's OpenGL errors.
+
 CPU fallback trades compatibility for copies and resource usage. No frame rate or
 latency is promised without measurement on the deployment adapter. Both paths
 keep the newest complete publication and may deliberately drop frames.
@@ -273,6 +287,8 @@ No new status field, command, JSON format or generated client API is required.
 | Shared D3D11 texture creation/opening failed | Check the selected adapter, driver and legacy DXGI sharing support. CPU fallback still needs those shared surfaces. |
 | `Unsupported` / CPU fallback initialization failed | The current GL context or readback resources cannot support display; inspect the accompanying reason. Recreate the endpoint after correcting the configuration. |
 | Fatal D3D11 device loss, GL fence/upload error, WGL ownership release failure or invalid control metadata | The endpoint stops with an error. Fix the cause and recreate the endpoint/runtime; it does not retry indefinitely. |
+| `OpenGL context lost` / `OpenGL error queue does not drain` | The context can no longer report errors, so no upload can be trusted. The endpoint stops with an error; recreate the context and the endpoint. |
+| `ignored N unrelated OpenGL error(s) raised by other rendering code, latest GL_...` | Informational suffix in CPU mode. Another component left errors in the shared context; the stream keeps running and its own uploads were verified. Investigate the component that raises them. |
 
 A rejected resource reservation is rolled back before any configuration is
 published. Only a fully constructed replacement updates the generation and share

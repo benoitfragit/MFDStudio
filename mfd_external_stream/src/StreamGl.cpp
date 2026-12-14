@@ -13,6 +13,7 @@ PROC LoadGlFunction(const char* name) noexcept
     const auto address = reinterpret_cast<std::uintptr_t>(function);
     return address <= 3 || address == UINTPTR_MAX ? nullptr : function;
 }
+unsigned int ReadGlError() { return glGetError(); }
 bool HasInteropExtension()
 {
     using GetExtensions = const char*(WINAPI*)(HDC);
@@ -43,6 +44,31 @@ BOOL WINAPI RejectRuntimeLock(HANDLE device, GLint count, HANDLE* objects)
     if (++lockCalls > 4) return FALSE;
     return testLock(device, count, objects);
 }
+unsigned int completedErrorDrains = 0;
+unsigned int faultedErrorDrain = 0;
+unsigned int injectedGlError = GL_NO_ERROR;
+bool glFaultArmed = false;
+/** @brief Makes the given error drain of this process (1-based) report one injected error. */
+void ArmGlFault(const unsigned int drain, const unsigned int error) noexcept
+{
+    if (glFaultArmed) return;
+    glFaultArmed = true;
+    faultedErrorDrain = drain;
+    injectedGlError = error;
+}
+unsigned int ReadGlErrorWithFault()
+{
+    const unsigned int error = glGetError();
+    if (error != GL_NO_ERROR) return error;
+    // Every drain ends on one clean read; the chosen drain gets the injected flag just before it.
+    if (faultedErrorDrain != 0 && completedErrorDrains + 1 == faultedErrorDrain)
+    {
+        faultedErrorDrain = 0;
+        return injectedGlError;
+    }
+    ++completedErrorDrains;
+    return error;
+}
 #endif
 } // namespace
 GlInterop::GlInterop()
@@ -58,12 +84,19 @@ GlInterop::GlInterop()
     wait = reinterpret_cast<ClientWaitSync>(LoadGlFunction("glClientWaitSync"));
     deleteFence = reinterpret_cast<DeleteSync>(LoadGlFunction("glDeleteSync"));
     bindBuffer = reinterpret_cast<BindBuffer>(LoadGlFunction("glBindBuffer"));
+    readError = ReadGlError;
 
 #if defined(MFD_STREAM_TEST_HOOKS)
     // Compiled only into the hardware-test library; no production environment switch.
     char mode[32] {};
     GetEnvironmentVariableA("MFD_STREAM_TEST_INTEROP", mode, sizeof(mode));
-    if (std::strcmp(mode, "cpu") == 0) extensionAvailable = false;
+    // Every "gl-" mode exercises the CPU path, the only one that checks OpenGL errors.
+    if (std::strcmp(mode, "cpu") == 0 || std::strncmp(mode, "gl-", 3) == 0) extensionAvailable = false;
+    // CPU path drains: 1-2 around texture creation, then 3-4 around the first upload.
+    if (std::strcmp(mode, "gl-init-error") == 0) ArmGlFault(2, kGlOutOfMemory);
+    if (std::strcmp(mode, "gl-upload-error") == 0) ArmGlFault(4, GL_INVALID_OPERATION);
+    if (std::strcmp(mode, "gl-context-lost") == 0) ArmGlFault(3, kGlContextLost);
+    if (glFaultArmed) readError = ReadGlErrorWithFault;
     if (std::strcmp(mode, "open") == 0) open = RejectOpen;
     if (std::strcmp(mode, "register") == 0)
     { testRegistration = registerObject; registerObject = RejectRegistration; }

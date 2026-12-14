@@ -5,6 +5,7 @@ add_library(mfd_external_stream STATIC
     src/StreamReceiver.cpp
     src/StreamBudget.cpp
     src/StreamGl.cpp
+    src/StreamGlErrors.cpp
     src/StreamReadback.cpp
     src/StreamGeneration.cpp)
 add_library(mfd::external_stream ALIAS mfd_external_stream)
