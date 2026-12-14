@@ -238,8 +238,8 @@ constexpr const char* kFocusedStudioHelpPopupId = "FocusedStudioHelpPopup";
 constexpr const char* kUiStateFileName = "examples/demo/assets/.editor_ui_state.json";
 constexpr const char* kRecoveryFileName = "examples/demo/assets/.editor_recovery.json";
 constexpr const char* kRecentWindowsFileName = "examples/demo/assets/.editor_recent_windows.json";
-// Each poll collects the previous background surveillance cycle and schedules the next one, so an
-// external edit surfaces within two polls: the same two-second bound as the former synchronous poll.
+// A poll collects the previous background surveillance cycle and schedules the next one, so an external
+// edit surfaces within two polls: the same two-second bound as the former synchronous poll.
 constexpr float kAssetWatchPollSeconds = 1.0f;
 
 enum class DroppedJsonDocumentKind
@@ -1837,7 +1837,6 @@ int EditorApplication::Run()
                                           workflowState_.unsavedExitRequested ||
                                           workflowState_.reloadConfirmRequested ||
                                           workflowState_.externalReloadPromptPending;
-            // Non-blocking: the watcher's worker thread owns every filesystem access.
             if (HasOpenWindow() && !anyPromptPending && assetWatcher_.DetectExternalChange())
             {
                 workflowState_.externalReloadPromptPending = true;
@@ -1932,8 +1931,6 @@ bool EditorApplication::SaveAll()
     std::string error;
     if (!editor::SaveEditorDocument(documentState_.loaded, documentState_.files, &error))
     {
-        // A failed save may have written then rolled back watched files: still the editor's own writes.
-        RearmAssetWatcher();
         RebuildStatus("Save failed: " + error, true);
         return false;
     }

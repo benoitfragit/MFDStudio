@@ -42,9 +42,7 @@ public:
     std::uint64_t Number() const noexcept { return number_; }
     std::uint64_t Handle(std::size_t index) const noexcept { return handles_[index]; }
     const std::string& Diagnostic() const noexcept { return diagnostic_; }
-    /** @brief Unrelated OpenGL errors the CPU path found pending and ignored; none in direct mode. */
-    ForeignGlErrors ForeignErrors() const noexcept
-    { return readback_ ? readback_->ForeignErrors() : ForeignGlErrors {}; }
+    std::uint64_t ForeignGlErrors() const noexcept { return readback_ ? readback_->ForeignGlErrors() : 0; }
 private:
     bool InitializeInterop(ID3D11Device* device);
     void EnableCpu(ID3D11Device* device);

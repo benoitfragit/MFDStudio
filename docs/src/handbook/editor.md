@@ -302,29 +302,16 @@ Window titles and time formats commit on Enter or when leaving the field. Escape
 
 ## External change detection
 
-While a window is open the editor watches its authored files (window, pages,
-reticle templates, widget definitions and their images) and shows **Files changed**
-when another program edits, removes or restores one of them. It reports a changed
-timestamp or size, a disappearance or reappearance, and a content change that
-keeps the same timestamp and size.
-
-All filesystem access happens on one background worker, never on the editor
-thread. Once per second the editor collects the outcome of the previous
-surveillance cycle and schedules the next one, so an external edit surfaces
-within about two seconds. A cycle is bounded: at most 512 files are checked for
-timestamp/size and at most 8 MiB of content is hashed, so a very large asset
-collection is covered round-robin over several cycles instead of in one burst.
-Files above 4 MiB are compared on existence, timestamp and size only; that limit
-is enforced while reading, including for a file that grows during the read. A
-file that exists but cannot be read (another program holds it) keeps its previous
-content baseline and is compared again on a later cycle.
-
-Save, global page/reticle renames and reload take a new baseline once their own
-writes are complete, so the editor's writes are never reported as external. A
-baseline covers what is on disk when it is taken: an external edit made in the
-instant between the editor's write and that baseline is not reported. On a slow
-or unreachable network drive detection is delayed but the editor stays
-responsive; closing the editor waits for the single file being read.
+While a window is open the editor watches its authored files and shows **Files
+changed** when another program edits, removes or restores one: a different
+timestamp or size, a disappearance or reappearance, or a content change that keeps
+both. All filesystem access happens on one background worker, never on the editor
+thread. Once per second the editor collects the previous surveillance cycle and
+schedules the next, so an external edit surfaces within about two seconds. A cycle
+checks at most 512 files and hashes at most 8 MiB; larger collections are covered
+round-robin over several cycles. Files above 4 MiB are compared on existence,
+timestamp and size only. Save, reload and global renames take a new baseline once
+their own writes are complete, so the editor's writes are not reported.
 
 ## Recovery snapshots and rename failures
 

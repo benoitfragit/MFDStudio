@@ -5,7 +5,6 @@ set(MFD_EDITOR_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EditorAssetReferenceIndexService.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EditorAssetPathService.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/EditorAssetSurveillance.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EditorAssetWatcher.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EditorApplication.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/application/EditorContainerTreeView.cpp

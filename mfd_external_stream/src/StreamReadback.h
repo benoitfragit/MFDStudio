@@ -1,6 +1,7 @@
 #pragma once
 #include "StreamGl.h"
 #include "StreamBudget.h"
+#include "StreamGlErrors.h"
 #include <vector>
 #if defined(_WIN32)
 namespace mfd::stream::detail
@@ -23,8 +24,8 @@ public:
      */
     bool Upload(ID3D11DeviceContext* context);
     GLuint Texture() const noexcept { return texture_.Get(); }
-    /** @brief Unrelated OpenGL errors found pending before this readback's GL operations. */
-    const ForeignGlErrors& ForeignErrors() const noexcept { return foreignErrors_; }
+    /** @brief Unrelated OpenGL errors found pending before this readback's own operations. */
+    std::uint64_t ForeignGlErrors() const noexcept { return foreignGlErrors_; }
 private:
     MemoryReservation memory_;
     GlInterop api_;
@@ -32,7 +33,7 @@ private:
     ComPtr<ID3D11Query> completion_;
     GlTexture texture_;
     std::vector<unsigned char> pixels_;
-    ForeignGlErrors foreignErrors_;
+    std::uint64_t foreignGlErrors_ = 0;
     std::uint32_t width_, height_;
     GLenum pixelFormat_;
 };
