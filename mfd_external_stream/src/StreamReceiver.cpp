@@ -205,7 +205,9 @@ struct StreamReceiver::Impl
         else status.diagnostic += status.producerConnected ?
             (status.fresh ? "Connected" : "Producer heartbeat stale; retained image remains valid") :
             "Waiting for producer; last valid image is retained";
-        if (current) detail::AppendForeignGlErrors(status.diagnostic, current->ForeignErrors());
+        if (current && current->ForeignGlErrors() != 0)
+            status.diagnostic += "; ignored " + std::to_string(current->ForeignGlErrors()) +
+                                 " unrelated OpenGL error(s) raised by other rendering code";
     }
     void Fail(const StreamResult result, const char* diagnostic)
     {

@@ -523,16 +523,14 @@ bool EditorApplication::ExecutePageRenamePlan(const editor::RenamePagePlan& plan
 
     editor::RenamePageResult result;
     std::string error;
-    const bool renamed =
-        services_.pageRename.Execute(plan, documentState_.loaded, documentState_.files, &result, &error);
-    // The rename wrote watched files itself, and rolled them back if it failed: without a new baseline
-    // those writes would surface as an external edit.
-    RearmAssetWatcher();
-    if (!renamed)
+    if (!services_.pageRename.Execute(plan, documentState_.loaded, documentState_.files, &result, &error))
     {
         RebuildStatus(error.empty() ? "Renaming the selected page globally failed." : error, true);
         return false;
     }
+
+    // The rename rewrote watched files itself: without a new baseline it would surface as an external edit.
+    RearmAssetWatcher();
 
     std::string status = "Page '" + plan.oldPageName + "' renamed to '" + plan.newPageName + "'";
     if (!plan.references.empty())
@@ -567,16 +565,14 @@ bool EditorApplication::ExecuteReticleRenamePlan(const editor::RenameReticlePlan
 
     editor::RenameReticleResult result;
     std::string error;
-    const bool renamed =
-        services_.reticleRename.Execute(plan, documentState_.loaded, documentState_.files, &result, &error);
-    // The rename wrote and moved watched files itself, and rolled them back if it failed: re-baseline on
-    // the resulting file layout so those writes do not surface as an external edit.
-    RearmAssetWatcher();
-    if (!renamed)
+    if (!services_.reticleRename.Execute(plan, documentState_.loaded, documentState_.files, &result, &error))
     {
         RebuildStatus(error.empty() ? "Renaming the selected reticle template globally failed." : error, true);
         return false;
     }
+
+    // Same as a page rename, and the template file may have moved: re-baseline on the new file layout.
+    RearmAssetWatcher();
 
     if (mfd::PageNamesEqual(documentState_.selection.libraryReticleId, plan.oldReticleName))
     {

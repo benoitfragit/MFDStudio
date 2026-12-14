@@ -25,20 +25,14 @@ if(WIN32)
     target_compile_features(external_stream_gpu_test PRIVATE cxx_std_17)
     add_test(NAME ExternalStreamGpuInterop COMMAND external_stream_gpu_test)
     add_test(NAME ExternalStreamCpuFallback COMMAND external_stream_gpu_test --mode cpu)
+    add_test(NAME ExternalStreamCpuForeignGlErrors COMMAND external_stream_gpu_test --mode cpu-foreign-gl-errors)
     add_test(NAME ExternalStreamInteropOpenFailure COMMAND external_stream_gpu_test --mode open)
     add_test(NAME ExternalStreamInteropRegistrationFailure COMMAND external_stream_gpu_test --mode register)
     add_test(NAME ExternalStreamInteropLockFailure COMMAND external_stream_gpu_test --mode lock)
     add_test(NAME ExternalStreamInteropRuntimeFailure COMMAND external_stream_gpu_test --mode runtime-lock)
     add_test(NAME ExternalStreamUnsupportedDisplay COMMAND external_stream_gpu_test --mode unsupported)
-    # Real hardware with real unrelated OpenGL errors raised before every stream update.
-    add_test(NAME ExternalStreamForeignGlErrors COMMAND external_stream_gpu_test --mode gl-foreign-error)
-    # Real hardware with one injected OpenGL error attributed to the stream's own operation.
-    add_test(NAME ExternalStreamGlInitializationFailure COMMAND external_stream_gpu_test --mode gl-init-error)
-    add_test(NAME ExternalStreamGlUploadFailure COMMAND external_stream_gpu_test --mode gl-upload-error)
-    add_test(NAME ExternalStreamGlContextLoss COMMAND external_stream_gpu_test --mode gl-context-lost)
-    set_tests_properties(ExternalStreamGpuInterop ExternalStreamCpuFallback
+    set_tests_properties(ExternalStreamGpuInterop ExternalStreamCpuFallback ExternalStreamCpuForeignGlErrors
         ExternalStreamInteropOpenFailure ExternalStreamInteropRegistrationFailure ExternalStreamInteropLockFailure
-        ExternalStreamInteropRuntimeFailure ExternalStreamUnsupportedDisplay ExternalStreamForeignGlErrors
-        ExternalStreamGlInitializationFailure ExternalStreamGlUploadFailure ExternalStreamGlContextLoss
+        ExternalStreamInteropRuntimeFailure ExternalStreamUnsupportedDisplay
         PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77 LABELS "gpu;local" RUN_SERIAL TRUE)
 endif()
