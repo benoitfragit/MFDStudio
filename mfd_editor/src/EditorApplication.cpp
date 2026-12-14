@@ -238,8 +238,8 @@ constexpr const char* kFocusedStudioHelpPopupId = "FocusedStudioHelpPopup";
 constexpr const char* kUiStateFileName = "examples/demo/assets/.editor_ui_state.json";
 constexpr const char* kRecoveryFileName = "examples/demo/assets/.editor_recovery.json";
 constexpr const char* kRecentWindowsFileName = "examples/demo/assets/.editor_recent_windows.json";
-// Each poll collects the previous background surveillance cycle and schedules the next one, so an
-// external edit surfaces within two polls: the same two-second bound as the former synchronous poll.
+// Each poll collects the previous background surveillance cycle and schedules the next one.
+// Large collections and slow filesystem operations may take several polls.
 constexpr float kAssetWatchPollSeconds = 1.0f;
 
 enum class DroppedJsonDocumentKind
@@ -1862,7 +1862,8 @@ bool EditorApplication::LoadWindowConfiguration(const std::filesystem::path& pat
 {
     try
     {
-        auto candidate = documentState_.loader.LoadWindowConfigurationForAuthoring(path);
+        mfd::AssetFileRevisions revisions;
+        auto candidate = documentState_.loader.LoadWindowConfigurationForAuthoring(path, revisions);
         const bool requiresWidgets = std::any_of(candidate.document.pages.begin(), candidate.document.pages.end(),
             [](const mfd::PageDefinition& page) { return !page.widgets.empty(); });
         if (requiresWidgets && !widgetEditorHost_.EnsureLoaded(candidate.window.sourceFile))
@@ -1898,7 +1899,7 @@ bool EditorApplication::LoadWindowConfiguration(const std::filesystem::path& pat
         documentState_.windowFile = path;
         workflowState_.documentDirty = false;
         autosave_.Reset();
-        RearmAssetWatcher();
+        RearmAssetWatcher(std::move(revisions), true);
         recentWindows_.Remember(path);
         recentWindows_.Save(documentState_.assetPaths.DefaultAssetPath(kRecentWindowsFileName));
         workflowState_.lastRuntimeError.clear();
@@ -1930,17 +1931,17 @@ bool EditorApplication::SaveAll()
     }
 
     std::string error;
-    if (!editor::SaveEditorDocument(documentState_.loaded, documentState_.files, &error))
+    mfd::AssetFileRevisions revisions;
+    if (!editor::SaveEditorDocument(documentState_.loaded, documentState_.files, &error, &revisions))
     {
-        // A failed save may have written then rolled back watched files: still the editor's own writes.
-        RearmAssetWatcher();
+        // Keep the previous revisions: a failed transaction cannot establish a trusted new baseline.
         RebuildStatus("Save failed: " + error, true);
         return false;
     }
 
     workflowState_.documentDirty = false;
     autosave_.Reset();
-    RearmAssetWatcher();
+    RearmAssetWatcher(std::move(revisions), false);
     ClearRecoverySnapshot();
     RebuildStatus("Window, pages and library saved.", false);
     return true;
@@ -2042,9 +2043,46 @@ std::vector<std::filesystem::path> EditorApplication::CollectWatchedAssetFiles()
     return files;
 }
 
-void EditorApplication::RearmAssetWatcher()
+void EditorApplication::RearmAssetWatcher(mfd::AssetFileRevisions revisions, const bool replaceDocument)
 {
-    assetWatcher_.Watch(CollectWatchedAssetFiles());
+    auto files = CollectWatchedAssetFiles();
+    for (auto& file : files)
+    {
+        file = file.lexically_normal();
+    }
+    if (replaceDocument)
+    {
+        // Include actual loader inputs even if subsequent file-layout discovery missed a deleted file.
+        for (const auto& entry : revisions)
+        {
+            files.push_back(entry.first);
+        }
+        assetRevisions_ = std::move(revisions);
+    }
+    else
+    {
+        // A rename updates only its written files, not unrelated loaded JSON assets.
+        for (auto& entry : revisions)
+        {
+            assetRevisions_.insert_or_assign(entry.first, std::move(entry.second));
+        }
+    }
+
+    std::sort(files.begin(), files.end());
+    files.erase(std::unique(files.begin(), files.end()), files.end());
+    for (auto it = assetRevisions_.begin(); it != assetRevisions_.end();)
+    {
+        if (!std::binary_search(files.begin(), files.end(), it->first))
+        {
+            it = assetRevisions_.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+
+    assetWatcher_.Watch(std::move(files), assetRevisions_);
     assetWatchAccumulatorSeconds_ = 0.0f;
 }
 

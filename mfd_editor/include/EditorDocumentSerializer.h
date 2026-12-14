@@ -68,13 +68,15 @@ std::string SerializeWindowToJsonString(const mfd::WindowAssetDefinition& window
  * @param loaded Loaded document whose authored assets must be saved.
  * @param layout Target and obsolete authored file paths.
  * @param error Optional destination for a human-readable failure description.
+ * @param revisions Optional revisions of bytes committed to disk, replaced only on success.
  * @return `true` when every staged file was verified and promoted.
  * @note Unsafe identifiers, paths outside the authored asset root and target collisions are rejected
  * before writing. Existing files are restored if staging or promotion fails.
  */
 bool SaveEditorDocument(const mfd::LoadedWindowConfiguration& loaded,
                         const EditorFileLayout& layout,
-                        std::string* error);
+                        std::string* error,
+                        mfd::AssetFileRevisions* revisions = nullptr);
 
 /**
  * @brief Serializes the whole editor document into one self-contained crash-recovery bundle.

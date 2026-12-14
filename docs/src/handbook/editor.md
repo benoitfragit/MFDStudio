@@ -308,10 +308,11 @@ when another program edits, removes or restores one of them. It reports a change
 timestamp or size, a disappearance or reappearance, and a content change that
 keeps the same timestamp and size.
 
-All filesystem access happens on one background worker, never on the editor
-thread. Once per second the editor collects the outcome of the previous
-surveillance cycle and schedules the next one, so an external edit surfaces
-within about two seconds. A cycle is bounded: at most 512 files are checked for
+Periodic surveillance filesystem access happens on one background worker, never
+on the editor thread. Once per second the editor collects the outcome of the
+previous surveillance cycle and schedules the next one. Typical small projects
+detect edits within about two seconds; larger collections and slow reads may
+take longer. A cycle is bounded: at most 512 files are checked for
 timestamp/size and at most 8 MiB of content is hashed, so a very large asset
 collection is covered round-robin over several cycles instead of in one burst.
 Files above 4 MiB are compared on existence, timestamp and size only; that limit
@@ -319,12 +320,19 @@ is enforced while reading, including for a file that grows during the read. A
 file that exists but cannot be read (another program holds it) keeps its previous
 content baseline and is compared again on a later cycle.
 
-Save, global page/reticle renames and reload take a new baseline once their own
-writes are complete, so the editor's writes are never reported as external. A
-baseline covers what is on disk when it is taken: an external edit made in the
-instant between the editor's write and that baseline is not reported. On a slow
-or unreachable network drive detection is delayed but the editor stays
-responsive; closing the editor waits for the single file being read.
+Window, Page, reticle template and widget definition baselines come from the
+actual JSON bytes parsed during an authoring load, or the verified bytes staged
+by a successful Save or global rename. Their timestamps are captured before
+reading or before promotion, respectively. No extra content read is needed to
+establish these references. The worker compares them from its first cycle,
+including same-size edits with restored timestamps within the 4 MiB limit.
+Unchanged authored JSON revisions survive a partial rename; failed operations
+do not establish a new reference. Non-authored resources such as existing
+images still take their first reference on the worker. Surveillance is not a
+concurrent-writer lock: an edit may be overwritten by an explicit Save before
+its asynchronous notification is collected. On a slow or unreachable network
+drive detection is delayed but the editor stays responsive; closing the editor
+waits for the single file being read.
 
 ## Recovery snapshots and rename failures
 

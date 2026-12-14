@@ -125,13 +125,15 @@ public:
      * @param files Mutable file layout mirrored by the editor.
      * @param result Optional output populated with modified files and synchronization details.
      * @param error Optional output populated when execution fails.
+     * @param revisions Optional revisions of committed writes; unchanged on failure.
      * @return `true` when the rename was applied.
      */
     bool Execute(const RenamePagePlan& plan,
                  mfd::LoadedWindowConfiguration& loaded,
                  EditorFileLayout& files,
                  RenamePageResult* result,
-                 std::string* error) const;
+                 std::string* error,
+                 mfd::AssetFileRevisions* revisions = nullptr) const;
 
 private:
     AssetReferenceIndexService referenceIndexService_ {};

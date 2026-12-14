@@ -252,8 +252,9 @@ std::string Rollback(std::vector<CommitEntry>& entries, const FileCommitCheckpoi
 
 void CommitAssetFiles(const std::vector<AssetFileWrite>& writes,
                       const std::vector<std::filesystem::path>& deletions,
-                      const FileCommitCheckpoint& checkpoint)
+                      const FileCommitCheckpoint& checkpoint, mfd::AssetFileRevisions* revisions)
 {
+    mfd::AssetFileRevisions committedRevisions;
     std::vector<CommitEntry> entries;
     entries.reserve(writes.size() + deletions.size());
     for (const AssetFileWrite& write : writes)
@@ -276,6 +277,12 @@ void CommitAssetFiles(const std::vector<AssetFileWrite>& writes,
             CommitEntry& entry = entries[index];
             entry.staged = ReserveSibling(entry.target, ".mfd_tmp_");
             WriteStaged(entry.staged, entry.target, writes[index].content, checkpoint);
+            if (revisions != nullptr)
+            {
+                // The staging file is already verified; promotion preserves its write time and bytes.
+                committedRevisions.emplace(entry.target.lexically_normal(), mfd::MakeAssetFileRevision(
+                    writes[index].content, std::filesystem::last_write_time(entry.staged)));
+            }
         }
         for (CommitEntry& entry : entries)
         {
@@ -317,6 +324,10 @@ void CommitAssetFiles(const std::vector<AssetFileWrite>& writes,
     if (!cleanupFailures.empty())
     {
         throw std::runtime_error("Assets committed, but transaction cleanup was incomplete:" + cleanupFailures);
+    }
+    if (revisions != nullptr)
+    {
+        *revisions = std::move(committedRevisions);
     }
 }
 

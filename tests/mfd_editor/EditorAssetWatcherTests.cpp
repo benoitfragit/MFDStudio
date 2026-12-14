@@ -6,6 +6,8 @@
 #include "EditorAssetWatcher.h"
 
 #include "internal/EditorAssetSurveillance.h"
+#include "internal/EditorFileCommit.h"
+#include "mfd/io/JsonLoader.h"
 
 #include <gtest/gtest.h>
 
@@ -1092,6 +1094,75 @@ void MeasureCollection(const std::size_t fileCount)
                 static_cast<unsigned long long>(legacyChecksum));
 }
 } // namespace
+
+TEST(EditorAssetWatcherTests, LoadedJsonChangeBeforeFirstScanIsReportedWithRestoredTimestamp)
+{
+    ScopedTempDir dir;
+    std::filesystem::create_directory(dir.Path() / "reticles");
+    const auto window = WriteFile(dir.Path() / "window.json",
+        R"json({"reticleLibraryFolder":"reticles","pages":["page.json"]})json");
+    const auto page = WriteFile(dir.Path() / "page.json",
+        R"json({"name":"Main","layers":[{"id":"default"}]})json");
+    mfd::AssetFileRevisions revisions;
+    const auto loaded = mfd::JsonLoader().LoadWindowConfigurationForAuthoring(window, revisions);
+    ASSERT_EQ(loaded.document.pages.front().name, "Main");
+    ASSERT_EQ(revisions.size(), 2U);
+    const auto timestamp = revisions.at(page).writeTime;
+    WriteFile(page, R"json({"name":"Next","layers":[{"id":"default"}]})json");
+    std::filesystem::last_write_time(page, timestamp);
+
+    editor::EditorAssetWatcher watcher;
+    watcher.Watch({window, page}, revisions);
+    Settle(watcher);
+    EXPECT_TRUE(PollAfterCycle(watcher));
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherTests, LoadedFileDeletionBeforeFirstScanIsReported)
+{
+    ScopedTempDir dir;
+    const auto file = WriteFile(dir.Path() / "page.json", "old");
+    mfd::AssetFileRevisions revisions {{file, mfd::MakeAssetFileRevision(
+        "old", std::filesystem::last_write_time(file))}};
+    ASSERT_TRUE(std::filesystem::remove(file));
+
+    editor::EditorAssetWatcher watcher;
+    watcher.Watch({file}, revisions);
+    Settle(watcher);
+    EXPECT_TRUE(PollAfterCycle(watcher));
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherTests, SuccessfulWriteRevisionDoesNotReportTheEditorsOwnWrite)
+{
+    ScopedTempDir dir;
+    const auto file = WriteFile(dir.Path() / "page.json", "old");
+    mfd::AssetFileRevisions revisions;
+    editor::internal::CommitAssetFiles({{file, "new"}}, {}, {}, &revisions);
+    ASSERT_EQ(revisions.size(), 1U);
+
+    editor::EditorAssetWatcher watcher;
+    watcher.Watch({file}, revisions);
+    Settle(watcher);
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherTests, ExternalWriteAfterCommitBeforeFirstScanIsReported)
+{
+    ScopedTempDir dir;
+    const auto file = WriteFile(dir.Path() / "page.json", "old");
+    mfd::AssetFileRevisions revisions;
+    editor::internal::CommitAssetFiles({{file, "new"}}, {}, {}, &revisions);
+    const auto timestamp = std::filesystem::last_write_time(file);
+    WriteFile(file, "ext");
+    std::filesystem::last_write_time(file, timestamp);
+
+    editor::EditorAssetWatcher watcher;
+    watcher.Watch({file}, revisions);
+    Settle(watcher);
+    EXPECT_TRUE(PollAfterCycle(watcher));
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
 
 TEST(EditorAssetWatcherTests, DISABLED_AssetWatcherBenchmark)
 {

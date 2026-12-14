@@ -95,6 +95,34 @@ TEST(JsonLoaderTests, AcceptsJsonFileAtByteBudgetAndRejectsBoundaryPlusOne)
     EXPECT_THROW(loader.LoadDocument(pagesFile), std::runtime_error);
 }
 
+TEST(JsonLoaderTests, AuthoringRevisionCaptureIsTransactionalAndUsesRawBytes)
+{
+    TemporaryFolder workspace;
+    const auto window = workspace.Path() / "window.json";
+    const auto page = workspace.Path() / "page.json";
+    std::filesystem::create_directories(workspace.Path() / "reticles");
+    const std::string windowBytes =
+        R"json({ "reticleLibraryFolder": "reticles", "pages": ["page.json"] })json";
+    const std::string pageBytes =
+        R"json({ "name": "Main", "layers": [{ "id": "default" }] })json" "\r\n";
+    WriteTextFile(window, windowBytes);
+    WriteTextFile(page, pageBytes);
+
+    mfd::AssetFileRevisions revisions;
+    mfd::JsonLoader loader;
+    const auto loaded = loader.LoadWindowConfigurationForAuthoring(window, revisions);
+    ASSERT_EQ(loaded.document.pages.size(), 1U);
+    ASSERT_EQ(revisions.size(), 2U);
+    const auto expected = mfd::MakeAssetFileRevision(pageBytes, std::filesystem::last_write_time(page));
+    EXPECT_EQ(revisions.at(page).size, pageBytes.size());
+    EXPECT_EQ(revisions.at(page).fingerprint, expected.fingerprint);
+
+    WriteTextFile(page, "{");
+    EXPECT_THROW(loader.LoadWindowConfigurationForAuthoring(window, revisions), std::runtime_error);
+    ASSERT_EQ(revisions.size(), 2U);
+    EXPECT_EQ(revisions.at(page).fingerprint, expected.fingerprint);
+}
+
 TEST(JsonLoaderTests, WindowApiLevelDefaultsToLegacyAndAcceptsSupportedLevels)
 {
     TemporaryFolder workspace;

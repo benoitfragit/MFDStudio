@@ -96,13 +96,23 @@ std::filesystem::path ResolveWidgetAsset(const std::filesystem::path& baseFolder
     if (relative.empty() || *relative.begin() == "..") throw std::runtime_error("Widget dependency escapes asset root: " + reference);
     return resolved;
 }
-std::shared_ptr<const WidgetDefinition> LoadWidgetDefinition(const std::filesystem::path& file,
-    const std::filesystem::path& assetRoot, const WidgetVisualParser& parseVisual)
+namespace
+{
+std::shared_ptr<const WidgetDefinition> LoadWidgetDefinitionImpl(const std::filesystem::path& file,
+    const std::filesystem::path& assetRoot, const WidgetVisualParser& parseVisual, const WidgetJsonReader& readJson)
 {
     if (file.extension() != ".json" || !std::filesystem::is_regular_file(file) || std::filesystem::file_size(file) > 1048576U)
         throw std::runtime_error("Missing, oversized or invalid widget JSON asset: " + file.string());
-    std::ifstream input(file);
-    const json node = json::parse(input);
+    json node;
+    if (readJson)
+    {
+        node = readJson(file);
+    }
+    else
+    {
+        std::ifstream input(file);
+        node = json::parse(input);
+    }
     Fields(node, {"schemaVersion", "id", "type", "preferredSize", "hitRegion", "range", "defaults", "visuals"});
     auto definition = std::make_shared<WidgetDefinition>();
     definition->sourceFile = file;
@@ -171,8 +181,22 @@ std::shared_ptr<const WidgetDefinition> LoadWidgetDefinition(const std::filesyst
     if (!ValidateWidgetDefinition(*definition, error)) throw std::runtime_error(file.string() + ": " + error);
     return definition;
 }
+} // namespace
+
+std::shared_ptr<const WidgetDefinition> LoadWidgetDefinition(const std::filesystem::path& file,
+    const std::filesystem::path& assetRoot, const WidgetVisualParser& parseVisual)
+{
+    return LoadWidgetDefinitionImpl(file, assetRoot, parseVisual, {});
+}
+
 std::vector<WidgetInstance> ParsePageWidgets(const json& page, const std::filesystem::path& baseFolder,
     const std::filesystem::path& assetRoot, const WidgetVisualParser& parseVisual)
+{
+    return ParsePageWidgets(page, baseFolder, assetRoot, parseVisual, {});
+}
+
+std::vector<WidgetInstance> ParsePageWidgets(const json& page, const std::filesystem::path& baseFolder,
+    const std::filesystem::path& assetRoot, const WidgetVisualParser& parseVisual, const WidgetJsonReader& readJson)
 {
     if (!page.contains("widgets")) return {};
     const auto& nodes = page.at("widgets");
@@ -188,7 +212,7 @@ std::vector<WidgetInstance> ParsePageWidgets(const json& page, const std::filesy
         widget.definitionFile = node.at("definition").get<std::string>();
         const auto file = ResolveWidgetAsset(baseFolder, assetRoot, widget.definitionFile);
         auto it = definitions.find(file.generic_string());
-        if (it == definitions.end()) it = definitions.emplace(file.generic_string(), LoadWidgetDefinition(file, assetRoot, parseVisual)).first;
+        if (it == definitions.end()) it = definitions.emplace(file.generic_string(), LoadWidgetDefinitionImpl(file, assetRoot, parseVisual, readJson)).first;
         widget.definition = it->second;
         if (node.contains("position")) widget.position = Vector(node.at("position"));
         if (node.contains("size")) widget.size = Vector(node.at("size"));

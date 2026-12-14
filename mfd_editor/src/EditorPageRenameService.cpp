@@ -672,7 +672,8 @@ bool PageRenameService::Execute(const RenamePagePlan& plan,
                                 mfd::LoadedWindowConfiguration& loaded,
                                 EditorFileLayout& files,
                                 RenamePageResult* result,
-                                std::string* error) const
+                                std::string* error,
+                                    mfd::AssetFileRevisions* revisions) const
 {
     try
     {
@@ -744,7 +745,7 @@ bool PageRenameService::Execute(const RenamePagePlan& plan,
         {
             transactionWrites.push_back({write.file, std::move(write.content), true});
         }
-        internal::CommitAssetFiles(transactionWrites, {});
+        internal::CommitAssetFiles(transactionWrites, {}, {}, revisions);
         renamedPage.name.swap(newName);
         renamedPage.normalizedName.swap(normalizedName);
         if (result != nullptr)

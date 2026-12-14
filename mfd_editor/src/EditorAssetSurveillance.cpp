@@ -20,8 +20,6 @@ namespace editor::internal
 namespace
 {
 constexpr std::size_t kReadBufferBytes = 64U * 1024U;
-constexpr std::uint64_t kFnvOffsetBasis = 14695981039346656037ULL;
-constexpr std::uint64_t kFnvPrime = 1099511628211ULL;
 
 /** @brief Compares two observations of one file; content is compared separately. */
 bool MetadataDiffers(const AssetFileMetadata& baseline, const AssetFileMetadata& current) noexcept
@@ -44,16 +42,6 @@ bool IsFingerprintable(const AssetFileMetadata& metadata) noexcept
     return metadata.present && metadata.sizeKnown && metadata.size <= kMaxFingerprintedAssetBytes;
 }
 
-std::uint64_t HashBytes(std::uint64_t hash, const char* bytes, const std::size_t count) noexcept
-{
-    for (std::size_t index = 0; index < count; ++index)
-    {
-        hash ^= static_cast<unsigned char>(bytes[index]);
-        hash *= kFnvPrime;
-    }
-
-    return hash;
-}
 } // namespace
 
 DiskAssetFileProbe::DiskAssetFileProbe() : buffer_(kReadBufferBytes)
@@ -92,7 +80,7 @@ AssetFingerprint DiskAssetFileProbe::Fingerprint(const std::filesystem::path& fi
         return fingerprint;
     }
 
-    std::uint64_t hash = kFnvOffsetBasis;
+    std::uint64_t hash = mfd::detail::kAssetFingerprintOffsetBasis;
     while (input)
     {
         // One byte past the limit is requested so growth beyond it is noticed without being hashed.
@@ -107,7 +95,7 @@ AssetFingerprint DiskAssetFileProbe::Fingerprint(const std::filesystem::path& fi
             return fingerprint;
         }
 
-        hash = HashBytes(hash, buffer_.data(), count);
+        hash = mfd::detail::AppendAssetFingerprint(hash, std::string_view(buffer_.data(), count));
         fingerprint.bytesHashed += count;
     }
 
@@ -137,22 +125,35 @@ AssetFileSurveillance::AssetFileSurveillance(AssetFileProbe& probe) noexcept : p
 {
 }
 
-void AssetFileSurveillance::Rearm(std::vector<std::filesystem::path>&& files)
+void AssetFileSurveillance::Rearm(std::vector<std::filesystem::path>&& files,
+                                 const mfd::AssetFileRevisions& revisions)
 {
-    // Only this reservation can throw; the tracked set and the caller's list are then both unchanged.
     std::vector<WatchedFile> armed;
     armed.reserve(files.size());
+    std::size_t metadataPending = 0;
     for (std::filesystem::path& file : files)
     {
         armed.emplace_back();
-        armed.back().path = std::move(file);
+        WatchedFile& watched = armed.back();
+        const auto revision = revisions.find(file);
+        if (revision != revisions.end())
+        {
+            watched.metadata = {true, revision->second.writeTime, revision->second.size, true};
+            watched.fingerprint = revision->second.fingerprint;
+            watched.baselined = true;
+        }
+        else
+        {
+            ++metadataPending;
+        }
+        watched.path = std::move(file);
     }
 
     files.clear();
     files_.swap(armed);
     metadataCursor_ = 0;
     fingerprintCursor_ = 0;
-    metadataBaselineRemaining_ = files_.size();
+    metadataBaselineRemaining_ = metadataPending;
     fingerprintBaselineRemaining_ = files_.size();
 }
 

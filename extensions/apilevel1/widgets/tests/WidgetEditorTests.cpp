@@ -131,6 +131,23 @@ TEST(WidgetEditorAbi, RejectsShortTablesAndNeverCallsMissingCallbacks)
     MfdWidgetEditorDraftV1 draft {}; draft.struct_size = sizeof(draft);
     EXPECT_EQ(api.draw(&ui, &draft), 0U);
 }
+TEST_F(WidgetFiles, AuthoringRevisionCapturesSharedWidgetDefinitionOnce)
+{
+    mfd::AssetFileRevisions revisions;
+    const auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(
+        source / "windows/window.json", revisions);
+    ASSERT_EQ(loaded.document.pages.front().widgets.size(), 2U);
+    EXPECT_EQ(loaded.document.pages.front().widgets[0].definition,
+              loaded.document.pages.front().widgets[1].definition);
+    ASSERT_EQ(revisions.size(), 3U);
+    const auto file = loaded.document.pages.front().widgets[0].definition->sourceFile.lexically_normal();
+    const auto expected = mfd::MakeAssetFileRevision(editor::WidgetAssetService::ReadBounded(file),
+        std::filesystem::last_write_time(file));
+    ASSERT_EQ(revisions.count(file), 1U);
+    EXPECT_EQ(revisions.at(file).size, expected.size);
+    EXPECT_EQ(revisions.at(file).fingerprint, expected.fingerprint);
+}
+
 TEST_F(WidgetFiles, MixedContainerDuplicateAndDeletePreserveIndependentLeaves)
 {
     auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
