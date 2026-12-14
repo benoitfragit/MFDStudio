@@ -85,6 +85,10 @@ target_sources(mfd_editor_tests
         ${MFD_ROOT_DIR}/mfd_editor/src/EditorAssetReferenceIndexService.cpp
         ${MFD_ROOT_DIR}/mfd_editor/include/EditorAssetPathService.h
         ${MFD_ROOT_DIR}/mfd_editor/src/EditorAssetPathService.cpp
+        ${MFD_ROOT_DIR}/mfd_editor/include/EditorAssetWatcher.h
+        ${MFD_ROOT_DIR}/mfd_editor/include/internal/EditorAssetSurveillance.h
+        ${MFD_ROOT_DIR}/mfd_editor/src/EditorAssetSurveillance.cpp
+        ${MFD_ROOT_DIR}/mfd_editor/src/EditorAssetWatcher.cpp
         ${MFD_ROOT_DIR}/mfd_editor/include/EditorLaunchOptions.h
         ${MFD_ROOT_DIR}/mfd_editor/src/EditorLaunchOptions.cpp
         ${MFD_ROOT_DIR}/mfd_editor/src/application/EditorColorPicker.cpp

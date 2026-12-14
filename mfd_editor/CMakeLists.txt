@@ -5,6 +5,8 @@ set(MFD_EDITOR_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EditorAssetReferenceIndexService.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EditorAssetPathService.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/EditorAssetSurveillance.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/EditorAssetWatcher.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EditorApplication.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/application/EditorContainerTreeView.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/application/EditorFocusedStudio.cpp
@@ -49,6 +51,7 @@ set(MFD_EDITOR_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/include/EditorAssetPathService.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/EditorApplication.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/EditorAssetWatcher.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/internal/EditorAssetSurveillance.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/EditorAutosaveScheduler.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/EditorDocumentSerializer.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/EditorDesignExportService.h

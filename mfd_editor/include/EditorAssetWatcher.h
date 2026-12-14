@@ -10,31 +10,39 @@
  * @brief Detects external edits to the authored files currently open in the editor.
  */
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <optional>
-#include <string>
-#include <system_error>
-#include <unordered_map>
+#include <memory>
 #include <vector>
 
 namespace editor
 {
+namespace internal
+{
+class AssetFileProbe;
+struct AssetScanBudget;
+} // namespace internal
+
 /**
- * @brief Tracks a set of files and reports external modifications.
+ * @brief Tracks a set of files and reports external modifications without filesystem work on the caller.
  *
- * @details The watcher records each file's existence, modification time, size and content fingerprint
- * when @ref Watch is called (after a load or a save). A later poll reports a change when the timestamp
- * or the size differs, when a watched file disappeared or reappeared, or when the content fingerprint
- * differs although the metadata is unchanged (tools that restore timestamps, coarse filesystem clocks).
- * It is the editor's responsibility to re-arm the watcher after it writes those files itself, so only
- * third-party edits surface. The component performs no throttling; callers poll at whatever cadence
- * they prefer.
+ * @details One persistent worker thread owns the surveillance state and performs every filesystem
+ * operation in bounded cycles (a capped number of files and of hashed bytes per cycle). The owner only
+ * exchanges small messages with it: @ref Watch hands over a new file set after a load or a save, and
+ * @ref DetectExternalChange collects the outcome of the cycles finished so far and schedules the next one.
  *
- * @note Content is fingerprinted only up to @ref kMaxFingerprintedBytes per file so one poll stays
- * bounded; larger files are compared on existence, timestamp and size only.
+ * A change is reported when a timestamp or a size differs, when a watched file disappeared or reappeared,
+ * or when the content fingerprint differs although the metadata is unchanged (tools that restore
+ * timestamps, coarse filesystem clocks). It is the editor's responsibility to re-arm the watcher after it
+ * writes those files itself, so only third-party edits surface.
+ *
+ * @note Content is fingerprinted only up to @ref kMaxFingerprintedBytes per file, a bound enforced while
+ * reading; larger files are compared on existence, timestamp and size only. A collection larger than one
+ * cycle budget is covered round-robin over several cycles.
+ * @note Every public function belongs to one owner thread (the editor thread). The worker never touches
+ * editor objects.
  */
 class EditorAssetWatcher
 {
@@ -42,147 +50,56 @@ public:
     /** @brief Largest file whose content is compared when its metadata did not change. */
     static constexpr std::uintmax_t kMaxFingerprintedBytes = 4U * 1024U * 1024U;
 
+    /** @brief Starts the idle worker; it sleeps until files are watched. */
+    EditorAssetWatcher();
+
     /**
-     * @brief Records the current state of each file as the new baseline.
+     * @brief Starts the worker on an injected filesystem boundary, for deterministic tests.
+     * @param probe Filesystem boundary, called from the worker thread only.
+     * @param budget Bounds of one surveillance cycle.
+     */
+    EditorAssetWatcher(std::unique_ptr<internal::AssetFileProbe> probe, const internal::AssetScanBudget& budget);
+
+    /** @brief Stops the worker; waits at most for the file it is currently reading. */
+    ~EditorAssetWatcher();
+
+    EditorAssetWatcher(const EditorAssetWatcher&) = delete;
+    EditorAssetWatcher& operator=(const EditorAssetWatcher&) = delete;
+
+    /**
+     * @brief Replaces the tracked files; their current state becomes the new baseline.
      * @param files Files to track. Missing or unreadable files are recorded as absent so that a later
      * reappearance is reported as an external change.
+     * @note Returns without touching the filesystem: the worker captures the baseline. Results of cycles
+     * started on the previous file set, including a change not collected yet, are discarded.
      */
-    void Watch(const std::vector<std::filesystem::path>& files)
-    {
-        states_.clear();
-        states_.reserve(files.size());
-        for (const std::filesystem::path& file : files)
-        {
-            states_[file.lexically_normal().generic_string()] = ReadState(file);
-        }
-    }
+    void Watch(std::vector<std::filesystem::path> files);
 
     /**
-     * @brief Returns whether any watched file changed on disk since the last baseline.
-     * @return `true` when at least one tracked file has a different timestamp, size or content, has
-     * disappeared, or has reappeared since the baseline was taken.
-     * @note Detected files are re-baselined so a single external edit, deletion, or reappearance is
-     * reported once. A file that exists but cannot be read during one poll keeps its baseline
-     * fingerprint: the comparison is retried on the next poll instead of raising a false change.
+     * @brief Returns whether a finished cycle found an external change, then schedules the next cycle.
+     * @return `true` once per detected edit, deletion or reappearance; the changed file is re-baselined.
+     * @note Never blocks on the filesystem. A cycle already scheduled or running is not scheduled twice.
+     * A file that exists but cannot be read keeps its baseline fingerprint and is retried on a later cycle
+     * instead of raising a false change.
      */
-    [[nodiscard]] bool DetectExternalChange()
-    {
-        bool changed = false;
-        for (auto& [path, baseline] : states_)
-        {
-            const WatchedFileState current = ReadState(path);
-            if (!Differs(baseline, current))
-            {
-                // A baseline taken while the file was locked gains its fingerprint on the first readable poll.
-                if (!baseline.fingerprint.has_value())
-                {
-                    baseline.fingerprint = current.fingerprint;
-                }
-                continue;
-            }
+    [[nodiscard]] bool DetectExternalChange();
 
-            baseline = current;
-            changed = true;
-        }
+    /** @brief Stops tracking every file and discards pending results. */
+    void Clear() noexcept;
 
-        return changed;
-    }
+    /** @brief Returns the number of distinct files currently tracked. */
+    [[nodiscard]] std::size_t WatchedCount() const noexcept;
 
-    /** @brief Stops tracking every file. */
-    void Clear() noexcept
-    {
-        states_.clear();
-    }
-
-    /** @brief Returns the number of files currently tracked. */
-    [[nodiscard]] std::size_t WatchedCount() const noexcept
-    {
-        return states_.size();
-    }
+    /**
+     * @brief Blocks until the worker has no scheduled or running cycle, for tests and tooling.
+     * @param timeout Longest time to wait.
+     * @return `false` when the worker is still busy after @p timeout.
+     * @note Must not be called from the render loop.
+     */
+    [[nodiscard]] bool WaitUntilIdle(std::chrono::milliseconds timeout);
 
 private:
-    struct WatchedFileState
-    {
-        bool present = false;
-        std::filesystem::file_time_type writeTime {};
-        std::uintmax_t size = 0;
-        /** @brief Content hash; empty when the file is absent, too large or unreadable. */
-        std::optional<std::uint64_t> fingerprint;
-    };
-
-    /** @brief Captures existence, timestamp, size and bounded content fingerprint of one file. */
-    [[nodiscard]] static WatchedFileState ReadState(const std::filesystem::path& file)
-    {
-        WatchedFileState state;
-        std::error_code error;
-        const std::filesystem::file_time_type writeTime = std::filesystem::last_write_time(file, error);
-        if (error)
-        {
-            return state;
-        }
-
-        state.present = true;
-        state.writeTime = writeTime;
-        const std::uintmax_t size = std::filesystem::file_size(file, error);
-        if (error)
-        {
-            return state;
-        }
-
-        state.size = size;
-        if (size <= kMaxFingerprintedBytes)
-        {
-            state.fingerprint = FingerprintContent(file);
-        }
-
-        return state;
-    }
-
-    /** @brief Hashes the file bytes with 64-bit FNV-1a; empty when the file cannot be read. */
-    [[nodiscard]] static std::optional<std::uint64_t> FingerprintContent(const std::filesystem::path& file)
-    {
-        std::ifstream input(file, std::ios::binary);
-        if (!input.is_open())
-        {
-            return std::nullopt;
-        }
-
-        std::uint64_t hash = 14695981039346656037ULL;
-        char buffer[4096];
-        while (input)
-        {
-            input.read(buffer, sizeof(buffer));
-            const std::streamsize count = input.gcount();
-            for (std::streamsize index = 0; index < count; ++index)
-            {
-                hash ^= static_cast<unsigned char>(buffer[index]);
-                hash *= 1099511628211ULL;
-            }
-        }
-
-        return input.bad() ? std::nullopt : std::optional<std::uint64_t> {hash};
-    }
-
-    /** @brief Compares two observations; content is compared only when both fingerprints exist. */
-    [[nodiscard]] static bool Differs(const WatchedFileState& baseline, const WatchedFileState& current) noexcept
-    {
-        if (baseline.present != current.present)
-        {
-            return true;
-        }
-        if (!current.present)
-        {
-            return false;
-        }
-        if (baseline.writeTime != current.writeTime || baseline.size != current.size)
-        {
-            return true;
-        }
-
-        return baseline.fingerprint.has_value() && current.fingerprint.has_value() &&
-               *baseline.fingerprint != *current.fingerprint;
-    }
-
-    std::unordered_map<std::string, WatchedFileState> states_;
+    class Worker;
+    std::unique_ptr<Worker> worker_;
 };
 } // namespace editor

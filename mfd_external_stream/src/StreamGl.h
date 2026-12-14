@@ -1,5 +1,6 @@
 #pragma once
 #include "NativeStream.h"
+#include "StreamGlErrors.h"
 #if defined(_WIN32)
 #include <GL/gl.h>
 namespace mfd::stream::detail
@@ -40,6 +41,8 @@ struct GlInterop
     ClientWaitSync wait = nullptr;
     DeleteSync deleteFence = nullptr;
     BindBuffer bindBuffer = nullptr;
+    /** @brief `glGetError` of the current context; replaced only by hardware-test fault injection. */
+    GlErrorReader readError = nullptr;
     bool extensionAvailable = false;
     GlInterop();
     bool Available() const noexcept;

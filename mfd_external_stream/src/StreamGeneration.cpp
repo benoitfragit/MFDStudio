@@ -67,6 +67,14 @@ void Generation::EnableCpu(ID3D11Device* device)
         readback = std::make_unique<CpuReadback>(api_, device, width_, height_, format_);
     }
     catch (const BudgetUnavailable&) { throw; }
+    catch (const GlContextUnusable&)
+    {
+        // A lost or stuck context is a fatal error, not an unsupported display configuration.
+        interopRejected_ = true;
+        ReleaseInterop(false);
+        CheckHr(device->GetDeviceRemovedReason(), "Fatal external stream D3D11 device loss");
+        throw;
+    }
     catch (const std::exception& error)
     {
         interopRejected_ = true;

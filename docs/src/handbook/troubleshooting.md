@@ -163,7 +163,9 @@ commands depend on the matching map.
   resolution/release other streams if the budget is full. A fatal device loss or
   invalid control block requires recreating the endpoint/runtime. CPU fallback
   still requires compatible D3D11/DXGI shared surfaces; it cannot repair an
-  adapter mismatch. See [External GPU Streams](./external_stream.md#diagnostics-and-recovery).
+  adapter mismatch. A diagnostic ending with `ignored N unrelated OpenGL error(s)`
+  is not a stream failure: other rendering code left errors in the shared context
+  and the stream kept running. See [External GPU Streams](./external_stream.md#diagnostics-and-recovery).
 
 ## Plugins and offscreen
 

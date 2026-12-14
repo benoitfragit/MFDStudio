@@ -126,7 +126,11 @@ private:
     void RecoverPreviousSession();
     /** @brief Returns the authored files (window, pages, templates) watched for external edits. */
     [[nodiscard]] std::vector<std::filesystem::path> CollectWatchedAssetFiles() const;
-    /** @brief Re-baselines the asset watcher after the editor itself loaded or wrote the files. */
+    /**
+     * @brief Re-baselines the asset watcher after the editor itself loaded or wrote the files.
+     * @note Call only once those writes are complete: the watcher's worker captures the new baseline
+     * afterwards and discards anything it observed while the files were being written.
+     */
     void RearmAssetWatcher();
     /** @brief Restores the latest undo snapshot when available. */
     void Undo();
@@ -893,7 +897,7 @@ private:
     editor::EditorAutosaveScheduler autosave_ {};
     /** @brief Recently opened window assets surfaced by the empty workspace resume hub. */
     editor::EditorRecentWindowsService recentWindows_ {};
-    /** @brief Tracks the authored files for edits made outside the editor. */
+    /** @brief Tracks the authored files for edits made outside the editor, on its own worker thread. */
     editor::EditorAssetWatcher assetWatcher_ {};
     /** @brief Seconds accumulated since the last external-change poll. */
     float assetWatchAccumulatorSeconds_ = 0.0f;
