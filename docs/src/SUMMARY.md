@@ -35,6 +35,7 @@
 
 - [Build](./dev/build.md)
 - [Quality](./dev/quality.md)
+  - [Review Checklist](./dev/review-checklist.md)
 - [Architecture](./dev/architecture.md)
 
 # API

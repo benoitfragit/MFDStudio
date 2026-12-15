@@ -4,6 +4,7 @@
  * Repository: https://github.com/benoitfragit/MFDStudio
  */
 #include "EditorAssetReferenceIndexService.h"
+#include "internal/EditorAssetTreeScanBudget.h"
 #include "mfd/apilevel1/widgets/WidgetJson.h"
 
 /**
@@ -865,6 +866,40 @@ bool DecodeSearchableJsonText(const std::string_view content, std::string& text)
     return true;
 }
 
+/**
+ * @brief Applies the scan budget to one JSON file before it is opened.
+ * @return `Parse` when the file may be read. Otherwise the reason is already recorded as a scan error:
+ * on the file when it is skipped, on the asset root when the whole scan must stop.
+ */
+internal::JsonScanVerdict AdmitJsonFile(const std::filesystem::directory_entry& entry,
+                                        const std::filesystem::path& entryPath,
+                                        const std::filesystem::path& assetRoot,
+                                        const internal::AssetTreeScanBudget& budget,
+                                        internal::AssetTreeScanMeter& meter,
+                                        AssetReferenceIndex& index)
+{
+    std::error_code sizeError;
+    const std::uintmax_t bytes = entry.file_size(sizeError);
+    if (sizeError)
+    {
+        // A file of unknown size cannot be held to the budget, so it is not opened.
+        AddScanError(index, entryPath, "Unable to read the JSON file size: " + sizeError.message());
+        return internal::JsonScanVerdict::SkipFile;
+    }
+
+    const internal::JsonScanVerdict verdict = meter.AdmitJson(bytes);
+    if (verdict == internal::JsonScanVerdict::SkipFile)
+    {
+        AddScanError(index, entryPath, internal::OversizedJsonScanMessage(budget));
+    }
+    else if (verdict == internal::JsonScanVerdict::StopScan)
+    {
+        AddScanError(index, assetRoot, internal::StoppedScanMessage(budget));
+    }
+
+    return verdict;
+}
+
 void SortIndex(AssetReferenceIndex& index)
 {
     std::sort(index.pages.begin(),
@@ -989,7 +1024,29 @@ bool ScanErrorFileMayMention(const std::filesystem::path& file, const std::strin
 
 AssetReferenceIndex AssetReferenceIndexService::BuildIndex(const AssetReferenceIndexRequest& request) const
 {
+    return internal::BuildAssetReferenceIndex(request, internal::AssetTreeScanBudget {});
+}
+
+namespace internal
+{
+std::string OversizedJsonScanMessage(const AssetTreeScanBudget& budget)
+{
+    return "JSON file exceeds the " + std::to_string(budget.maxJsonFileBytes) +
+           " byte scan budget and was not read";
+}
+
+std::string StoppedScanMessage(const AssetTreeScanBudget& budget)
+{
+    return "The asset scan stopped at its budget of " + std::to_string(budget.maxEntries) +
+           " files and folders or " + std::to_string(budget.maxJsonBytes) +
+           " bytes of JSON. Keep the window, its pages and its reticles in a dedicated folder";
+}
+
+AssetReferenceIndex BuildAssetReferenceIndex(const AssetReferenceIndexRequest& request,
+                                             const AssetTreeScanBudget& budget)
+{
     AssetReferenceIndex index;
+    AssetTreeScanMeter meter(budget);
 
     const std::filesystem::path assetRoot = NormalizePath(request.assetsRoot.empty() ? std::filesystem::current_path()
                                                                                      : request.assetsRoot);
@@ -1019,6 +1076,13 @@ AssetReferenceIndex AssetReferenceIndexService::BuildIndex(const AssetReferenceI
 
     while (iterator != end)
     {
+        if (!meter.VisitEntry())
+        {
+            // The references found so far are kept; the error tells the callers that some may be missing.
+            AddScanError(index, assetRoot, StoppedScanMessage(budget));
+            break;
+        }
+
         const std::filesystem::directory_entry entry = *iterator;
         const std::filesystem::path entryPath = NormalizePath(entry.path());
 
@@ -1047,6 +1111,22 @@ AssetReferenceIndex AssetReferenceIndexService::BuildIndex(const AssetReferenceI
         }
 
         if (!entry.is_regular_file(statusError) || statusError || !HasJsonExtension(entryPath))
+        {
+            iterator.increment(iterationError);
+            if (iterationError)
+            {
+                AddScanError(index, assetRoot, "Directory scan failed: " + iterationError.message());
+                iterationError.clear();
+            }
+            continue;
+        }
+
+        const JsonScanVerdict verdict = AdmitJsonFile(entry, entryPath, assetRoot, budget, meter, index);
+        if (verdict == JsonScanVerdict::StopScan)
+        {
+            break;
+        }
+        if (verdict == JsonScanVerdict::SkipFile)
         {
             iterator.increment(iterationError);
             if (iterationError)
@@ -1150,4 +1230,5 @@ AssetReferenceIndex AssetReferenceIndexService::BuildIndex(const AssetReferenceI
     SortIndex(index);
     return index;
 }
+} // namespace internal
 } // namespace editor

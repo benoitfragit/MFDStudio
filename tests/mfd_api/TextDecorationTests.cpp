@@ -21,6 +21,61 @@ namespace
 constexpr float kFontSize = 20.0f;
 constexpr mfd::detail::TextLineMetrics kMetrics {4.0f, 16.0f};
 
+/**
+ * @brief One-glyph font whose capital `H` is placed by the caller, without any texture.
+ * @note The glyph tables live in the fixture, so the `Font` stays valid for the fixture lifetime.
+ */
+class SingleCapitalFont
+{
+public:
+    SingleCapitalFont(const int baseSize, const int offsetY, const float glyphHeight) noexcept
+    {
+        glyph_.value = 'H';
+        glyph_.offsetY = offsetY;
+        rectangle_.width = 6.0f;
+        rectangle_.height = glyphHeight;
+        font_.baseSize = baseSize;
+        font_.glyphCount = 1;
+        font_.glyphs = &glyph_;
+        font_.recs = &rectangle_;
+    }
+
+    SingleCapitalFont(const SingleCapitalFont&) = delete;
+    SingleCapitalFont& operator=(const SingleCapitalFont&) = delete;
+
+    [[nodiscard]] const Font& Get() const noexcept
+    {
+        return font_;
+    }
+
+private:
+    GlyphInfo glyph_ {};
+    Rectangle rectangle_ {};
+    Font font_ {};
+};
+
+/**
+ * @brief Expects a capital that ends at the bottom of the font cell to keep its own metrics.
+ * @param font Font whose capital `H` reaches the bottom of the cell.
+ * @param capTopRatio Expected top of the capital, as a fraction of the character size.
+ * @note Sweeps the character size from 8 to 120 pixels in hundredths: the scaled glyph bottom lands
+ * one rounding step above the character size at some of them, which must not select the
+ * proportional fallback (baseline at 0.8 of the character size).
+ */
+void ExpectCapitalReachesTheLineBottomAtEverySize(const Font& font, const float capTopRatio)
+{
+    constexpr int kFirstHundredth = 800;
+    constexpr int kLastHundredth = 12000;
+    for (int hundredth = kFirstHundredth; hundredth <= kLastHundredth; ++hundredth)
+    {
+        const float fontSize = static_cast<float>(hundredth) * 0.01f;
+        const auto metrics = mfd::detail::ResolveTextLineMetrics(font, fontSize);
+        ASSERT_NEAR(metrics.capTop, capTopRatio * fontSize, 1e-3f) << "fontSize " << fontSize;
+        ASSERT_NEAR(metrics.baseline, fontSize, 1e-3f) << "fontSize " << fontSize;
+        ASSERT_LE(metrics.baseline, fontSize) << "fontSize " << fontSize;
+    }
+}
+
 TEST(TextDecorationGeometryTests, BoxSurroundsTheCapitalLettersWithSymmetricPadding)
 {
     const auto outline = mfd::detail::BuildTextDecorationOutline({60.0f, kFontSize}, kFontSize, 1U, kMetrics);
@@ -82,6 +137,66 @@ TEST(TextDecorationGeometryTests, LineCountIsClampedToTheSupportedRange)
     for (std::size_t line = 0U; line < many.lineCount; ++line)
     {
         EXPECT_TRUE(std::isfinite(many.underlines[line].start.y));
+    }
+}
+
+TEST(TextDecorationGeometryTests, StrokesKeepTheMeasuredLineStepBeyondTheDecoratedLineLimit)
+{
+    constexpr std::size_t kTextLines = 20U;
+    constexpr float kLineStep = 25.0f;
+    const float blockHeight = kFontSize + static_cast<float>(kTextLines - 1U) * kLineStep;
+    const auto outline =
+        mfd::detail::BuildTextDecorationOutline({80.0f, blockHeight}, kFontSize, kTextLines, kMetrics);
+
+    ASSERT_EQ(outline.lineCount, mfd::detail::kMaxDecoratedTextLines);
+    for (std::size_t line = 0U; line < outline.lineCount; ++line)
+    {
+        const float lineTop = kLineStep * static_cast<float>(line);
+        EXPECT_FLOAT_EQ(outline.strikethroughs[line].start.y, lineTop + 0.5f * (kMetrics.capTop + kMetrics.baseline))
+            << "line " << line;
+        EXPECT_FLOAT_EQ(outline.underlines[line].start.y, lineTop + kMetrics.baseline + 0.10f * kFontSize)
+            << "line " << line;
+    }
+    EXPECT_FLOAT_EQ(outline.box[2].y, static_cast<float>(kTextLines - 1U) * kLineStep + kMetrics.baseline + 4.0f)
+        << "the box still surrounds every measured line";
+}
+
+TEST(TextDecorationGeometryTests, CapitalFillingTheFontCellKeepsItsMetricsAtEveryCharacterSize)
+{
+    // Same cell as the raylib default font: the capital is as tall as the base size.
+    const SingleCapitalFont font {10, 0, 10.0f};
+
+    ExpectCapitalReachesTheLineBottomAtEverySize(font.Get(), 0.0f);
+}
+
+TEST(TextDecorationGeometryTests, LoweredCapitalReachingTheCellBottomKeepsItsMetricsAtEveryCharacterSize)
+{
+    const SingleCapitalFont font {10, 2, 8.0f};
+
+    ExpectCapitalReachesTheLineBottomAtEverySize(font.Get(), 0.2f);
+}
+
+TEST(TextDecorationGeometryTests, CapitalInsideTheFontCellScalesWithTheCharacterSize)
+{
+    const SingleCapitalFont font {32, 6, 20.0f};
+
+    const auto metrics = mfd::detail::ResolveTextLineMetrics(font.Get(), 64.0f);
+    EXPECT_FLOAT_EQ(metrics.capTop, 12.0f);
+    EXPECT_FLOAT_EQ(metrics.baseline, 52.0f);
+}
+
+TEST(TextDecorationGeometryTests, CapitalOutsideTheFontCellFallsBackToProportions)
+{
+    const SingleCapitalFont tooTall {10, 2, 10.0f};
+    const SingleCapitalFont aboveTheCell {10, -1, 8.0f};
+    const SingleCapitalFont zeroHeight {10, 0, 0.0f};
+    const SingleCapitalFont notFinite {10, 0, std::numeric_limits<float>::quiet_NaN()};
+
+    for (const SingleCapitalFont* font : {&tooTall, &aboveTheCell, &zeroHeight, &notFinite})
+    {
+        const auto metrics = mfd::detail::ResolveTextLineMetrics(font->Get(), 40.0f);
+        EXPECT_FLOAT_EQ(metrics.capTop, 8.0f);
+        EXPECT_FLOAT_EQ(metrics.baseline, 32.0f);
     }
 }
 

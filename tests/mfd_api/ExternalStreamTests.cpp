@@ -86,22 +86,39 @@ TEST(ExternalStreamRegistry, VisibleStreamSurvivesEveryObservationOrder)
         }
     }
 }
-TEST(ExternalStreamRegistry, VisibleStreamReplacesHiddenOnesWhenObservationCapacityIsFull)
+TEST(ExternalStreamRegistry, VisibleStreamInTheLastObservationSlotTakesAnEndpointFromHiddenStreams)
 {
+    // The registry tracks 64 stream ids per frame and hands out four endpoints.
+    constexpr int kObservedIdsPerFrame = 64;
+    constexpr int kHiddenOwners = 4;
     mfd::ExternalStreamRegistry registry;
     registry.BeginFrame();
     for (const char* hidden : {"a1", "a2", "a3", "a4"}) registry.Observe(StreamReticle(hidden), false);
     registry.Update();
     registry.EndFrame();
 
-    // Four retained hidden endpoints plus four new hidden ids fill the per-frame capacity.
+    // The four hidden endpoint owners, 59 other hidden ids and the visible stream fill the table
+    // exactly: the visible stream is still tracked and takes the endpoint of the last hidden owner.
     registry.BeginFrame();
-    for (const char* hidden : {"a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4"})
-        registry.Observe(StreamReticle(hidden), false);
+    for (const char* hidden : {"a1", "a2", "a3", "a4"}) registry.Observe(StreamReticle(hidden), false);
+    for (int index = 0; index < kObservedIdsPerFrame - kHiddenOwners - 1; ++index)
+        registry.Observe(StreamReticle("filler" + std::to_string(index)), false);
     registry.Observe(StreamReticle("shown"), true);
     registry.Update();
-    EXPECT_TRUE(Contains(ActiveStreamIds(registry), "shown"));
-    EXPECT_EQ(ActiveStreamIds(registry).size(), 4U);
+    const std::vector<std::string> withVisibleStream {"shown", "a1", "a2", "a3"};
+    EXPECT_EQ(ActiveStreamIds(registry), withVisibleStream);
+    registry.EndFrame();
+
+    // One more hidden id ahead of it leaves no slot for the visible stream: it is not tracked in
+    // that frame, loses its endpoint and the four hidden owners are active again.
+    registry.BeginFrame();
+    for (const char* hidden : {"a1", "a2", "a3", "a4"}) registry.Observe(StreamReticle(hidden), false);
+    for (int index = 0; index < kObservedIdsPerFrame - kHiddenOwners; ++index)
+        registry.Observe(StreamReticle("filler" + std::to_string(index)), false);
+    registry.Observe(StreamReticle("shown"), true);
+    registry.Update();
+    const std::vector<std::string> withoutVisibleStream {"a1", "a2", "a3", "a4"};
+    EXPECT_EQ(ActiveStreamIds(registry), withoutVisibleStream);
     registry.EndFrame();
 }
 TEST(ExternalStreamRegistry, SelectionBeyondFourVisibleStreamsIsDeterministicAndStable)

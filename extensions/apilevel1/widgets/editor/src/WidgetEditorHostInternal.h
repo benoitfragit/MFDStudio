@@ -10,6 +10,7 @@
  * @brief Internal validation helpers for the widget-editor DLL boundary.
  */
 
+#include "mfd/apilevel1/ContainerTypes.h"
 #include "mfd/apilevel1/widgets/WidgetEditorAbi.h"
 
 #include <imgui.h>
@@ -39,6 +40,49 @@ struct WidgetEditorDrawContext
  * @return `false` and leaves @p parent untouched when the id does not fit with its terminator.
  */
 [[nodiscard]] bool CopyWidgetParentChoice(std::string_view choice, char* parent, std::size_t capacity) noexcept;
+
+/**
+ * @brief Draws one row of the parent picker for a container id.
+ * @param index Position of the row among the choices; it scopes the ImGui id of the row.
+ * @param containerId Container id, shown verbatim.
+ * @param selected Whether the row is the current parent.
+ * @return `true` when the user picked the row.
+ * @note A container id may contain `##` or `###`. As an ImGui label it would lose the text after `##`
+ *       and take its item id from the text after `###` alone, so two containers could read the same
+ *       or share one item that cannot be picked. The row therefore never uses the id as a label.
+ */
+bool DrawWidgetParentChoice(std::size_t index, const std::string& containerId, bool selected);
+
+/**
+ * @brief Fills the placement fields of the inspector draft from the ownership edge of one widget.
+ * @param draft Host-owned draft kept between frames; only its eight placement fields are written.
+ * @param containers Containers of the Page that holds the widget.
+ * @param widgetId Exact widget instance id.
+ * @note A root widget has no ownership edge: the fields then take the defaults of
+ *       `ContainerChildPlacement`. The draft outlives the selection, so without that reset the first
+ *       parent given to a root widget would inherit the placement of the widget inspected before.
+ */
+inline void FillWidgetDraftPlacement(MfdWidgetEditorDraftV1& draft, const std::vector<ContainerDefinition>& containers,
+                                     const std::string_view widgetId)
+{
+    const ContainerChildPlacement rootPlacement {};
+    const ContainerChildPlacement* placement = &rootPlacement;
+    for (const ContainerDefinition& container : containers)
+    {
+        for (const ContainerChildPlacement& edge : container.children)
+        {
+            if (edge.kind == ContainerChildKind::Widget && edge.childId == widgetId) placement = &edge;
+        }
+    }
+    draft.resize_mode = static_cast<int32_t>(placement->resizeMode);
+    draft.horizontal_alignment = static_cast<int32_t>(placement->horizontalAlignment);
+    draft.vertical_alignment = static_cast<int32_t>(placement->verticalAlignment);
+    draft.row = placement->row;
+    draft.column = placement->column;
+    draft.row_span = placement->rowSpan;
+    draft.column_span = placement->columnSpan;
+    draft.render_order = placement->renderOrder;
+}
 
 /** @brief Draw the host text field and report a changed value only when the user commits. */
 bool DrawWidgetTextField(TextFieldBounds& bounds, const char* label, char* value, std::size_t capacity);

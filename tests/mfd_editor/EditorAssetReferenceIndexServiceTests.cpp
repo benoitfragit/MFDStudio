@@ -10,10 +10,12 @@
  */
 
 #include "EditorAssetReferenceIndexService.h"
+#include "internal/EditorAssetTreeScanBudget.h"
 
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -57,6 +59,21 @@ void WriteTextFile(const std::filesystem::path& path, const std::string& content
 void TouchFile(const std::filesystem::path& path)
 {
     WriteTextFile(path, "stub");
+}
+
+/** @brief Finds the scan error recorded for one file or folder, whatever its position in the sorted list. */
+const editor::AssetScanError* FindScanError(const editor::AssetReferenceIndex& index, const std::filesystem::path& file)
+{
+    const std::filesystem::path normalizedFile = std::filesystem::absolute(file).lexically_normal();
+    for (const editor::AssetScanError& error : index.errors)
+    {
+        if (error.file == normalizedFile)
+        {
+            return &error;
+        }
+    }
+
+    return nullptr;
 }
 
 const editor::ReticleReference* FindReference(const editor::AssetReferenceIndex& index,
@@ -464,4 +481,129 @@ TEST(AssetReferenceIndexServiceTests, BuildIndexAttributesWronglyTypedReticleFie
     EXPECT_EQ(index.errors.front().impact, editor::AssetScanErrorImpact::ReferencesMayBeIncomplete);
     EXPECT_NE(FindReference(index, editor::ReticleReferenceKind::PageReticleTemplate, validPageFile, "track", "track_box"),
               nullptr);
+}
+
+TEST(AssetTreeScanMeterTests, EntryBudgetAdmitsExactlyItsCountThenRefusesForGood)
+{
+    editor::internal::AssetTreeScanBudget budget;
+    budget.maxEntries = 3U;
+    editor::internal::AssetTreeScanMeter meter(budget);
+
+    EXPECT_TRUE(meter.VisitEntry());
+    EXPECT_TRUE(meter.VisitEntry());
+    EXPECT_TRUE(meter.VisitEntry());
+    EXPECT_FALSE(meter.VisitEntry());
+    EXPECT_FALSE(meter.VisitEntry());
+
+    budget.maxEntries = 0U;
+    editor::internal::AssetTreeScanMeter empty(budget);
+    EXPECT_FALSE(empty.VisitEntry()) << "a zero budget must stop the scan, not disable the bound";
+}
+
+TEST(AssetTreeScanMeterTests, JsonIsAdmittedUpToThePerFileAndTotalBudgets)
+{
+    using editor::internal::JsonScanVerdict;
+    editor::internal::AssetTreeScanBudget budget;
+    budget.maxJsonFileBytes = 100U;
+    budget.maxJsonBytes = 250U;
+    editor::internal::AssetTreeScanMeter meter(budget);
+
+    EXPECT_EQ(meter.AdmitJson(100U), JsonScanVerdict::Parse) << "the per-file bound is inclusive";
+    EXPECT_EQ(meter.AdmitJson(101U), JsonScanVerdict::SkipFile);
+    EXPECT_EQ(meter.AdmitJson(100U), JsonScanVerdict::Parse) << "a refused file must not consume the total";
+    EXPECT_EQ(meter.AdmitJson(51U), JsonScanVerdict::StopScan);
+    EXPECT_EQ(meter.AdmitJson(50U), JsonScanVerdict::Parse) << "the total bound is inclusive";
+    EXPECT_EQ(meter.AdmitJson(1U), JsonScanVerdict::StopScan);
+    EXPECT_EQ(meter.AdmitJson(0U), JsonScanVerdict::Parse);
+    EXPECT_EQ(meter.AdmitJson(std::numeric_limits<std::uintmax_t>::max()), JsonScanVerdict::SkipFile);
+}
+
+TEST(AssetReferenceIndexServiceTests, OversizedJsonIsReportedInsteadOfBeingParsed)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path oversizedWindow = assetRoot / "windows" / "oversized.json";
+    const std::filesystem::path smallWindow = assetRoot / "windows" / "small.json";
+    const std::filesystem::path pageFile = assetRoot / "pages" / "radar.json";
+    const std::string windowJson = R"({"title":"W","pages":["../pages/radar.json"]})";
+    constexpr std::size_t kFileBudgetBytes = 64U;
+    editor::internal::AssetTreeScanBudget budget;
+    budget.maxJsonFileBytes = kFileBudgetBytes;
+
+    // Valid JSON padded with whitespace: parsing it would succeed and list the page.
+    ASSERT_LE(windowJson.size(), kFileBudgetBytes) << "the unpadded window must fit the budget";
+    WriteTextFile(oversizedWindow, windowJson + std::string(kFileBudgetBytes, ' '));
+    WriteTextFile(smallWindow, windowJson);
+    WriteTextFile(pageFile, R"({"name":"Radar","staticReticles":[]})");
+
+    const editor::AssetReferenceIndex index =
+        editor::internal::BuildAssetReferenceIndex(editor::AssetReferenceIndexRequest {assetRoot}, budget);
+
+    const editor::AssetScanError* error = FindScanError(index, oversizedWindow);
+    ASSERT_NE(error, nullptr) << "the oversized file was parsed or silently skipped";
+    EXPECT_EQ(error->impact, editor::AssetScanErrorImpact::ReferencesMayBeIncomplete);
+    EXPECT_EQ(error->message, editor::internal::OversizedJsonScanMessage(budget));
+    ASSERT_EQ(index.pages.size(), 1U) << "only the window within the budget may contribute references";
+    EXPECT_EQ(index.pages.front().windowFile, std::filesystem::absolute(smallWindow).lexically_normal());
+    EXPECT_EQ(index.errors.size(), 1U) << "the rest of the tree is still scanned";
+}
+
+TEST(AssetReferenceIndexServiceTests, TreeAboveTheEntryBudgetYieldsAnIncompleteScanError)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    constexpr std::size_t kPageCount = 12U;
+    for (std::size_t page = 0U; page < kPageCount; ++page)
+    {
+        WriteTextFile(assetRoot / ("page_" + std::to_string(page) + ".json"),
+                      R"({"name":"P)" + std::to_string(page) +
+                          R"(","staticReticles":[{"id":"r","template":"missing"}]})");
+    }
+    editor::internal::AssetTreeScanBudget budget;
+    budget.maxEntries = 5U;
+
+    const editor::AssetReferenceIndex index =
+        editor::internal::BuildAssetReferenceIndex(editor::AssetReferenceIndexRequest {assetRoot}, budget);
+
+    const editor::AssetScanError* error = FindScanError(index, assetRoot);
+    ASSERT_NE(error, nullptr) << "a truncated scan must say that references may be missing";
+    EXPECT_EQ(error->impact, editor::AssetScanErrorImpact::ReferencesMayBeIncomplete);
+    EXPECT_EQ(error->message, editor::internal::StoppedScanMessage(budget));
+    // One missing-template entry per parsed page: the scan read no more files than its budget.
+    EXPECT_EQ(index.missingAssets.size(), budget.maxEntries);
+
+    budget.maxEntries = 0U;
+    const editor::AssetReferenceIndex unread =
+        editor::internal::BuildAssetReferenceIndex(editor::AssetReferenceIndexRequest {assetRoot}, budget);
+    EXPECT_NE(FindScanError(unread, assetRoot), nullptr);
+    EXPECT_TRUE(unread.missingAssets.empty());
+
+    budget.maxEntries = kPageCount;
+    const editor::AssetReferenceIndex complete =
+        editor::internal::BuildAssetReferenceIndex(editor::AssetReferenceIndexRequest {assetRoot}, budget);
+    EXPECT_TRUE(complete.errors.empty()) << "a tree that exactly fits its budget is scanned completely";
+    EXPECT_EQ(complete.missingAssets.size(), kPageCount);
+}
+
+TEST(AssetReferenceIndexServiceTests, TotalJsonBudgetStopsTheScanWithAnIncompleteScanError)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::string pageJson = R"({"name":"Page","staticReticles":[{"id":"r","template":"missing"}]})";
+    constexpr std::size_t kPageCount = 6U;
+    for (std::size_t page = 0U; page < kPageCount; ++page)
+    {
+        WriteTextFile(assetRoot / ("page_" + std::to_string(page) + ".json"), pageJson);
+    }
+    editor::internal::AssetTreeScanBudget budget;
+    budget.maxJsonBytes = 2U * pageJson.size() + 1U;
+
+    const editor::AssetReferenceIndex index =
+        editor::internal::BuildAssetReferenceIndex(editor::AssetReferenceIndexRequest {assetRoot}, budget);
+
+    const editor::AssetScanError* error = FindScanError(index, assetRoot);
+    ASSERT_NE(error, nullptr);
+    EXPECT_EQ(error->impact, editor::AssetScanErrorImpact::ReferencesMayBeIncomplete);
+    EXPECT_EQ(error->message, editor::internal::StoppedScanMessage(budget));
+    EXPECT_EQ(index.missingAssets.size(), 2U) << "two pages fit the total budget, the third stops the scan";
 }

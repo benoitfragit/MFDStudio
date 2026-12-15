@@ -82,7 +82,11 @@ struct DynamicReticleHandle
  * @brief Partial update of the line decorations of one text primitive.
  *
  * @note Each flag is independent: an absent flag keeps the current runtime value, so enabling one
- * decoration never resets the others. The patch is ignored by primitives that are not text.
+ * decoration never resets the others.
+ * @note Only `text` primitives take decorations; a `time` primitive does not. On any other
+ * primitive the flags are not applied and never count as an applied change: the other fields of
+ * the same patch still apply, but a reticle update whose patch applies nothing at all is a failed
+ * command, which rolls back its transactional batch.
  */
 struct TextDecorationPatch
 {

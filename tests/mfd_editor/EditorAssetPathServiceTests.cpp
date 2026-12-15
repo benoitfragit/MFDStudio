@@ -44,6 +44,12 @@ public:
 private:
     std::filesystem::path path_;
 };
+
+/** @brief Lexical test for a drive or filesystem root, which a global rename must never scan. */
+bool IsFilesystemRoot(const std::filesystem::path& directory)
+{
+    return !directory.empty() && directory == directory.root_path();
+}
 } // namespace
 
 TEST(EditorAssetPathServiceTests, ConfiguredAssetDirectoryStripsLeadingAssetRootPrefix)
@@ -166,4 +172,64 @@ TEST(EditorAssetPathServiceTests, RenameScanRootDoesNotAdoptUnrelatedWindowTree)
     const editor::EditorAssetPathService service;
 
     EXPECT_EQ(service.ResolveRenameScanRoot(foreignPage, windowFile), service.ResolveAssetRootForPath(foreignPage));
+}
+
+TEST(EditorAssetPathServiceTests, RenameScanRootNeverUsesTheFilesystemRootHoldingTheWindow)
+{
+    // Lexical paths only: nothing is created at the filesystem root.
+    const std::filesystem::path windowFile = "/main.json";
+    const std::filesystem::path pageFile = "/pages/radar.json";
+
+    const editor::EditorAssetPathService service;
+    const std::filesystem::path scanRoot = service.ResolveRenameScanRoot(pageFile, windowFile);
+
+    EXPECT_FALSE(IsFilesystemRoot(scanRoot)) << scanRoot.string();
+    EXPECT_EQ(scanRoot, service.ResolveAssetRootForPath(pageFile));
+}
+
+TEST(EditorAssetPathServiceTests, RenameScanRootNeverUsesTheFilesystemRootAboveAWindowsFolder)
+{
+    const std::filesystem::path windowFile = "/windows/main.json";
+    const std::filesystem::path pageFile = "/pages/radar.json";
+    const std::filesystem::path templateFile = "/reticles/cross.json";
+
+    const editor::EditorAssetPathService service;
+
+    for (const std::filesystem::path& authoredFile : {pageFile, templateFile, windowFile})
+    {
+        const std::filesystem::path scanRoot = service.ResolveRenameScanRoot(authoredFile, windowFile);
+        EXPECT_FALSE(IsFilesystemRoot(scanRoot)) << authoredFile.string() << " -> " << scanRoot.string();
+        EXPECT_EQ(scanRoot, service.ResolveAssetRootForPath(authoredFile));
+    }
+}
+
+TEST(EditorAssetPathServiceTests, RenameScanRootNeverUsesADriveRoot)
+{
+    // On Windows these name the root of drive X; elsewhere they are ordinary relative paths. The
+    // property holds for both grammars: the scanned tree is never a root.
+    const editor::EditorAssetPathService service;
+
+    for (const char* windowFile : {"X:/main.json", "X:/windows/main.json", "X:/Windows/main.json"})
+    {
+        const std::filesystem::path scanRoot = service.ResolveRenameScanRoot("X:/pages/radar.json", windowFile);
+        EXPECT_FALSE(IsFilesystemRoot(scanRoot)) << windowFile << " -> " << scanRoot.string();
+    }
+}
+
+TEST(EditorAssetPathServiceTests, RenameScanRootSkipsAConfiguredAssetDirectoryThatIsAFilesystemRoot)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path projectRoot = tempDir.Path() / "my_mfd";
+    const std::filesystem::path windowFile = projectRoot / "windows" / "main.json";
+    const std::filesystem::path pageFile = projectRoot / "pages" / "radar.json";
+
+    const editor::EditorAssetPathService service("/");
+    ASSERT_TRUE(IsFilesystemRoot(service.ConfiguredAssetDirectory()));
+
+    // The window authoring tree is the next rule, and it is a real folder.
+    EXPECT_EQ(service.ResolveRenameScanRoot(pageFile, windowFile),
+              std::filesystem::absolute(projectRoot).lexically_normal());
+    // With no other candidate the rename gets no tree to scan rather than the whole filesystem.
+    EXPECT_TRUE(service.ResolveRenameScanRoot("/pages/radar.json", "/windows/main.json").empty());
+    EXPECT_TRUE(service.ResolveRenameScanRoot({}, windowFile).empty());
 }

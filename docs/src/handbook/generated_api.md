@@ -256,7 +256,13 @@ Allocation behavior stays explicit:
 - text getters return `std::string_view`
 - an exposed `text` primitive (`TextHandle`) offers `SetBoxed`, `SetCrossed`,
   `SetUnderlined` and `SetStruckThrough`. Each setter sends only its own flag:
-  the other decorations keep their authored or last published value
+  the other decorations keep their authored or last published value. Known
+  limitation of the `ui.SubmitLatest(...)` path for a **dynamic** reticle: when
+  a frame is still waiting in `LatestBatchPublisher` (worker busy or previous
+  send failed) and a newer frame updates the same reticle, only the stream
+  controls of the waiting frame are kept, so a value sent once (a decoration
+  flag, a text, a color) can be lost and is not sent again until it changes,
+  whereas a position sent every frame recovers
 - point-list getters return `const std::vector<mfd::Vec2>&`
 - copy into an owning container only if you must keep the value after a later
   mutating call on the same handle

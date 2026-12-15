@@ -121,6 +121,51 @@ std::vector<std::filesystem::path> NormalizeWatchedFiles(std::vector<std::filesy
     return files;
 }
 
+std::vector<std::filesystem::path> MergeWatchedAssetRevisions(mfd::AssetFileRevisions& known,
+                                                              mfd::AssetFileRevisions captured,
+                                                              std::vector<std::filesystem::path> watchedFiles,
+                                                              const bool replaceDocument)
+{
+    if (replaceDocument)
+    {
+        // Keep the actual loader inputs watched even if the file layout discovered afterwards missed one.
+        watchedFiles.reserve(watchedFiles.size() + captured.size());
+        for (const auto& entry : captured)
+        {
+            watchedFiles.push_back(entry.first);
+        }
+        known = std::move(captured);
+    }
+    else
+    {
+        // A save or a rename updates only the files it wrote, not the other loaded JSON assets.
+        for (auto& entry : captured)
+        {
+            known.insert_or_assign(entry.first, std::move(entry.second));
+        }
+    }
+
+    watchedFiles = NormalizeWatchedFiles(std::move(watchedFiles));
+    for (auto revision = known.begin(); revision != known.end();)
+    {
+        if (std::binary_search(watchedFiles.begin(), watchedFiles.end(), revision->first))
+        {
+            ++revision;
+        }
+        else
+        {
+            revision = known.erase(revision);
+        }
+    }
+
+    return watchedFiles;
+}
+
+void ForgetAssetRevisionsAfterReportedChange(mfd::AssetFileRevisions& known) noexcept
+{
+    known.clear();
+}
+
 AssetFileSurveillance::AssetFileSurveillance(AssetFileProbe& probe) noexcept : probe_(probe)
 {
 }

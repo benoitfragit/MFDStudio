@@ -18,6 +18,7 @@
 
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -584,6 +585,40 @@ TEST(EditorApplicationInternalTests, GlyphStrokeEditUpdatesMatchingInstancesAndU
     EXPECT_EQ(instanceLabel.useStrokeThickness, true);
 }
 
+TEST(EditorApplicationInternalTests, TextAndTimePrimitivesGetGlyphStrokeControlsNeverTheGenericThicknessField)
+{
+    mfd::Primitive label;
+    label.type = mfd::PrimitiveType::Text;
+    label.geometry = mfd::TextGeometry {};
+    const bool* labelStroke = editor::app::FindGlyphStrokeFlag(label);
+    ASSERT_NE(labelStroke, nullptr);
+    EXPECT_FALSE(*labelStroke);
+
+    mfd::Primitive clock;
+    clock.type = mfd::PrimitiveType::Time;
+    clock.geometry = mfd::TimeGeometry {};
+    const bool* clockStroke = editor::app::FindGlyphStrokeFlag(clock);
+    ASSERT_NE(clockStroke, nullptr) << "a time primitive must not fall back to the generic Thickness field";
+    EXPECT_FALSE(*clockStroke);
+    std::get<mfd::TimeGeometry>(clock.geometry).useStrokeThickness = true;
+    EXPECT_TRUE(*editor::app::FindGlyphStrokeFlag(clock));
+    std::get<mfd::TextGeometry>(label.geometry).useStrokeThickness = true;
+    EXPECT_TRUE(*editor::app::FindGlyphStrokeFlag(label));
+
+    // Every other primitive keeps the generic Thickness field as its only thickness editor.
+    const std::vector<mfd::PrimitiveGeometry> strokedShapes {
+        mfd::LineGeometry {}, mfd::CircleGeometry {}, mfd::RingGeometry {}, mfd::RectangleGeometry {},
+        mfd::EllipseGeometry {}, mfd::SquareGeometry {}, mfd::DiamondGeometry {}, mfd::TriangleGeometry {},
+        mfd::PolylineGeometry {}, mfd::BezierGeometry {}, mfd::ArcGeometry {}, mfd::ImageGeometry {},
+        mfd::ExternalStreamGeometry {}};
+    for (const mfd::PrimitiveGeometry& geometry : strokedShapes)
+    {
+        mfd::Primitive shape;
+        shape.geometry = geometry;
+        EXPECT_EQ(editor::app::FindGlyphStrokeFlag(shape), nullptr) << "geometry alternative " << geometry.index();
+    }
+}
+
 TEST(EditorApplicationInternalTests, UndoPreservesDraftsOnlyOnSurvivingPagesOfTheSameWindow)
 {
     editor::app::PageInspectorDrafts drafts;
@@ -623,6 +658,71 @@ TEST(EditorApplicationInternalTests, UndoRestoresWidgetVisualTargetAndDeferredRe
     ASSERT_TRUE(next);
     EXPECT_EQ(next->widgetVisual.templateId, "Visual_B");
     EXPECT_TRUE(next->widgetVisual.renames.empty());
+}
+
+TEST(EditorApplicationInternalTests, GlobalRenameLeavesNoUndoAndNoRedoStepBehind)
+{
+    editor::UndoHistory<editor::app::UndoSnapshot> history;
+    editor::app::UndoSnapshot beforeEdit;
+    beforeEdit.loaded.window.title = "before the edit";
+    history.Record(beforeEdit);
+    history.Record(beforeEdit);
+    editor::app::UndoSnapshot current;
+    ASSERT_TRUE(history.Undo(current).has_value());
+    ASSERT_TRUE(history.CanUndo());
+    ASSERT_TRUE(history.CanRedo());
+
+    editor::app::DiscardHistoryAfterGlobalRename(history);
+
+    // Either stack would restore the names, template ids and template files that the rename replaced.
+    EXPECT_FALSE(history.CanUndo());
+    EXPECT_FALSE(history.CanRedo());
+    EXPECT_FALSE(history.Undo(current).has_value());
+    EXPECT_FALSE(history.Redo(current).has_value());
+}
+
+TEST(EditorApplicationInternalTests, PageRenamePlanIsKeptUntilTheReviewedRequestChanges)
+{
+    using editor::app::IsRenamePlanCurrent;
+    const editor::RenamePageRequest reviewed {2, "Tactical", "project/assets"};
+
+    EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenamePageRequest> {}, reviewed))
+        << "a popup that just opened has no plan yet";
+    EXPECT_TRUE(IsRenamePlanCurrent(std::optional<editor::RenamePageRequest> {reviewed}, reviewed))
+        << "an unchanged request must not scan the asset tree again";
+
+    editor::RenamePageRequest otherPage = reviewed;
+    otherPage.pageIndex = 3;
+    editor::RenamePageRequest otherName = reviewed;
+    otherName.newPageName = "Tactical2";
+    editor::RenamePageRequest otherRoot = reviewed;
+    otherRoot.assetsRoot = "project";
+    for (const editor::RenamePageRequest& changed : {otherPage, otherName, otherRoot})
+    {
+        EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenamePageRequest> {reviewed}, changed));
+    }
+}
+
+TEST(EditorApplicationInternalTests, ReticleRenamePlanIsKeptUntilTheReviewedRequestChanges)
+{
+    using editor::app::IsRenamePlanCurrent;
+    const editor::RenameReticleRequest reviewed {"track_box", "threat_box", "project/assets", true};
+
+    EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenameReticleRequest> {}, reviewed));
+    EXPECT_TRUE(IsRenamePlanCurrent(std::optional<editor::RenameReticleRequest> {reviewed}, reviewed));
+
+    editor::RenameReticleRequest otherTemplate = reviewed;
+    otherTemplate.oldTemplateId = "cursor";
+    editor::RenameReticleRequest otherName = reviewed;
+    otherName.newTemplateId = "threat_box2";
+    editor::RenameReticleRequest otherRoot = reviewed;
+    otherRoot.assetsRoot = "project";
+    editor::RenameReticleRequest logicalOnly = reviewed;
+    logicalOnly.renameTemplateFile = false;
+    for (const editor::RenameReticleRequest& changed : {otherTemplate, otherName, otherRoot, logicalOnly})
+    {
+        EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenameReticleRequest> {reviewed}, changed));
+    }
 }
 
 TEST(EditorApplicationInternalTests, ApplyingEditedWidgetVisualDropsBindingsToDeletedPrimitives)
@@ -750,7 +850,7 @@ TEST(EditorApplicationInternalTests, ErasingOneTemplatePrimitiveKeepsNeighboursO
     EXPECT_TRUE(sole.primitives.empty());
 }
 
-TEST(EditorApplicationInternalTests, TemplateTextDecorationReachesMaterializedInstancesAndUndoRestoresIt)
+TEST(EditorApplicationInternalTests, TemplateTextDecorationReachesMaterializedInstancesButNotInlineReticles)
 {
     mfd::MfdDocument document;
     mfd::ReticleGroup source;
@@ -769,8 +869,6 @@ TEST(EditorApplicationInternalTests, TemplateTextDecorationReachesMaterializedIn
     page.strobes.emplace_back().reticle = mfd::InstantiateReticle(source, "strobe", {}, {});
     page.staticReticles.push_back(source); // Inline reticle with the same primitive ids.
     std::swap(page.staticReticles[0].primitives[0], page.staticReticles[0].primitives[1]);
-    editor::UndoHistory<mfd::MfdDocument> history;
-    history.Record(document);
 
     const mfd::TextDecoration requested {true, false, true, false};
     editor::app::ApplyTemplateTextDecoration(document, source, 0U, requested);
@@ -781,15 +879,6 @@ TEST(EditorApplicationInternalTests, TemplateTextDecorationReachesMaterializedIn
     EXPECT_EQ(std::get<mfd::TextGeometry>(page.staticReticles[1].primitives[0].geometry).decoration,
               mfd::TextDecoration {})
         << "an inline reticle is not an instance of the template";
-
-    const auto previous = history.Undo(document);
-    ASSERT_TRUE(previous.has_value());
-    EXPECT_EQ(std::get<mfd::TextGeometry>(previous->pages[0].strobes[0].reticle.primitives[0].geometry).decoration,
-              mfd::TextDecoration {});
-    const auto next = history.Redo(*previous);
-    ASSERT_TRUE(next.has_value());
-    EXPECT_EQ(std::get<mfd::TextGeometry>(next->pages[0].strobes[0].reticle.primitives[0].geometry).decoration,
-              requested);
 
     // A time primitive carries no decoration: the request changes neither it nor the text beside it.
     const mfd::TextDecoration other {false, true, false, true};

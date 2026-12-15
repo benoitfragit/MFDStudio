@@ -72,6 +72,51 @@ void WriteTextFile(const std::filesystem::path& path, const std::string_view con
     stream << content;
     stream.close();
 }
+
+/**
+ * @brief Writes a one-page document whose static reticle "label_instance" is made of one text element.
+ * @param folder Empty test folder receiving `pages.json` and `reticles/label.json`.
+ * @param textElementJson JSON object of the text element.
+ * @return Path of the pages file to load.
+ */
+std::filesystem::path WriteDocumentWithTextElement(const std::filesystem::path& folder,
+                                                   const std::string& textElementJson)
+{
+    WriteTextFile(folder / "reticles" / "label.json",
+                  R"json({ "id": "label", "elements": [)json" + textElementJson + "] }");
+
+    const std::filesystem::path pagesFile = folder / "pages.json";
+    WriteTextFile(pagesFile,
+                  R"json({
+  "reticleLibraryFolder": "reticles",
+  "pages": [
+    {
+      "name": "Main",
+      "layers": [
+        { "id": "default" }
+      ],
+      "staticReticles": [
+        { "id": "label_instance", "template": "label", "layerId": "default" }
+      ]
+    }
+  ]
+})json");
+    return pagesFile;
+}
+
+/** @brief Expects both maps to record the same files with the same write time, size and fingerprint. */
+void ExpectSameRevisions(const mfd::AssetFileRevisions& actual, const mfd::AssetFileRevisions& expected)
+{
+    ASSERT_EQ(actual.size(), expected.size());
+    for (const auto& [path, revision] : expected)
+    {
+        const auto recorded = actual.find(path);
+        ASSERT_NE(recorded, actual.end()) << path.string();
+        EXPECT_TRUE(recorded->second.writeTime == revision.writeTime) << path.string();
+        EXPECT_EQ(recorded->second.size, revision.size) << path.string();
+        EXPECT_EQ(recorded->second.fingerprint, revision.fingerprint) << path.string();
+    }
+}
 } // namespace
 
 TEST(JsonLoaderTests, AcceptsJsonFileAtByteBudgetAndRejectsBoundaryPlusOne)
@@ -100,12 +145,11 @@ TEST(JsonLoaderTests, AuthoringRevisionCaptureIsTransactionalAndUsesRawBytes)
     TemporaryFolder workspace;
     const auto window = workspace.Path() / "window.json";
     const auto page = workspace.Path() / "page.json";
+    const auto addedPage = workspace.Path() / "added.json";
     std::filesystem::create_directories(workspace.Path() / "reticles");
-    const std::string windowBytes =
-        R"json({ "reticleLibraryFolder": "reticles", "pages": ["page.json"] })json";
     const std::string pageBytes =
         R"json({ "name": "Main", "layers": [{ "id": "default" }] })json" "\r\n";
-    WriteTextFile(window, windowBytes);
+    WriteTextFile(window, R"json({ "reticleLibraryFolder": "reticles", "pages": ["page.json"] })json");
     WriteTextFile(page, pageBytes);
 
     mfd::AssetFileRevisions revisions;
@@ -117,10 +161,19 @@ TEST(JsonLoaderTests, AuthoringRevisionCaptureIsTransactionalAndUsesRawBytes)
     EXPECT_EQ(revisions.at(page).size, pageBytes.size());
     EXPECT_EQ(revisions.at(page).fingerprint, expected.fingerprint);
 
+    // The failing reload reads a rewritten Window and an added valid page before it reaches the
+    // broken page: revisions written straight into the caller's map would show at least one of them.
+    const mfd::AssetFileRevisions committed = revisions;
+    WriteTextFile(window,
+                  R"json({ "reticleLibraryFolder": "reticles", "pages": ["added.json", "page.json"] })json");
+    WriteTextFile(addedPage, R"json({ "name": "Added", "layers": [{ "id": "default" }] })json");
     WriteTextFile(page, "{");
     EXPECT_THROW(loader.LoadWindowConfigurationForAuthoring(window, revisions), std::runtime_error);
-    ASSERT_EQ(revisions.size(), 2U);
-    EXPECT_EQ(revisions.at(page).fingerprint, expected.fingerprint);
+    ExpectSameRevisions(revisions, committed);
+
+    mfd::AssetFileRevisions neverLoaded;
+    EXPECT_THROW(loader.LoadWindowConfigurationForAuthoring(window, neverLoaded), std::runtime_error);
+    EXPECT_TRUE(neverLoaded.empty()) << "a failed load must not publish the files it read before failing";
 }
 
 TEST(JsonLoaderTests, WindowApiLevelDefaultsToLegacyAndAcceptsSupportedLevels)
@@ -486,6 +539,62 @@ TEST(JsonLoaderTests, LoadDocumentParsesTextAndTimeAlignmentFields)
     const auto& strobeTimeGeometry = std::get<mfd::TimeGeometry>(page.strobes.front().reticle.primitives[1].geometry);
     EXPECT_EQ(strobeTextGeometry.align, mfd::Align::Left);
     EXPECT_EQ(strobeTimeGeometry.align, mfd::Align::Right);
+}
+
+TEST(JsonLoaderTests, LoadDocumentParsesTextDecorationFlagsAndDisablesAbsentOnes)
+{
+    TemporaryFolder workspace;
+    const std::filesystem::path pagesFile = WriteDocumentWithTextElement(
+        workspace.Path(),
+        R"json({
+  "id": "caption",
+  "type": "text",
+  "text": "LOCK",
+  "boxed": true,
+  "underlined": false,
+  "struckThrough": true
+})json");
+
+    mfd::JsonLoader loader;
+    const mfd::MfdDocument document = loader.LoadDocument(pagesFile);
+    ASSERT_EQ(document.pages.size(), 1U);
+    ASSERT_EQ(document.pages.front().staticReticles.size(), 1U);
+    ASSERT_EQ(document.pages.front().staticReticles.front().primitives.size(), 1U);
+    const auto& text =
+        std::get<mfd::TextGeometry>(document.pages.front().staticReticles.front().primitives.front().geometry);
+    EXPECT_TRUE(text.decoration.boxed);
+    EXPECT_FALSE(text.decoration.crossed) << "an absent flag is disabled";
+    EXPECT_FALSE(text.decoration.underlined);
+    EXPECT_TRUE(text.decoration.struckThrough);
+}
+
+TEST(JsonLoaderTests, LoadDocumentRejectsTextDecorationFlagThatIsNotABoolean)
+{
+    for (const char* key : {"boxed", "crossed", "underlined", "struckThrough"})
+    {
+        for (const char* value : {"1", "\"true\"", "null"})
+        {
+            TemporaryFolder workspace;
+            const std::string textElement = std::string(R"json({ "id": "caption", "type": "text", "text": "LOCK", ")json") +
+                                            key + "\": " + value + " }";
+            const std::filesystem::path pagesFile = WriteDocumentWithTextElement(workspace.Path(), textElement);
+
+            mfd::JsonLoader loader;
+            try
+            {
+                loader.LoadDocument(pagesFile);
+                ADD_FAILURE() << "Expected " << textElement << " to be rejected";
+            }
+            catch (const std::runtime_error& exception)
+            {
+                const std::string message = exception.what();
+                const std::string expectedRule = std::string("Text decoration '") + key + "' must be a boolean";
+                EXPECT_NE(message.find(expectedRule), std::string::npos) << message;
+                EXPECT_NE(message.find((workspace.Path() / "reticles" / "label.json").string()), std::string::npos)
+                    << message;
+            }
+        }
+    }
 }
 
 TEST(JsonLoaderTests, LoadDocumentRejectsUnknownDefaultBlinkType)

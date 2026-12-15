@@ -323,6 +323,8 @@ non-regression**, avec citation des lignes ou zones de code lorsque c'est possib
 - toute revue demandant des correctifs doit etre suivie de correctifs minimaux, defensifs et testes, sans elargir l'API sans necessite
 - toute revue touchant au runtime doit proposer ou ajouter des tests anti-freeze, anti-NaN/Inf, anti-entrees non bornees et des tests de non-regression adaptes
 - la reponse de revue doit commencer par les findings, pas par un resume general
+- avant toute revue et avant tout commit, relire `docs/src/dev/review-checklist.md` ; chaque finding confirme
+  y ajoute ou precise une verification, dans la meme pull request que son correctif
 
 ---
 

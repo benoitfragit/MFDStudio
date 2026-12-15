@@ -133,11 +133,23 @@ container, so the instance still lands under the pointer. A Linear or Grid targe
 places the instance itself and the drop point is not used. Each placement is one
 Undo step.
 
-A drop either inserts the instance at the drop point or changes nothing. When the
-point cannot be honoured under the Page root, a Canvas or an Overlay (for example
-a position outside the authored coordinate range, or a layout that cannot be
-evaluated), no instance is created, the selection and the Undo history are left
-as they were, and the status bar gives the reason.
+A drop either inserts the instance at the drop point or changes nothing. Under the
+Page root, a Canvas or an Overlay the editor resolves the layout again after the
+move and accepts the drop only when the instance center is on the point: within
+0.00001 Page unit on each axis, a tolerance multiplied by the largest coordinate
+involved when that coordinate exceeds one unit. When the point cannot be honoured
+(for example a position outside the authored coordinate range, or a layout that
+cannot be evaluated), no instance is created, the selection and the Undo history
+are left as they were, and the status bar gives the reason.
+
+Some targets move with their content: a fit-content Canvas placed by a Linear or
+Grid parent, a proportional chain under a fit-content ancestor, or a scroll offset
+authored beyond the current content. Moving the instance then moves, resizes or
+scrolls the target as well, so the first move can miss the drop point. The editor
+repeats the move by the remaining distance, at most four times. If the instance is
+still off the point, for instance because the target follows it as far as it moves,
+the drop is refused like any other point that cannot be honoured. **Place on Page**
+still inserts into such a target; set the position afterwards in the inspector.
 
 Widget Studio initially fits the selected widget, then keeps an independent camera:
 the wheel zooms around the pointer, right-drag pans, and the recenter button fits the
@@ -260,6 +272,27 @@ rejects activation or opening a widget-bearing document before replacing live
 state. Container-only assets do not require a widget DLL. Rebuild the shared SDK
 for widget C++ APIs; previously distributed editors cannot be patched to preserve
 unknown widget fields, so do not save widget assets with old editors.
+
+The widget editor facade (`WidgetEditorAbi.h`) grew without changing its ABI
+version, which stays 1. Three members were appended as optional
+`struct_size`-guarded tails: the `begin_section` and `parent_picker` callbacks at
+the end of `MfdWidgetEditorUiV1`, and the `parent_type` field at the end of
+`MfdWidgetEditorDraftV1`. `mfd_editor_widgets_api1.dll` uses a tail only when the
+`struct_size` it receives covers it and, for a callback, when the pointer is set:
+
+| Tail | Host that provides it | Host built before it |
+| --- | --- | --- |
+| `begin_section` | Host-themed collapsible sections; **Shared definition** is a section that starts collapsed | Each section caption is plain text and its fields are always shown; the shared definition opens with the **Edit shared definition** checkbox |
+| `parent_picker` | **Parent** is picked from the Page root and the existing containers | The parent id is typed in **Parent (empty = root)** |
+| `parent_type` | Placement fields follow the type of the parent container | The type is unknown, as when the host reports `MFD_WIDGET_EDITOR_PARENT_TYPE_UNKNOWN`: every placement field is shown and Position X/Y stays editable |
+
+An older editor therefore remains binary compatible with the current extension
+DLL and receives the same controls as a flat list under text captions. A UI table
+or a draft shorter than its first published layout is rejected: `draw` returns 0
+and draws nothing. In the other direction, an extension DLL built before these
+tails accepts the larger structures of the current editor, never calls the two
+callbacks and never reads `parent_type`, so it draws its former flat inspector
+with a typed parent.
 
 Import checks actual Page content both when planning and executing. Widget-only
 Pages require LEVEL 1; missing/unknown/corrupt definitions, escaping paths,

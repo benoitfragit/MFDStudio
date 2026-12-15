@@ -85,9 +85,12 @@ public:
      * @return In order: the nearest ancestor named `assets`; the configured asset root when it
      * contains @p authoredFile; the authoring tree of @p windowFile (the parent of a `windows`
      * folder, otherwise the window folder) when it contains @p authoredFile; otherwise
-     * `ResolveAssetRootForPath(authoredFile)`.
+     * `ResolveAssetRootForPath(authoredFile)`. Never a drive or filesystem root: such a candidate is
+     * skipped, and the result is empty when no other candidate remains.
      * @note User asset trees are not required to live in a folder named `assets`. Falling back to the
      * repository demo tree for such files made every global rename refuse with an outside-root error.
+     * @note The rename scans the returned tree recursively, so a window stored at a drive root, or in a
+     * `windows` folder directly below it, must not make the whole drive the scanned tree.
      */
     [[nodiscard]] std::filesystem::path ResolveRenameScanRoot(const std::filesystem::path& authoredFile,
                                                               const std::filesystem::path& windowFile) const;

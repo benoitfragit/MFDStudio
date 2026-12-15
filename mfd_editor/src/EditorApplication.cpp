@@ -9,6 +9,7 @@
 #include "mfd/apilevel1/ContainerLayoutEngine.h"
 #include "mfd/apilevel1/widgets/WidgetVisuals.h"
 #include "mfd/apilevel1/ContainerGizmoAdapter.h"
+#include "internal/EditorAssetSurveillance.h"
 #include "internal/EditorFileCommit.h"
 
 /**
@@ -241,6 +242,8 @@ constexpr const char* kRecentWindowsFileName = "examples/demo/assets/.editor_rec
 // Each poll collects the previous background surveillance cycle and schedules the next one.
 // Large collections and slow filesystem operations may take several polls.
 constexpr float kAssetWatchPollSeconds = 1.0f;
+/** @brief Refusal shown when a delete request targets a template primitive that no longer resolves. */
+constexpr const char* kNoLibraryPrimitiveToDelete = "Select one primitive of the open reticle template to delete it.";
 
 enum class DroppedJsonDocumentKind
 {
@@ -1840,7 +1843,7 @@ int EditorApplication::Run()
             // Non-blocking: the watcher's worker thread owns every filesystem access.
             if (HasOpenWindow() && !anyPromptPending && assetWatcher_.DetectExternalChange())
             {
-                workflowState_.externalReloadPromptPending = true;
+                ReportExternalAssetChange();
             }
         }
 
@@ -2045,45 +2048,17 @@ std::vector<std::filesystem::path> EditorApplication::CollectWatchedAssetFiles()
 
 void EditorApplication::RearmAssetWatcher(mfd::AssetFileRevisions revisions, const bool replaceDocument)
 {
-    auto files = CollectWatchedAssetFiles();
-    for (auto& file : files)
-    {
-        file = file.lexically_normal();
-    }
-    if (replaceDocument)
-    {
-        // Include actual loader inputs even if subsequent file-layout discovery missed a deleted file.
-        for (const auto& entry : revisions)
-        {
-            files.push_back(entry.first);
-        }
-        assetRevisions_ = std::move(revisions);
-    }
-    else
-    {
-        // A rename updates only its written files, not unrelated loaded JSON assets.
-        for (auto& entry : revisions)
-        {
-            assetRevisions_.insert_or_assign(entry.first, std::move(entry.second));
-        }
-    }
-
-    std::sort(files.begin(), files.end());
-    files.erase(std::unique(files.begin(), files.end()), files.end());
-    for (auto it = assetRevisions_.begin(); it != assetRevisions_.end();)
-    {
-        if (!std::binary_search(files.begin(), files.end(), it->first))
-        {
-            it = assetRevisions_.erase(it);
-        }
-        else
-        {
-            ++it;
-        }
-    }
-
+    std::vector<std::filesystem::path> files = editor::internal::MergeWatchedAssetRevisions(
+        assetRevisions_, std::move(revisions), CollectWatchedAssetFiles(), replaceDocument);
     assetWatcher_.Watch(std::move(files), assetRevisions_);
     assetWatchAccumulatorSeconds_ = 0.0f;
+}
+
+void EditorApplication::ReportExternalAssetChange()
+{
+    // Whatever the user answers, the revisions held so far no longer describe the disk.
+    editor::internal::ForgetAssetRevisionsAfterReportedChange(assetRevisions_);
+    workflowState_.externalReloadPromptPending = true;
 }
 
 void EditorApplication::Undo()
@@ -2497,19 +2472,25 @@ void EditorApplication::DeleteSelection()
         return;
     }
 
-    if (documentState_.selection.kind == SelectionKind::LibraryPrimitive)
+    // Reticle Studio: the tested table alone decides between the focused primitive and its template.
+    const bool hasSelectedLibraryPrimitive =
+        SelectedLibraryReticle() != nullptr && SelectedLibraryPrimitive() != nullptr;
+    switch (editor::app::ResolveLibraryDeleteTarget(documentState_.selection.kind, hasSelectedLibraryPrimitive))
     {
+    case editor::app::LibraryDeleteTarget::Primitive:
         DeleteSelectedLibraryPrimitive();
         return;
-    }
-
-    if (documentState_.selection.kind == SelectionKind::LibraryReticle)
-    {
+    case editor::app::LibraryDeleteTarget::Reticle:
         DeleteSelectedLibraryReticle();
         return;
+    case editor::app::LibraryDeleteTarget::None:
+        break;
     }
 
-    RebuildStatus("Select a page, container, page reticle, page strobe, library reticle, or primitive to delete it.", true);
+    RebuildStatus(documentState_.selection.kind == SelectionKind::LibraryPrimitive
+                      ? kNoLibraryPrimitiveToDelete
+                      : "Select a page, container, page reticle, page strobe, library reticle, or primitive to delete it.",
+                  true);
 }
 
 void EditorApplication::HandleDroppedFiles()
@@ -2615,7 +2596,7 @@ void EditorApplication::DeleteSelectedLibraryPrimitive()
         documentState_.selection.kind, reticle != nullptr && SelectedLibraryPrimitive() != nullptr);
     if (target != editor::app::LibraryDeleteTarget::Primitive)
     {
-        RebuildStatus("Select one primitive of the open reticle template to delete it.", true);
+        RebuildStatus(kNoLibraryPrimitiveToDelete, true);
         return;
     }
 

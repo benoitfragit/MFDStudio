@@ -144,6 +144,28 @@ inline int FindPageTextOverride(const mfd::ReticleGroup& reticle, std::string_vi
     return -1;
 }
 
+/**
+ * @brief Selects the thickness editor of one template primitive in the Stroke & fill section.
+ * @param primitive Template primitive shown by the inspector.
+ * @return The glyph-stroke flag of a text or time primitive, edited through the glyph-stroke controls;
+ *         `nullptr` for every other primitive, which gets the generic Thickness field instead.
+ * @note A primitive gets exactly one of the two editors. Both write `style.thickness`, but only the
+ *       glyph-stroke controls go through @ref ApplyTemplateGlyphStroke and reach the page and strobe
+ *       instances; drawing both gives two fields with one ImGui id and two different value ranges.
+ */
+[[nodiscard]] inline const bool* FindGlyphStrokeFlag(const mfd::Primitive& primitive) noexcept
+{
+    if (const auto* text = std::get_if<mfd::TextGeometry>(&primitive.geometry))
+    {
+        return &text->useStrokeThickness;
+    }
+    if (const auto* time = std::get_if<mfd::TimeGeometry>(&primitive.geometry))
+    {
+        return &time->useStrokeThickness;
+    }
+    return nullptr;
+}
+
 /** @brief Updates the selected glyph stroke and the corresponding materialized page/strobe instances. */
 void ApplyTemplateGlyphStroke(mfd::MfdDocument& document, mfd::ReticleGroup& source,
                               std::size_t primitiveIndex, bool enabled, float thickness);

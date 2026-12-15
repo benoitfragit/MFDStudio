@@ -68,7 +68,9 @@ struct TextDecorationOutline
  * @brief Builds the decoration strokes of one measured text block.
  * @param textSize Measured block size in pixels.
  * @param fontSize Character size in pixels, also the height of one line.
- * @param lineCount Number of text lines; values outside `[1, kMaxDecoratedTextLines]` are clamped.
+ * @param lineCount Number of text lines of the measured block; zero is read as one line. Only the
+ * first `kMaxDecoratedTextLines` lines receive an underline and a strikethrough, at their own height;
+ * the box always surrounds the whole block.
  * @param metrics Capital-letter placement inside one line.
  * @return Box corners and per-line strokes in text space. Non-finite or non-positive inputs yield a
  * degenerate outline with `lineCount == 0`, which callers must not draw.

@@ -4,6 +4,7 @@
  * Repository: https://github.com/benoitfragit/MFDStudio
  */
 #include "EditorReticleRenameService.h"
+#include "internal/EditorAssetTreeScanBudget.h"
 #include "internal/EditorFileCommit.h"
 
 /**
@@ -656,11 +657,37 @@ std::filesystem::path PreferredRenamedTemplateFile(const mfd::LoadedWindowConfig
     return NormalizePath(DefaultTemplateFilePath(libraryFolder, newTemplateId));
 }
 
+/**
+ * @brief Tells whether the collision scan may parse one JSON file.
+ * @return `false` for a file of unknown size or above the per-file budget: the reference scan of the
+ * same tree has already reported it, and a file the loader refuses cannot be a competing template.
+ * @throws std::runtime_error When the total budget of the scan is spent.
+ */
+bool AdmitCollisionCandidate(const std::filesystem::directory_entry& entry, internal::AssetTreeScanMeter& meter)
+{
+    std::error_code sizeError;
+    const std::uintmax_t bytes = entry.file_size(sizeError);
+    if (sizeError)
+    {
+        return false;
+    }
+
+    const internal::JsonScanVerdict verdict = meter.AdmitJson(bytes);
+    if (verdict == internal::JsonScanVerdict::StopScan)
+    {
+        throw std::runtime_error(internal::StoppedScanMessage(internal::AssetTreeScanBudget {}));
+    }
+
+    return verdict == internal::JsonScanVerdict::Parse;
+}
+
 std::optional<std::filesystem::path> FindTemplateIdCollision(const std::filesystem::path& assetsRoot,
                                                              const std::string_view newTemplateId,
                                                              const std::filesystem::path& excludedFile)
 {
     const std::string normalizedNewTemplateId = NormalizeIdentifier(newTemplateId);
+    // Second walk of the tree the reference scan just bounded: it stops on the same rules.
+    internal::AssetTreeScanMeter meter {internal::AssetTreeScanBudget {}};
 
     std::error_code iterationError;
     std::filesystem::recursive_directory_iterator iterator(
@@ -675,6 +702,11 @@ std::optional<std::filesystem::path> FindTemplateIdCollision(const std::filesyst
 
     while (iterator != end)
     {
+        if (!meter.VisitEntry())
+        {
+            throw std::runtime_error(internal::StoppedScanMessage(internal::AssetTreeScanBudget {}));
+        }
+
         const std::filesystem::directory_entry entry = *iterator;
         const std::filesystem::path entryPath = NormalizePath(entry.path());
 
@@ -695,7 +727,7 @@ std::optional<std::filesystem::path> FindTemplateIdCollision(const std::filesyst
         }
 
         if (!entry.is_regular_file(statusError) || statusError || !HasJsonExtension(entryPath) ||
-            PathsEqual(entryPath, excludedFile))
+            PathsEqual(entryPath, excludedFile) || !AdmitCollisionCandidate(entry, meter))
         {
             iterator.increment(iterationError);
             if (iterationError)

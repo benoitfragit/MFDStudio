@@ -8,21 +8,43 @@ commit). Root `AGENTS.md` was read. Both reported findings were confirmed in
 their named paths before any modification. One adjacent defect was found while
 checking the watcher's lifecycle invariants and is listed with F02.
 
+## Superseded by a7250df and the review pass
+
+This record was written for commit `a6df11a`. Two later changes modified the
+watcher policy it describes; the rows below are amended to match the code and
+marked *(amended)*.
+
+- Commit `a7250df` anchors the baselines of authored JSON (window, pages, reticle
+  templates, widget definitions) to the revisions captured from the bytes the
+  loader parsed or the commit staged, instead of letting the worker retake them.
+  A failed Save or a failed global rename keeps the previous revisions and does
+  **not** re-arm the watcher. A partial write (global rename) keeps the revisions
+  of the files it did not touch.
+- The review pass of PR #159 extracted that bookkeeping into
+  `internal::MergeWatchedAssetRevisions` (replace on load, merge on write, drop
+  files no longer watched) with unit tests, and fixed a repeated prompt: once an
+  external change is collected the editor drops the revisions it held
+  (`ForgetAssetRevisionsAfterReportedChange`), so **Keep editing** followed by a
+  global rename no longer reports the same edit twice. A successful global rename
+  now also clears the Undo history (`EditorApplication::FinishGlobalRename`).
+
 ## Finding-to-correction matrix
 
 | Finding | Confirmed cause and correction | Regression coverage |
 | --- | --- | --- |
 | F02 (P2) | `EditorAssetWatcher::DetectExternalChange` ran `ReadState` → `FingerprintContent` for every watched file up to 4 MiB on the editor thread at each poll, and `Watch` did the same on every load/save. The 4 MiB bound was a size check before opening; the read loop itself was unbounded. Surveillance now lives in `internal::AssetFileSurveillance`, a thread-free state machine run in bounded cycles (512 metadata reads, 8 MiB hashed, one whole file always allowed) by one persistent worker owned by `EditorAssetWatcher`. The editor thread only swaps a file list or reads a flag under a mutex that is never held across I/O. Results carry a generation number and are dropped when the file set changed meanwhile. The fingerprint bound is enforced in the read loop. | `EditorAssetWatcherTests.cpp`: the 12 existing tests keep their assertions and now run through the worker; 13 scripted-filesystem cycle tests (unchanged files, same timestamp and size, deletion/reappearance, unreadable files, growth past the limit, 1,000-file budget, starvation, zero budget, interruption) and 8 worker tests (no filesystem call on the owner thread, coalesced polls, stale result rejection, rearm during baseline, rearm after an uncollected change, clear, shutdown idle and mid-read). |
-| F02-b (P2, found during this work) | Global page and reticle renames rewrite, move and delete watched files through `CommitAssetFiles` without re-arming the watcher, so the editor's own rename was reported as an external change at the next poll, and a failed save could do the same after its rollback. `ExecutePageRenamePlan`, `ExecuteReticleRenamePlan` and the failure branch of `SaveAll` now call `RearmAssetWatcher()`. | No unit harness exists for `EditorApplication`; the rearm semantics are covered by `ChangeNotCollectedBeforeAnEditorSaveIsDiscardedByTheRearm` and `RearmingWhileTheBaselineIsPendingAdoptsOnlyTheLatestFileSet`. The rename call sites need the manual check below. |
+| F02-b (P2, found during this work) | Global page and reticle renames rewrite, move and delete watched files through `CommitAssetFiles` without re-arming the watcher, so the editor's own rename was reported as an external change at the next poll, and a failed save could do the same after its rollback. *(amended)* `ExecutePageRenamePlan` and `ExecuteReticleRenamePlan` re-arm the watcher through `FinishGlobalRename` with the revisions of the files they committed, and only when `Execute` succeeded. A failed rename and the failure branch of `SaveAll` keep the previous revisions and do not re-arm: a failed transaction cannot establish a trusted baseline. | *(amended)* No unit harness exists for `EditorApplication`. The rearm semantics are covered by `ChangeNotCollectedBeforeAnEditorSaveIsDiscardedByTheRearm` and `RearmingWhileTheBaselineIsPendingAdoptsOnlyTheLatestFileSet`; the revision bookkeeping by `WatchedAssetRevisionsTests.*` (5 tests) and `ChangeKeptByTheUserIsNotReportedAgainByAPartialRearm`; the editor's own write by `SuccessfulWriteRevisionDoesNotReportTheEditorsOwnWrite`. The rename call sites still need the manual check below. |
 | R03 (P1) | `CheckGl` called `glGetError` once before and once after CPU fallback texture creation and each upload. Any flag left by earlier, unrelated OpenGL calls on the shared context made the "before" check throw; `EnableCpu`/`Update` then turned it into a terminal `Fail`. A single read after the operation also left further flags pending for the next upload. `GlErrorBoundary` now drains pending flags (bounded to 16 reads) when the operation starts and records them as foreign in the status diagnostic; only flags raised inside the boundary fail the stream. `GL_CONTEXT_LOST` or a queue that does not drain throws `GlContextUnusable`, reported as a fatal error rather than `Unsupported`. State restoration now happens inside the boundary. Budget, retry, D3D11/WGL ownership and fence logic are untouched. | `GlErrorBoundaryTests.cpp`, injected errors, no GPU: foreign error then valid operation, several pending errors, genuine initialization failure, genuine upload failure after foreign errors, accumulation across uploads, persistent error before/after with exactly 16 reads, context loss before/during, clean-context cost of one read per side, diagnostic note. `GpuIntegration.cpp`, real hardware only: `gl-foreign-error` runs the complete existing CPU scenario (pixels, pixel-store restoration, budget refusal with displayed frame preserved, budget recovery, reconfiguration) with real `GL_INVALID_ENUM`/`GL_INVALID_VALUE` raised before every update; `gl-init-error`, `gl-upload-error`, `gl-context-lost` inject one error into the stream's own operation on the real pipeline. |
 
 ## Watcher lifecycle and concurrency invariants
 
 | Event | What happens | Why no stale or false notification |
 | --- | --- | --- |
-| Open, reload, recovery, import | `LoadWindowConfiguration` → `RearmAssetWatcher` → `Watch` | New generation; the worker retakes every baseline; older results are dropped at publication. |
-| Save, global rename (success or failure) | Writes complete on the editor thread, then `Watch` | A cycle that observed the files mid-write belongs to the previous generation. A change published but not collected is cleared by `Watch`. |
-| Reload prompt answered | Reload re-arms; Keep editing does not | The reported file was re-baselined when it was detected, so one edit is reported once. |
+| Open, reload, recovery, import *(amended)* | `LoadWindowConfiguration` → `RearmAssetWatcher(revisions, true)` → `Watch` | New generation; older results are dropped at publication. The revisions captured by the loader replace the known ones and are the baselines of the authored JSON, compared from the first cycle. Only files without a revision (images) take their baseline on the worker. |
+| Save, global rename, success *(amended)* | Writes complete on the editor thread, then `RearmAssetWatcher(revisions, false)` → `Watch` | The committed revisions are merged into the known ones; files the operation did not write keep theirs. A cycle that observed the files mid-write belongs to the previous generation. A change published but not collected is cleared by `Watch` and, for a file the operation did not write, detected again from its kept revision. |
+| Save, global rename, failure *(amended)* | No re-arm; the known revisions are kept | A failed transaction cannot establish a trusted baseline. The worker keeps comparing the disk with the revisions of the last load or successful write. |
+| External change collected *(amended)* | Prompt raised; the editor drops the revisions it held | The reported file was re-baselined by the worker when it was detected. The dropped revisions cannot be handed back by a later partial re-arm, so one edit is reported once. |
+| Reload prompt answered *(amended)* | Reload re-arms with the loader's revisions; Keep editing does nothing more | After Keep editing, the files written later get their committed revisions; the others take their baseline on the worker at the next re-arm. |
 | Prompt pending | No poll, so no cycle is scheduled | A change published meanwhile stays latched for the next poll. |
 | Poll while a cycle is pending or running | Not scheduled again | At most one cycle per poll, never two at once. |
 | Rearm during a cycle | Interruption flag set under the mailbox mutex | The cycle returns before its next file; its result fails the generation check. |
@@ -56,7 +78,10 @@ compiled with a minimal local stand-in for the GoogleTest macros and run:
 - `EditorAssetSurveillance.cpp`, `EditorAssetWatcher.cpp`,
   `EditorAssetWatcherTests.cpp`: 33 tests pass; clean under
   `-fsanitize=address,undefined` and under `-fsanitize=thread`; 300 further runs
-  in four parallel processes on two cores without a failure.
+  in four parallel processes on two cores without a failure. *(amended)* That
+  count is the one of `a6df11a`. The file holds 37 enabled tests at `a7250df` and
+  44 after the review pass, run in the real `mfd_editor_tests` binary (GoogleTest,
+  GCC 13, Linux) during that pass.
 - `StreamGlErrors.cpp`, `StreamBudget.cpp`, `StreamProtocol.cpp` with
   `GlErrorBoundaryTests.cpp`, `BudgetTests.cpp` and `ProtocolTests.cpp`: 20 tests
   pass (12 new, 8 existing) under `-fsanitize=address,undefined`.
@@ -118,7 +143,9 @@ Manual editor checks: rename a page and a reticle template globally and confirm
 that no **Files changed** prompt follows; edit a watched JSON file in another
 program and confirm the prompt appears once within about two seconds; open a
 project on a slow or disconnected network share and confirm the editor stays
-responsive.
+responsive. *(amended)* Also: after such an external edit choose **Keep editing**,
+rename another page globally, and confirm that no second prompt follows; after a
+global rename confirm that **Ctrl+Z** reports an empty history.
 
 ## Remaining risks
 
@@ -129,6 +156,12 @@ responsive.
   one second to keep the former two-second bound.
 - For collections above one cycle budget, a same-timestamp, same-size content
   change is detected only when the round-robin reaches the file again.
+- *(amended)* After a reported external change the editor holds no revision until
+  it writes again. A global rename that follows re-baselines on the worker the
+  JSON files it does not write, as for images: an external edit made in the one to
+  two seconds before that rename is confirmed, and not collected yet, becomes the
+  baseline without a prompt. Handing the revisions adopted by the worker back to
+  the editor would close this window; it needs a change of the watcher interface.
 - Draining consumes unrelated OpenGL error flags. They are reported in the stream
   diagnostic, but a component that later calls `glGetError` for its own purposes
   will no longer see them.

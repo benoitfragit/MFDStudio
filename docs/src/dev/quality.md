@@ -41,3 +41,7 @@ desynchronization, and memory risks. Every loop must have proven progression and
 iteration guards; every input boundary (JSON, UDP, Protobuf, plugins, editor,
 API) must validate bounds, types, ids, enums, and non-finite values. Bug fixes
 ship with a non-regression test when reasonable.
+
+The [Review Checklist](./review-checklist.md) lists the concrete checks learned from
+confirmed findings. Read it before a review and before a commit; every confirmed
+finding adds or sharpens one check in the pull request that fixes it.

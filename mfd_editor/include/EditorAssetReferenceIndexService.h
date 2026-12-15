@@ -123,9 +123,6 @@ struct MissingAssetReference
 };
 
 /**
- * @brief One non-fatal scan error such as invalid JSON or ambiguous metadata.
- */
-/**
  * @brief Tells whether one scan error can hide page, window or template references.
  */
 enum class AssetScanErrorImpact
@@ -136,9 +133,12 @@ enum class AssetScanErrorImpact
     ContentOnly
 };
 
+/**
+ * @brief One non-fatal scan error such as invalid JSON, ambiguous metadata or a scan budget reached.
+ */
 struct AssetScanError
 {
-    /** @brief File that triggered the scan error. */
+    /** @brief File that triggered the scan error; the scanned root when the scan itself was cut short. */
     std::filesystem::path file;
     /** @brief Error message describing the scan failure. */
     std::string message;
@@ -175,6 +175,10 @@ public:
      * @brief Scans the requested asset tree and returns the discovered references.
      * @param request Scan options describing the asset root.
      * @return Structured reference graph, missing assets and scan errors.
+     * @note The scan is bounded by `internal::AssetTreeScanBudget`: at most 20,000 files and folders
+     * enumerated, JSON files of at most 16 MiB parsed, and at most 64 MiB of JSON parsed in total. A
+     * larger file is reported on that file, and a scan stopped by a bound on the asset root, both as
+     * `AssetScanErrorImpact::ReferencesMayBeIncomplete`; the references read so far are still returned.
      */
     [[nodiscard]] AssetReferenceIndex BuildIndex(const AssetReferenceIndexRequest& request) const;
 };
