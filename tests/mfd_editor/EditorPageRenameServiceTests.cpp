@@ -10,7 +10,10 @@
  */
 
 #include "EditorAssetPathService.h"
+#include "EditorDocumentSerializer.h"
 #include "EditorPageRenameService.h"
+#include "internal/EditorAssetTreeScanBudget.h"
+#include "mfd/io/JsonLoader.h"
 
 #include <algorithm>
 #include <chrono>
@@ -936,4 +939,79 @@ TEST(PageRenameServiceTests, RenamesDefaultPageOfWindowNamingThePageFileWithAnot
     std::string error;
     ASSERT_TRUE(service.Execute(plan, loaded, files, nullptr, &error)) << error;
     EXPECT_EQ(json::parse(ReadTextFile(otherWindowFile)).at("defaultPage").get<std::string>(), "Tactical");
+}
+
+TEST(PageRenameServiceTests, SavingAPreRenameSnapshotBreaksTheOtherWindowsOfTheProject)
+{
+    // Characterization of the reason why the editor drops its Undo history after a global rename: an
+    // Undo snapshot is a complete copy of the loaded document and file layout, exactly like the copy below.
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path currentWindowFile = assetRoot / "windows" / "current.json";
+    const std::filesystem::path otherWindowFile = assetRoot / "windows" / "other.json";
+    const std::filesystem::path pageFile = assetRoot / "pages" / "main.json";
+    const std::string windowJson =
+        R"json({"reticleLibraryFolder":"../reticles","pages":["../pages/main.json"],"defaultPage":"Main"})json";
+    WriteTextFile(currentWindowFile, windowJson);
+    WriteTextFile(otherWindowFile, windowJson);
+    WriteTextFile(pageFile, R"json({"name":"Main","layers":[{"id":"default"}]})json");
+    std::filesystem::create_directories(assetRoot / "reticles");
+
+    mfd::JsonLoader loader;
+    mfd::LoadedWindowConfiguration loaded = loader.LoadWindowConfigurationForAuthoring(currentWindowFile);
+    editor::EditorFileLayout files;
+    files.pageFiles = loaded.window.pageFiles;
+    const mfd::LoadedWindowConfiguration snapshotLoaded = loaded;
+    const editor::EditorFileLayout snapshotFiles = files;
+
+    editor::PageRenameService service;
+    const editor::RenamePagePlan plan =
+        service.BuildPlan(loaded, files, editor::RenamePageRequest {0, "Home", assetRoot});
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    std::string error;
+    ASSERT_TRUE(service.Execute(plan, loaded, files, nullptr, &error)) << error;
+    ASSERT_EQ(loader.LoadWindowConfigurationForAuthoring(otherWindowFile).document.pages.front().name, "Home")
+        << "the rename itself keeps the other window loadable";
+
+    // What Undo past the rename followed by Save would do if the history survived the rename.
+    ASSERT_TRUE(editor::SaveEditorDocument(snapshotLoaded, snapshotFiles, &error)) << error;
+
+    EXPECT_EQ(json::parse(ReadTextFile(pageFile)).at("name").get<std::string>(), "Main");
+    EXPECT_EQ(json::parse(ReadTextFile(otherWindowFile)).at("defaultPage").get<std::string>(), "Home");
+    std::string loadFailure;
+    try
+    {
+        loader.LoadWindowConfigurationForAuthoring(otherWindowFile);
+    }
+    catch (const std::exception& exception)
+    {
+        loadFailure = exception.what();
+    }
+    EXPECT_NE(loadFailure.find("defaultPage 'Home'"), std::string::npos)
+        << "the other window names a default page that the saved snapshot renamed back: " << loadFailure;
+}
+
+TEST(PageRenameServiceTests, JsonAboveTheScanBudgetBlocksTheRenameAndNamesTheFile)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path windowFile = assetRoot / "windows" / "demo.json";
+    const std::filesystem::path radarFile = assetRoot / "pages" / "radar.json";
+    const std::filesystem::path oversizedFile = assetRoot / "data" / "oversized.json";
+    WriteTextFile(windowFile, R"json({"pages":["../pages/radar.json"],"defaultPage":"Radar"})json");
+    WriteTextFile(radarFile, R"json({"name":"Radar","staticReticles":[]})json");
+    // Valid JSON, one byte above the budget: the unbounded scan parsed it and found nothing to report.
+    std::string oversizedJson = R"json({"note":"too large to scan"})json";
+    oversizedJson.resize(static_cast<std::size_t>(editor::internal::kMaxScannedJsonFileBytes) + 1U, ' ');
+    WriteTextFile(oversizedFile, oversizedJson);
+
+    auto [loaded, files] = MakeLoadedWindow(windowFile, {{radarFile, "Radar", true}});
+    const editor::RenamePagePlan plan =
+        editor::PageRenameService().BuildPlan(loaded, files, editor::RenamePageRequest {0, "Tactical", assetRoot});
+
+    EXPECT_FALSE(plan.canExecute) << "a file that was not scanned may hide a reference to the page";
+    EXPECT_NE(plan.error.find("oversized.json"), std::string::npos) << plan.error;
+    EXPECT_NE(plan.error.find(editor::internal::OversizedJsonScanMessage(editor::internal::AssetTreeScanBudget {})),
+              std::string::npos)
+        << plan.error;
 }

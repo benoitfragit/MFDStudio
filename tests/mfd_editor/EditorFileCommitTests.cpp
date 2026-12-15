@@ -48,23 +48,32 @@ protected:
     std::filesystem::path root;
 };
 
+/** @brief Fault injection: the transaction fails once every file is staged and its revision computed. */
+void FailAtPromotion(const FileCommitPoint point, const std::filesystem::path&)
+{
+    if (point == FileCommitPoint::Promote)
+    {
+        throw std::runtime_error("injected failure");
+    }
+}
+
 TEST_F(EditorFileCommitTests, FailedTransactionDoesNotPublishNewRevisions)
 {
     const auto file = root / "page.json";
     Write(file, "old");
+
+    // An empty map shows a revision published before the transaction is known to have succeeded.
+    mfd::AssetFileRevisions published;
+    EXPECT_THROW(CommitAssetFiles({{file, "new"}}, {}, FailAtPromotion, &published), std::runtime_error);
+    EXPECT_TRUE(published.empty());
+
+    // Revisions the caller already holds are left exactly as they were.
     const auto revision = mfd::MakeAssetFileRevision("old", std::filesystem::last_write_time(file));
-    mfd::AssetFileRevisions revisions {{file, revision}};
-    EXPECT_THROW(CommitAssetFiles({{file, "new"}}, {},
-        [](const FileCommitPoint point, const std::filesystem::path&)
-        {
-            if (point == FileCommitPoint::Promote)
-            {
-                throw std::runtime_error("injected failure");
-            }
-        }, &revisions), std::runtime_error);
-    ASSERT_EQ(revisions.size(), 1U);
-    EXPECT_EQ(revisions.at(file).fingerprint, revision.fingerprint);
-    EXPECT_EQ(revisions.at(file).writeTime, revision.writeTime);
+    mfd::AssetFileRevisions known {{file, revision}};
+    EXPECT_THROW(CommitAssetFiles({{file, "new"}}, {}, FailAtPromotion, &known), std::runtime_error);
+    ASSERT_EQ(known.size(), 1U);
+    EXPECT_EQ(known.at(file).fingerprint, revision.fingerprint);
+    EXPECT_EQ(known.at(file).writeTime, revision.writeTime);
     EXPECT_EQ(Read(file), "old");
 }
 

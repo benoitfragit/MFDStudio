@@ -118,6 +118,32 @@ struct AssetScanReport
 [[nodiscard]] std::vector<std::filesystem::path> NormalizeWatchedFiles(std::vector<std::filesystem::path> files);
 
 /**
+ * @brief Folds the revisions captured by successful authoring I/O into the ones the editor holds.
+ * @param known Revisions the open document is known to match; updated in place.
+ * @param captured Revisions of the bytes just parsed by a load, or committed by a save or a global rename.
+ * @param watchedFiles Files the open document depends on.
+ * @param replaceDocument `true` after a load: @p captured replaces @p known, and its files are watched
+ * even when the file layout no longer lists them. `false` after a write: only the written files change
+ * and every other known revision is kept.
+ * @return The files to watch: lexically normalized, sorted and without duplicates.
+ * @post @p known holds no revision of a file that is not returned.
+ * @note Owner-thread bookkeeping. Performs no I/O.
+ */
+[[nodiscard]] std::vector<std::filesystem::path> MergeWatchedAssetRevisions(
+    mfd::AssetFileRevisions& known, mfd::AssetFileRevisions captured,
+    std::vector<std::filesystem::path> watchedFiles, bool replaceDocument);
+
+/**
+ * @brief Forgets the known revisions once the surveillance has reported an external change.
+ * @param known Revisions the editor holds; empty on return.
+ * @note A report does not say which file changed, and the worker has already adopted the changed file
+ * as its baseline. A revision kept past the report would be handed back at the next partial re-arm
+ * and the same edit reported again. Files written afterwards get fresh revisions; the others are
+ * baselined again by the worker, from the disk, at that re-arm.
+ */
+void ForgetAssetRevisionsAfterReportedChange(mfd::AssetFileRevisions& known) noexcept;
+
+/**
  * @brief Tracks a set of files and detects external changes in bounded cycles.
  *
  * @details Each cycle first sweeps inexpensive metadata (existence, timestamp, size), then spends a byte

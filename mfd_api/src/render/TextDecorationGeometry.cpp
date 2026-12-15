@@ -30,6 +30,17 @@ bool IsUsableLineMetrics(const TextLineMetrics metrics, const float fontSize) no
     return std::isfinite(metrics.capTop) && std::isfinite(metrics.baseline) && metrics.capTop >= 0.0f &&
            metrics.baseline > metrics.capTop && metrics.baseline <= fontSize;
 }
+
+/**
+ * @brief Tells whether a capital glyph lies inside the font cell, in unscaled font units.
+ * @note The check runs before scaling: a glyph that fills the cell exactly would otherwise land one
+ * rounding step above the character size at some sizes and be rejected there only.
+ */
+bool IsCapitalGlyphInsideFontCell(const int offsetY, const float glyphHeight, const int baseSize) noexcept
+{
+    return offsetY >= 0 && std::isfinite(glyphHeight) && glyphHeight > 0.0f &&
+           static_cast<float>(offsetY) + glyphHeight <= static_cast<float>(baseSize);
+}
 } // namespace
 
 TextLineMetrics ResolveTextLineMetrics(const Font& font, const float fontSize) noexcept
@@ -49,9 +60,16 @@ TextLineMetrics ResolveTextLineMetrics(const Font& font, const float fontSize) n
         return FallbackLineMetrics(fontSize);
     }
 
+    const int offsetY = font.glyphs[index].offsetY;
+    const float glyphHeight = font.recs[index].height;
+    if (!IsCapitalGlyphInsideFontCell(offsetY, glyphHeight, font.baseSize))
+    {
+        return FallbackLineMetrics(fontSize);
+    }
+
     const float scale = fontSize / static_cast<float>(font.baseSize);
-    const float capTop = static_cast<float>(font.glyphs[index].offsetY) * scale;
-    const TextLineMetrics metrics {capTop, capTop + font.recs[index].height * scale};
+    const float capTop = static_cast<float>(offsetY) * scale;
+    const TextLineMetrics metrics {capTop, std::min(capTop + glyphHeight * scale, fontSize)};
     return IsUsableLineMetrics(metrics, fontSize) ? metrics : FallbackLineMetrics(fontSize);
 }
 
@@ -67,12 +85,13 @@ TextDecorationOutline BuildTextDecorationOutline(const Vector2 textSize,
         return outline;
     }
 
-    const std::size_t lines = std::clamp<std::size_t>(lineCount, 1U, kMaxDecoratedTextLines);
-    // Lines share one height; the block height spreads the remaining space between them.
-    const float lineStep =
-        lines > 1U ? std::max(0.0f, textSize.y - fontSize) / static_cast<float>(lines - 1U) : 0.0f;
+    const std::size_t measuredLines = std::max<std::size_t>(lineCount, 1U);
+    const std::size_t lines = std::min(measuredLines, kMaxDecoratedTextLines);
+    // Lines share one height; the block height spreads the remaining space between them. The step
+    // comes from the measured line count: the stroke limit must not stretch the lines that are kept.
+    const float lastLineTop = measuredLines > 1U ? std::max(0.0f, textSize.y - fontSize) : 0.0f;
+    const float lineStep = measuredLines > 1U ? lastLineTop / static_cast<float>(measuredLines - 1U) : 0.0f;
     const float padding = fontSize * kBoxPaddingRatio;
-    const float lastLineTop = lineStep * static_cast<float>(lines - 1U);
 
     const float left = -padding;
     const float right = textSize.x + padding;

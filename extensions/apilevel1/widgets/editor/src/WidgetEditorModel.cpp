@@ -154,13 +154,74 @@ GestureOutcome ApplyGestureInPlace(PageDefinition& candidate, const WidgetInstan
     if (!ValidatePageWidgets(candidate.containers, candidate.widgets, error)) return GestureOutcome::Failed;
     return GestureOutcome::Changed;
 }
+/** @brief Corrective moves a positioned insert may add to its first move before it is refused. */
+constexpr int kMaximumPlacementCorrections = 4;
+/** @brief Accepted distance per axis between the drop point and the resolved center, for coordinates up to one. */
+constexpr float kPlacementTolerance = 0.00001f;
+/**
+ * @brief Accepted distance per axis between a drop point and the resolved center of the placed widget.
+ * @param pagePoint Requested page-space point.
+ * @param initialCenter Resolved center before the first move; it carries the magnitude of the parent origin.
+ * @return The tolerance for coordinates up to one, scaled by the largest coordinate involved, so that
+ *         the single-precision rounding of a far-away parent is never mistaken for a missed point.
+ */
+float PlacementTolerance(const Vec2 pagePoint, const Vec2 initialCenter) noexcept
+{
+    return kPlacementTolerance * std::max({1.0f, std::abs(pagePoint.x), std::abs(pagePoint.y),
+                                           std::abs(initialCenter.x), std::abs(initialCenter.y)});
+}
+/**
+ * @brief Resolves the page-space center of one widget of a page copy.
+ * @param widgetIndex Index of the widget in `candidate.widgets`.
+ * @return `false` with @p error set when the layout cannot be evaluated.
+ */
+bool ResolveWidgetCenter(const PageDefinition& candidate, const std::size_t widgetIndex, Vec2& center,
+                         std::string& error)
+{
+    std::vector<ContainerLayoutNode> layouts;
+    if (!EvaluateWidgetLayout(candidate.containers, candidate.widgets, layouts, error)) return false;
+    const std::size_t sourceIndex = candidate.containers.size() + widgetIndex;
+    const auto layout = std::find_if(layouts.begin(), layouts.end(),
+        [sourceIndex](const ContainerLayoutNode& node) { return node.sourceIndex == sourceIndex; });
+    if (layout == layouts.end()) { error = "Missing widget layout."; return false; }
+    center = layout->bounds.center;
+    return true;
+}
+/**
+ * @brief Checks that a moved widget resolved onto the requested point and corrects a parent that followed it.
+ * @note A parent whose own geometry depends on its child (fit-content Canvas placed by a Linear or Grid
+ *       container, proportional chain, clamped scroll offset) moves when the child moves, so one move
+ *       can miss the point. Each corrective move repeats the drag gesture by the remaining distance.
+ * @note The loop runs at most `kMaximumPlacementCorrections` corrective moves and stops earlier on a
+ *       remaining distance that is not finite or on a move that changes nothing.
+ * @return `true` when the resolved center is within @p tolerance of @p pagePoint on both axes; `false`
+ *         with @p error set otherwise, in which case @p candidate must be discarded.
+ */
+bool SettleWidgetCenterOnPagePoint(PageDefinition& candidate, const std::size_t widgetIndex, const Vec2 pagePoint,
+                                   const float tolerance, std::string& error)
+{
+    for (int correction = 0; correction <= kMaximumPlacementCorrections; ++correction)
+    {
+        Vec2 center;
+        if (!ResolveWidgetCenter(candidate, widgetIndex, center, error)) return false;
+        const Vec2 remaining {pagePoint.x - center.x, pagePoint.y - center.y};
+        if (std::abs(remaining.x) <= tolerance && std::abs(remaining.y) <= tolerance) return true;
+        if (correction == kMaximumPlacementCorrections || !std::isfinite(remaining.x) || !std::isfinite(remaining.y)) break;
+        const WidgetInstance moved = candidate.widgets[widgetIndex];
+        std::string gestureError;
+        if (ApplyGestureInPlace(candidate, moved, remaining, false, gestureError) != GestureOutcome::Changed) break;
+    }
+    error = "Cannot place the widget at the requested position: the target container moves, resizes or scrolls with its content.";
+    return false;
+}
 /**
  * @brief Moves one widget of a page copy so that its resolved center lands on a page-space point.
  * @note The authored position of a child is relative to its parent, so the move goes through the same
  *       page-space gesture as a drag: no layout rule is restated here.
- * @return `true` when the widget is where it must be: moved onto the point, already on it, or left to
- *         a parent layout that owns the position (Linear, Grid, Stretch). `false` with @p error set
- *         when the point cannot be honoured; @p candidate must then be discarded.
+ * @return `true` when the widget is where it must be: resolved onto the point after the move, already
+ *         on it, or left to a parent layout that owns the position (Linear, Grid, Stretch). `false`
+ *         with @p error set when the point cannot be honoured or is still missed after the bounded
+ *         corrections of SettleWidgetCenterOnPagePoint; @p candidate must then be discarded.
  */
 bool PlaceWidgetCenterAtPagePoint(PageDefinition& candidate, const std::string_view id, const Vec2 pagePoint,
                                   std::string& error)
@@ -168,19 +229,21 @@ bool PlaceWidgetCenterAtPagePoint(PageDefinition& candidate, const std::string_v
     const auto widget = std::find_if(candidate.widgets.begin(), candidate.widgets.end(),
         [id](const WidgetInstance& instance) { return instance.id == id; });
     if (widget == candidate.widgets.end()) { error = "Unknown widget instance."; return false; }
-    std::vector<ContainerLayoutNode> layouts;
-    if (!EvaluateWidgetLayout(candidate.containers, candidate.widgets, layouts, error)) return false;
-    const std::size_t sourceIndex =
-        candidate.containers.size() + static_cast<std::size_t>(widget - candidate.widgets.begin());
-    const auto layout = std::find_if(layouts.begin(), layouts.end(),
-        [sourceIndex](const ContainerLayoutNode& node) { return node.sourceIndex == sourceIndex; });
-    if (layout == layouts.end()) { error = "Missing widget layout."; return false; }
+    const std::size_t widgetIndex = static_cast<std::size_t>(widget - candidate.widgets.begin());
+    Vec2 center;
+    if (!ResolveWidgetCenter(candidate, widgetIndex, center, error)) return false;
     const WidgetInstance inserted = *widget;
-    const Vec2 delta {pagePoint.x - layout->bounds.center.x, pagePoint.y - layout->bounds.center.y};
+    const Vec2 delta {pagePoint.x - center.x, pagePoint.y - center.y};
     std::string gestureError;
-    if (ApplyGestureInPlace(candidate, inserted, delta, false, gestureError) != GestureOutcome::Failed) return true;
-    error = "Cannot place the widget at the requested position: " + gestureError;
-    return false;
+    const GestureOutcome outcome = ApplyGestureInPlace(candidate, inserted, delta, false, gestureError);
+    if (outcome == GestureOutcome::Failed)
+    {
+        error = "Cannot place the widget at the requested position: " + gestureError;
+        return false;
+    }
+    // Nothing moved: the parent layout owns the position, or the widget already is on the point.
+    if (outcome != GestureOutcome::Changed) return true;
+    return SettleWidgetCenterOnPagePoint(candidate, widgetIndex, pagePoint, PlacementTolerance(pagePoint, center), error);
 }
 }
 WidgetInstance* WidgetEditorModel::Find(PageDefinition& page, const std::string_view id) noexcept

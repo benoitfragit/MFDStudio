@@ -55,14 +55,15 @@ endif()
 
 if(MFD_BUILD_TESTS)
     add_executable(mfd_widget_editor_tests tests/WidgetEditorTests.cpp
-        editor/src/WidgetEditorModel.cpp editor/src/WidgetAssetService.cpp
+        editor/src/WidgetEditorModel.cpp editor/src/WidgetAssetService.cpp editor/src/WidgetEditorHost.cpp
         ${MFD_APILEVEL1_ROOT_DIR}/editor/src/ContainerEditorModel.cpp
         ${MFD_ROOT_DIR}/mfd_editor/src/EditorDocumentSerializer.cpp
         ${MFD_ROOT_DIR}/mfd_editor/src/EditorFileCommit.cpp
         ${MFD_ROOT_DIR}/mfd_editor/src/EditorPageImportService.cpp
-        ${MFD_ROOT_DIR}/mfd_editor/src/EditorAssetReferenceIndexService.cpp)
-    target_include_directories(mfd_widget_editor_tests PRIVATE editor/include ${MFD_APILEVEL1_EDITOR_INCLUDE_DIR} ${MFD_ROOT_DIR}/mfd_editor/include)
-    target_link_libraries(mfd_widget_editor_tests PRIVATE mfd::api mfd_editor_widgets_api1 EnTT::EnTT nlohmann_json::nlohmann_json GTest::gtest_main)
+        ${MFD_ROOT_DIR}/mfd_editor/src/EditorAssetReferenceIndexService.cpp
+        ${MFD_ROOT_DIR}/mfd_editor/src/EditorUiTheme.cpp)
+    target_include_directories(mfd_widget_editor_tests PRIVATE editor/include editor/src ${MFD_APILEVEL1_EDITOR_INCLUDE_DIR} ${MFD_ROOT_DIR}/mfd_editor/include)
+    target_link_libraries(mfd_widget_editor_tests PRIVATE mfd::api mfd_editor_widgets_api1 imgui EnTT::EnTT nlohmann_json::nlohmann_json GTest::gtest_main)
     target_compile_features(mfd_widget_editor_tests PRIVATE cxx_std_17)
     mfd_configure_test_runtime_output(mfd_widget_editor_tests)
     if(WIN32)

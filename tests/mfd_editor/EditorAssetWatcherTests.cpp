@@ -37,6 +37,8 @@ using editor::internal::AssetFingerprint;
 using editor::internal::AssetFingerprintStatus;
 using editor::internal::AssetScanBudget;
 using editor::internal::AssetScanReport;
+using editor::internal::ForgetAssetRevisionsAfterReportedChange;
+using editor::internal::MergeWatchedAssetRevisions;
 using editor::internal::NormalizeWatchedFiles;
 using editor::internal::kMaxFingerprintedAssetBytes;
 
@@ -90,6 +92,21 @@ void Settle(editor::EditorAssetWatcher& watcher)
 void WatchAndSettle(editor::EditorAssetWatcher& watcher, std::vector<std::filesystem::path> files)
 {
     watcher.Watch(std::move(files));
+    Settle(watcher);
+}
+
+/**
+ * @brief Arms the watcher as the editor does after authoring I/O, then waits for the worker.
+ * @note Two statements on purpose: the revisions handed over must be the merged ones, and the order in
+ * which the arguments of a single call are evaluated is unspecified.
+ */
+void RearmLikeTheEditor(editor::EditorAssetWatcher& watcher, mfd::AssetFileRevisions& known,
+                        mfd::AssetFileRevisions captured, std::vector<std::filesystem::path> layout,
+                        const bool replaceDocument)
+{
+    std::vector<std::filesystem::path> files =
+        MergeWatchedAssetRevisions(known, std::move(captured), std::move(layout), replaceDocument);
+    watcher.Watch(std::move(files), known);
     Settle(watcher);
 }
 
@@ -238,6 +255,18 @@ public:
         fingerprint.hash = std::hash<std::string> {}(entry.content);
         fingerprint.bytesHashed = entry.content.size();
         return fingerprint;
+    }
+
+    /** @brief Revision of the current bytes, as authoring I/O captures it when it loads or writes the file. */
+    [[nodiscard]] mfd::AssetFileRevision Revision(const std::filesystem::path& file)
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        const File& entry = files_.at(file.generic_string());
+        mfd::AssetFileRevision revision;
+        revision.writeTime = std::filesystem::file_time_type(std::chrono::seconds(entry.writeTick));
+        revision.size = entry.content.size();
+        revision.fingerprint = std::hash<std::string> {}(entry.content);
+        return revision;
     }
 
     [[nodiscard]] std::size_t MetadataReads()
@@ -811,6 +840,147 @@ TEST(AssetFileSurveillanceTests, NormalizationRemovesDuplicateSpellingsOfOneFile
 // Worker lifecycle on a scripted filesystem: hand-offs are sequenced by the test, never by timing.
 // ---------------------------------------------------------------------------------------------------
 
+namespace
+{
+/** @brief A revision recognizable by its size, for bookkeeping tests that never read a file. */
+mfd::AssetFileRevision RevisionOfSize(const std::uintmax_t size)
+{
+    mfd::AssetFileRevision revision;
+    revision.size = size;
+    return revision;
+}
+} // namespace
+
+TEST(WatchedAssetRevisionsTests, LoadReplacesEveryKnownRevisionAndWatchesTheLoaderInputs)
+{
+    const std::filesystem::path window = "project/window.json";
+    const std::filesystem::path page = "project/pages/main.json";
+    const std::filesystem::path previousPage = "other/pages/old.json";
+    const std::filesystem::path vanishedTemplate = "project/reticles/gone.json";
+    mfd::AssetFileRevisions known {{previousPage, RevisionOfSize(1U)}, {window, RevisionOfSize(2U)}};
+
+    // The file layout discovered after the load lists the window and the page only.
+    const std::vector<std::filesystem::path> watched = MergeWatchedAssetRevisions(
+        known,
+        {{window, RevisionOfSize(10U)}, {page, RevisionOfSize(11U)}, {vanishedTemplate, RevisionOfSize(12U)}},
+        {window, page},
+        true);
+
+    EXPECT_EQ(watched, (std::vector<std::filesystem::path> {page, vanishedTemplate, window}));
+    ASSERT_EQ(known.size(), 3U) << "revisions of the previous document must not survive a load";
+    EXPECT_EQ(known.at(window).size, 10U);
+    EXPECT_EQ(known.at(page).size, 11U);
+    EXPECT_EQ(known.at(vanishedTemplate).size, 12U) << "a loader input missing from the layout stays watched";
+}
+
+TEST(WatchedAssetRevisionsTests, PartialWriteUpdatesItsFilesAndKeepsEveryOtherRevision)
+{
+    const std::filesystem::path window = "project/window.json";
+    const std::filesystem::path renamedPage = "project/pages/main.json";
+    const std::filesystem::path untouchedPage = "project/pages/radar.json";
+    mfd::AssetFileRevisions known {
+        {window, RevisionOfSize(1U)}, {renamedPage, RevisionOfSize(2U)}, {untouchedPage, RevisionOfSize(3U)}};
+
+    const std::vector<std::filesystem::path> watched = MergeWatchedAssetRevisions(
+        known, {{renamedPage, RevisionOfSize(20U)}}, {window, renamedPage, untouchedPage}, false);
+
+    EXPECT_EQ(watched, (std::vector<std::filesystem::path> {renamedPage, untouchedPage, window}));
+    ASSERT_EQ(known.size(), 3U);
+    EXPECT_EQ(known.at(renamedPage).size, 20U) << "the written file must take its committed revision";
+    EXPECT_EQ(known.at(untouchedPage).size, 3U) << "a file the write did not touch keeps its loaded revision";
+    EXPECT_EQ(known.at(window).size, 1U);
+}
+
+TEST(WatchedAssetRevisionsTests, RevisionsOfFilesNoLongerWatchedAreDropped)
+{
+    const std::filesystem::path window = "project/window.json";
+    const std::filesystem::path movedFrom = "project/reticles/old_name.json";
+    const std::filesystem::path movedTo = "project/reticles/new_name.json";
+    mfd::AssetFileRevisions known {{window, RevisionOfSize(1U)}, {movedFrom, RevisionOfSize(2U)}};
+
+    // A reticle rename moved the template file: the old path left the layout, the new one was written.
+    const std::vector<std::filesystem::path> watched =
+        MergeWatchedAssetRevisions(known, {{movedTo, RevisionOfSize(30U)}}, {window, movedTo}, false);
+
+    EXPECT_EQ(watched, (std::vector<std::filesystem::path> {movedTo, window}));
+    EXPECT_EQ(known.count(movedFrom), 0U);
+    ASSERT_EQ(known.size(), 2U);
+    EXPECT_EQ(known.at(movedTo).size, 30U);
+
+    // A revision captured for a file the document does not depend on is not kept either.
+    const std::vector<std::filesystem::path> afterStrayWrite = MergeWatchedAssetRevisions(
+        known, {{"project/unrelated.json", RevisionOfSize(40U)}}, {window, movedTo}, false);
+    EXPECT_EQ(afterStrayWrite, watched);
+    EXPECT_EQ(known.size(), 2U);
+}
+
+TEST(WatchedAssetRevisionsTests, WatchedFilesAreNormalizedSortedAndUnique)
+{
+    const std::filesystem::path page = "project/pages/main.json";
+    mfd::AssetFileRevisions known;
+
+    const std::vector<std::filesystem::path> watched = MergeWatchedAssetRevisions(
+        known,
+        {{page, RevisionOfSize(1U)}},
+        {"project/windows/../pages/main.json", "project/window.json", "project/./window.json"},
+        false);
+
+    EXPECT_EQ(watched, (std::vector<std::filesystem::path> {page, "project/window.json"}));
+    EXPECT_EQ(known.count(page), 1U) << "a revision must match the watched file whatever spelling listed it";
+}
+
+TEST(WatchedAssetRevisionsTests, ReportedChangeLeavesNoRevisionToHandBack)
+{
+    mfd::AssetFileRevisions known {
+        {"project/window.json", RevisionOfSize(1U)}, {"project/page.json", RevisionOfSize(2U)}};
+
+    ForgetAssetRevisionsAfterReportedChange(known);
+
+    EXPECT_TRUE(known.empty());
+}
+
+TEST(EditorAssetWatcherTests, ChangeKeptByTheUserIsNotReportedAgainByAPartialRearm)
+{
+    FakeDisk disk;
+    const std::filesystem::path window = "project/window.json";
+    const std::filesystem::path renamedPage = "project/pages/main.json";
+    const std::filesystem::path editedPage = "project/pages/radar.json";
+    disk.Write(window, "{\"pages\":2}");
+    disk.Write(renamedPage, "{\"name\":\"Main\"}");
+    disk.Write(editedPage, "{\"name\":\"Radar\"}");
+    const std::vector<std::filesystem::path> layout {window, renamedPage, editedPage};
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+
+    // Load: the editor holds the revision of every JSON it parsed and arms the watcher with them.
+    mfd::AssetFileRevisions known;
+    RearmLikeTheEditor(watcher, known,
+                       {{window, disk.Revision(window)},
+                        {renamedPage, disk.Revision(renamedPage)},
+                        {editedPage, disk.Revision(editedPage)}},
+                       layout, true);
+    ASSERT_EQ(known.size(), 3U);
+    ASSERT_FALSE(PollAfterCycle(watcher));
+
+    // Another program edits one page. The report is collected and the user chooses "Keep editing".
+    disk.Write(editedPage, "{\"name\":\"Radar\",\"external\":1}");
+    ASSERT_TRUE(PollAfterCycle(watcher));
+    ForgetAssetRevisionsAfterReportedChange(known);
+
+    // A global rename then rewrites the other page only and re-arms with what it wrote.
+    disk.Write(renamedPage, "{\"name\":\"Home\"}");
+    RearmLikeTheEditor(watcher, known, {{renamedPage, disk.Revision(renamedPage)}}, layout, false);
+    ASSERT_EQ(known.count(renamedPage), 1U) << "the editor's own write is armed with its committed revision";
+    EXPECT_FALSE(PollAfterCycle(watcher)) << "the edit the user chose to keep was reported a second time";
+
+    // A further external edit is a new event: reported exactly once, on either kind of file.
+    disk.Write(editedPage, "{\"name\":\"Radar\",\"external\":2}");
+    EXPECT_TRUE(PollAfterCycle(watcher));
+    EXPECT_FALSE(PollAfterCycle(watcher));
+    disk.WriteKeepingTimestamp(renamedPage, "{\"name\":\"Away\"}");
+    EXPECT_TRUE(PollAfterCycle(watcher)) << "an external edit of the file the editor wrote is still reported";
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
 TEST(EditorAssetWatcherTests, OwnerThreadNeverTouchesTheFilesystem)
 {
     FakeDisk disk;
@@ -968,7 +1138,7 @@ void DestroyWatcher(std::unique_ptr<editor::EditorAssetWatcher> watcher, std::pr
 }
 } // namespace
 
-TEST(EditorAssetWatcherTests, DestructionWhileACycleIsRunningJoinsTheWorker)
+TEST(EditorAssetWatcherTests, DestructionRacingACycleInProgressJoinsTheWorker)
 {
     constexpr std::size_t fileCount = 1000U;
     FakeDisk disk;
@@ -979,7 +1149,10 @@ TEST(EditorAssetWatcherTests, DestructionWhileACycleIsRunningJoinsTheWorker)
     watcher->Watch(files);
     ASSERT_TRUE(disk.WaitForHeldRead());
 
-    // Shutdown is requested while the worker is blocked inside a filesystem call.
+    // The destroying thread starts while the worker is provably blocked inside a filesystem call. Nothing
+    // tells this test when the destructor has raised its stop flags, so the read may be released just
+    // before or just after them: the destructor then interrupts the cycle either mid-read or between two
+    // files. Both orders must end the same way, which is what is asserted below.
     std::promise<void> destroyed;
     std::future<void> destroyedResult = destroyed.get_future();
     std::thread shutdown(DestroyWatcher, std::move(watcher), std::move(destroyed));
@@ -1115,6 +1288,39 @@ TEST(EditorAssetWatcherTests, LoadedJsonChangeBeforeFirstScanIsReportedWithResto
     watcher.Watch({window, page}, revisions);
     Settle(watcher);
     EXPECT_TRUE(PollAfterCycle(watcher));
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherTests, UnchangedProjectLoadedForAuthoringRaisesNoChange)
+{
+    ScopedTempDir dir;
+    std::filesystem::create_directory(dir.Path() / "reticles");
+    std::filesystem::create_directory(dir.Path() / "widgets");
+    const auto window = WriteFile(dir.Path() / "window.json",
+        R"json({"apiLevel":1,"reticleLibraryFolder":"reticles","pages":["page.json"]})json");
+    const auto page = WriteFile(dir.Path() / "page.json",
+        R"json({"name":"Main","layers":[{"id":"default"}],
+"staticReticles":[{"id":"mark","template":"cross","layerId":"default"}],
+"widgets":[{"id":"Ok","definition":"widgets/button.json"}]})json");
+    const auto reticle = WriteFile(dir.Path() / "reticles" / "cross.json",
+        R"json({"id":"cross","elements":[{"id":"body","type":"text","text":"+","size":0.04}]})json");
+    const auto widget = WriteFile(dir.Path() / "widgets" / "button.json",
+        R"json({"schemaVersion":1,"id":"button","type":"button","visuals":[{"state":"normal",
+"reticle":{"id":"face","elements":[{"id":"caption","type":"text","text":"OK","size":0.04}]}}]})json");
+
+    mfd::AssetFileRevisions revisions;
+    const auto loaded = mfd::JsonLoader().LoadWindowConfigurationForAuthoring(window, revisions);
+    ASSERT_EQ(loaded.document.pages.front().widgets.size(), 1U);
+    ASSERT_EQ(revisions.size(), 4U) << "window, page, template and widget definition";
+
+    // Armed as the editor arms it after a load. Nothing touched the files: a revision captured
+    // differently by the loader and by the disk probe (timestamp, size or content hash) would raise
+    // Files changed right after every open.
+    mfd::AssetFileRevisions known;
+    editor::EditorAssetWatcher watcher;
+    RearmLikeTheEditor(watcher, known, std::move(revisions), {window, page, reticle, widget}, true);
+    ASSERT_EQ(known.size(), 4U) << "every loaded revision is handed to the worker";
+    EXPECT_FALSE(PollAfterCycle(watcher));
     EXPECT_FALSE(PollAfterCycle(watcher));
 }
 

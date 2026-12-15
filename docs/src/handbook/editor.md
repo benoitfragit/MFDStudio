@@ -150,6 +150,17 @@ collisions. If confirmation is disabled, the popup shows the scanned assets root
 and the wrapped reason next to the button; it names the file and the reason. Save
 the source window and page assets if they have not been saved yet.
 
+A confirmed global rename of a page or a reticle template is written to disk at
+once. It cannot be undone with **Ctrl+Z**, and it clears the Undo and Redo history
+of the session: an older step would bring the previous name back into the open
+window only, and the next Save would then break the other windows that already
+use the new one. Both review popups say so before you confirm.
+
+The review shows the plan computed when the popup opened, or when you last
+changed the new name or the **Rename template JSON file too** option. The asset
+tree is scanned again when you confirm, so the rename always applies to the
+assets and to the document as they are at that moment.
+
 Global page and reticle renames scan one asset tree, resolved in this order:
 
 1. the nearest parent folder named `assets`;
@@ -157,12 +168,26 @@ Global page and reticle renames scan one asset tree, resolved in this order:
 3. the authoring tree of the open window: the parent of its `windows` folder, or
    the window folder itself when it is not named `windows`.
 
-Your own projects therefore do not need an `assets` folder. A scan error blocks
-the rename only when it can hide a reference to the renamed asset: the file could
-not be read or one of its reference lists is malformed, and its content mentions
-the page file or the template being renamed. Defects that cannot hide a reference,
-such as an image primitive without a file, and invalid files that never mention
-the renamed asset are listed under **Warnings** and left untouched.
+Your own projects therefore do not need an `assets` folder. A drive or filesystem
+root is never used as the scanned tree: a window stored at the root of a drive, or
+in a `windows` folder directly below it, falls through to the next rule, and a
+rename that is left without a tree is refused. Keep such a project in a folder.
+
+The scan is bounded. It enumerates at most 20,000 files and folders, reads JSON
+files of at most 16 MiB (the size limit of the loader) and at most 64 MiB of JSON
+in total. A larger JSON file is reported as a scan error on that file, and a tree
+above the other two bounds as a scan error on the scanned root; both block the
+rename, because references could be missing from the review. Keep the window, its
+pages and its reticles in a dedicated folder rather than in a folder shared with
+unrelated files.
+
+A scan error blocks the rename only when it can hide a reference to the renamed
+asset: the file could not be read or one of its reference lists is malformed, and
+its content mentions the page file or the template being renamed. Invalid files
+that never mention the renamed asset are listed under **Warnings** and left
+untouched. Defects that cannot hide a reference, such as an image primitive
+without a file, never block: a reticle rename lists them under **Warnings**, and a
+page rename lists those found below a `windows` folder and ignores the others.
 
 An invalid file is judged by its content, never by its folder or name: a broken
 JSON may be a window or a page wherever it is stored. JSON string escapes are
@@ -221,7 +246,8 @@ invalid files are listed as warnings and left untouched.
 The rename rewrites every reference found in the scanned tree: page reticles,
 every entry of a page `strobes` list, dynamic reticle bindings, and widget
 definition visuals that instantiate the template. If a planned file can no longer
-be rewritten when you confirm, nothing is written and the popup reports the file.
+be rewritten when you confirm, nothing is written and the status bar names the
+file; the popup stays open and shows a plan computed again from the assets.
 
 Click a text or time primitive on a page reticle to open its instance override. The **Primitive** selector in **Text & time overrides** also lets you search by ID. The canvas outlines the chosen primitive when gizmos are visible.
 
@@ -272,7 +298,9 @@ A text primitive offers four **Decorations** toggles in **Stroke & fill**: **Box
 
 Primitive IDs must be unique within a template. Press Enter or leave the ID field to commit a rename. The editor updates clipping references and the loaded page and strobe instances. In a widget working visual, **Apply edited visual** commits the corresponding binding names.
 
-Use the trash icon on a primitive’s row, or press **Del** while the primitive is selected, to delete it. **Del** removes only that primitive; the whole template is deleted only when the template itself is selected. If you remove the selected primitive, the inspector returns to the template. Undo restores the deleted primitive. When applying an edited widget visual, bindings to deleted primitives are removed; surviving bindings are retained.
+Use the trash icon on a primitive’s row, press **Del** while the primitive is selected, or right-click the studio canvas and choose **Delete primitive**, to delete it. **Del** removes only that primitive; the whole template is deleted only when the template itself is selected, and the context menu shows the **Del** shortcut next to the entry it would run. If you remove the selected primitive, the inspector returns to the template. Undo restores the deleted primitive. When applying an edited widget visual, bindings to deleted primitives are removed; surviving bindings are retained.
+
+**Del** is ignored while a popup, a context menu or a modal dialog is open, and while a text field has the keyboard: it never deletes something in the document behind a dialog.
 
 Use the trash icon beside **Point N** to remove that vertex from a polyline. The remaining vertices keep their order. An open polyline ends at its last vertex. The trash icons become disabled at two vertices.
 
@@ -327,8 +355,16 @@ reading or before promotion, respectively. No extra content read is needed to
 establish these references. The worker compares them from its first cycle,
 including same-size edits with restored timestamps within the 4 MiB limit.
 Unchanged authored JSON revisions survive a partial rename; failed operations
-do not establish a new reference. Non-authored resources such as existing
-images still take their first reference on the worker. Surveillance is not a
+do not establish a new reference and do not re-arm the surveillance. Non-authored
+resources such as existing images still take their first reference on the worker.
+
+One external edit is reported once. When **Files changed** appears the worker
+already watches from the reported state, and the editor drops the references it
+held, whatever you answer: **Keep editing**, or a reload that fails, is not
+followed by a second prompt for the same edit at the next Save or global rename.
+From then on the files the editor writes get fresh references, and the files a
+global rename leaves untouched take their reference again on the worker, like
+images do. A later external edit is reported as a new one. Surveillance is not a
 concurrent-writer lock: an edit may be overwritten by an explicit Save before
 its asynchronous notification is collected. On a slow or unreachable network
 drive detection is delayed but the editor stays responsive; closing the editor
@@ -361,3 +397,4 @@ partly cleaned. Preserve any reported backup until the document is verified.
 
 Undo and Redo keep the same history and selection semantics. When their history
 stack is empty, the editor reports that immediately without copying the document.
+Opening a window and confirming a global rename both empty the history.

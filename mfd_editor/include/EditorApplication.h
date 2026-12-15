@@ -132,6 +132,20 @@ private:
      * @param replaceDocument True for a load; false for writes to the current document.
      */
     void RearmAssetWatcher(mfd::AssetFileRevisions revisions, bool replaceDocument);
+    /**
+     * @brief Raises the Files changed prompt for an external change collected from the watcher.
+     * @note Also drops the revisions held for the document: the worker already watches from the reported
+     *       state, so "Keep editing" or a reload that fails must not get the same edit reported again
+     *       by the next save or global rename.
+     */
+    void ReportExternalAssetChange();
+    /**
+     * @brief Settles the session after a global page or reticle rename has been committed to disk.
+     * @param revisions Revisions of the files the rename wrote.
+     * @note Drops the Undo and Redo history, whose snapshots still carry the replaced names, then
+     *       re-arms the watcher so the editor's own rename is not reported as an external change.
+     */
+    void FinishGlobalRename(mfd::AssetFileRevisions revisions);
     /** @brief Restores the latest undo snapshot when available. */
     void Undo();
     /** @brief Restores the next redo snapshot when available. */
@@ -170,6 +184,18 @@ private:
     [[nodiscard]] editor::RenamePageRequest BuildPageRenameRequest(int pageIndex, std::string_view newPageName) const;
     /** @brief Applies one global page-rename plan to disk and the live editor state. */
     bool ExecutePageRenamePlan(const editor::RenamePagePlan& plan);
+    /**
+     * @brief Returns the plan reviewed in the page-rename popup, scanning the assets only for a new request.
+     * @param request Request built from the popup fields on this frame.
+     * @return The plan kept in the popup state; valid until that state is next modified.
+     */
+    [[nodiscard]] const editor::RenamePagePlan& ReviewedPageRenamePlan(const editor::RenamePageRequest& request);
+    /**
+     * @brief Plans the confirmed page rename again on the current assets and document, then applies it.
+     * @param request Request the user confirmed.
+     * @return `true` when the rename was applied; on refusal the popup shows a fresh plan on its next frame.
+     */
+    bool ConfirmPageRename(const editor::RenamePageRequest& request);
     /** @brief Opens the global reticle-template rename popup for the provided template id. */
     void OpenReticleRenamePopup(std::string templateId);
     /** @brief Opens the page-local rename popup for one container. */
@@ -180,6 +206,19 @@ private:
                                                                          bool renameTemplateFile) const;
     /** @brief Applies one global reticle-template rename plan to disk and the live editor state. */
     bool ExecuteReticleRenamePlan(const editor::RenameReticlePlan& plan);
+    /**
+     * @brief Returns the plan reviewed in the reticle-rename popup, scanning the assets only for a new request.
+     * @param request Request built from the popup fields on this frame.
+     * @return The plan kept in the popup state; valid until that state is next modified.
+     */
+    [[nodiscard]] const editor::RenameReticlePlan& ReviewedReticleRenamePlan(
+        const editor::RenameReticleRequest& request);
+    /**
+     * @brief Plans the confirmed reticle rename again on the current assets and document, then applies it.
+     * @param request Request the user confirmed.
+     * @return `true` when the rename was applied; on refusal the popup shows a fresh plan on its next frame.
+     */
+    bool ConfirmReticleRename(const editor::RenameReticleRequest& request);
     /** @brief Opens the reusable-reticle extraction popup for the current page-reticle selection. */
     void OpenReticleExtractionPopup();
     /** @brief Builds the service request used by the reticle-extraction popup. */
@@ -899,7 +938,10 @@ private:
     editor::EditorRecentWindowsService recentWindows_ {};
     /** @brief Tracks the authored files for edits made outside the editor, on its own worker thread. */
     editor::EditorAssetWatcher assetWatcher_ {};
-    /** @brief Known on-disk revisions corresponding to the authored document, not later worker reads. */
+    /**
+     * @brief Known on-disk revisions corresponding to the authored document, not later worker reads.
+     * @note Emptied when an external change is reported: see ReportExternalAssetChange.
+     */
     mfd::AssetFileRevisions assetRevisions_;
     /** @brief Seconds accumulated since the last external-change poll. */
     float assetWatchAccumulatorSeconds_ = 0.0f;

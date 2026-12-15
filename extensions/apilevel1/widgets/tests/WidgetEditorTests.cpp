@@ -4,10 +4,11 @@
 #include "mfd/apilevel1/widgets/WidgetJson.h"
 #include "mfd/apilevel1/ContainerEditorModel.h"
 #include "mfd/apilevel1/ContainerLayoutEngine.h"
+#include "WidgetEditorHostInternal.h"
 #include "EditorPageImportService.h"
-#include "EditorUndoHistory.h"
 #include "mfd/model/RuntimeBudgets.h"
 #include <gtest/gtest.h>
+#include <imgui.h>
 #include <nlohmann/json.hpp>
 #include <chrono>
 #include <fstream>
@@ -118,6 +119,61 @@ uint32_t DrawWidgetInspector(const MfdWidgetEditorUiV1& ui, MfdWidgetEditorDraft
     api.struct_size = sizeof(api);
     EXPECT_EQ(mfd_get_widgets_editor_api_v1(&api), 0U);
     return api.draw(&ui, &draft);
+}
+
+bool SameBuffer(const char* first, const char* second, const std::size_t capacity)
+{
+    return std::memcmp(first, second, capacity) == 0;
+}
+
+/**
+ * @brief Name of the first field that differs between two drafts, or an empty string when none does.
+ * @note Compared member by member: the structure has padding whose bytes a copy need not preserve.
+ */
+std::string FirstDraftDifference(const MfdWidgetEditorDraftV1& first, const MfdWidgetEditorDraftV1& second)
+{
+    if (first.struct_size != second.struct_size) return "struct_size";
+    if (!SameBuffer(first.id, second.id, sizeof(first.id))) return "id";
+    if (!SameBuffer(first.parent, second.parent, sizeof(first.parent))) return "parent";
+    if (!SameBuffer(first.text, second.text, sizeof(first.text))) return "text";
+    if (first.visible != second.visible || first.enabled != second.enabled || first.exposed != second.exposed)
+        return "visible, enabled or exposed";
+    if (first.checked != second.checked || first.warning != second.warning) return "checked or warning";
+    if (first.override_size != second.override_size || first.override_checked != second.override_checked ||
+        first.override_warning != second.override_warning || first.override_value != second.override_value ||
+        first.override_text != second.override_text)
+        return "an override flag";
+    if (first.x != second.x || first.y != second.y || first.width != second.width || first.height != second.height)
+        return "position or size";
+    if (first.value != second.value) return "value";
+    if (first.resize_mode != second.resize_mode || first.horizontal_alignment != second.horizontal_alignment ||
+        first.vertical_alignment != second.vertical_alignment || first.row != second.row ||
+        first.column != second.column || first.row_span != second.row_span ||
+        first.column_span != second.column_span || first.render_order != second.render_order)
+        return "placement";
+    if (first.edit_definition != second.edit_definition) return "edit_definition";
+    if (first.definition_only != second.definition_only) return "definition_only";
+    if (!SameBuffer(first.definition_id, second.definition_id, sizeof(first.definition_id))) return "definition_id";
+    if (first.type != second.type || first.visual_state != second.visual_state) return "type or visual_state";
+    if (first.minimum != second.minimum || first.maximum != second.maximum || first.step != second.step ||
+        first.decimals != second.decimals)
+        return "range";
+    if (first.hit_x != second.hit_x || first.hit_y != second.hit_y || first.hit_width != second.hit_width ||
+        first.hit_height != second.hit_height)
+        return "hit region";
+    if (first.preferred_width != second.preferred_width || first.preferred_height != second.preferred_height)
+        return "preferred size";
+    if (first.default_value != second.default_value || first.default_checked != second.default_checked ||
+        first.default_warning != second.default_warning)
+        return "a default value";
+    if (!SameBuffer(first.default_text, second.default_text, sizeof(first.default_text))) return "default_text";
+    if (!SameBuffer(first.binding_primitive, second.binding_primitive, sizeof(first.binding_primitive)))
+        return "binding_primitive";
+    if (first.binding_target != second.binding_target || first.binding_from != second.binding_from ||
+        first.binding_to != second.binding_to)
+        return "binding";
+    if (first.parent_type != second.parent_type) return "parent_type";
+    return {};
 }
 }
 TEST(WidgetEditorAbi, RejectsShortTablesAndNeverCallsMissingCallbacks)
@@ -397,12 +453,18 @@ TEST_F(WidgetFiles, InsertRejectsNonFinitePositionAndMissingTargetWithoutMutatio
     const auto before = page.widgets.size();
     const auto definition = page.widgets[0].definition;
     const float nan = std::numeric_limits<float>::quiet_NaN();
-    std::string error;
+    const float infinity = std::numeric_limits<float>::infinity();
+    for (const mfd::Vec2 point : {mfd::Vec2 {nan, 0.0f}, mfd::Vec2 {0.0f, nan}, mfd::Vec2 {infinity, 0.0f}, mfd::Vec2 {0.0f, -infinity}})
+    {
+        std::string nonFiniteError;
+        EXPECT_TRUE(mfd::api1::WidgetEditorModel::Insert(
+            page, definition, "../widgets/Button.json", "", point, nonFiniteError).empty());
+        EXPECT_EQ(nonFiniteError, "The widget position must be finite.");
+    }
+    std::string missingTargetError;
     EXPECT_TRUE(mfd::api1::WidgetEditorModel::Insert(
-        page, definition, "../widgets/Button.json", "", mfd::Vec2 {nan, 0.0f}, error).empty());
-    EXPECT_TRUE(mfd::api1::WidgetEditorModel::Insert(
-        page, definition, "../widgets/Button.json", "RemovedPanel", mfd::Vec2 {}, error).empty());
-    EXPECT_FALSE(error.empty());
+        page, definition, "../widgets/Button.json", "RemovedPanel", mfd::Vec2 {}, missingTargetError).empty());
+    EXPECT_EQ(missingTargetError, "Unknown widget parent container.");
     EXPECT_EQ(page.widgets.size(), before);
     EXPECT_EQ(page.containers.front().children.size(), 1U);
 }
@@ -575,7 +637,152 @@ TEST_F(WidgetFiles, InsertFollowsEachParentLayoutKind)
         }
     }
 }
-TEST_F(WidgetFiles, PositionedInsertIsOneUndoStepAndARefusedOneRecordsNothing)
+namespace
+{
+/**
+ * @brief Makes "Panel" place one fit-content Canvas named "Fit" at the start of its row or cell.
+ * @note "Fit" grows around its content and "Panel" keeps its start edge fixed, so "Fit" moves whenever
+ *       a child moves inside it: the parent geometry depends on the child being placed.
+ */
+void PlaceFitContentCanvasAtTheStartOf(mfd::PageDefinition& page, const mfd::api1::ContainerType panelType)
+{
+    page.containers[0].type = panelType;
+    page.containers[0].orientation = mfd::api1::LinearOrientation::Horizontal;
+    page.containers[0].alignment = mfd::api1::ContainerAlignment::Start;
+    page.containers[0].geometry = {{0.1f, 0.05f}, {2.0f, 1.0f}};
+    page.containers[0].layoutReferenceSize = page.containers[0].geometry.size;
+    AddCanvas(page, "Fit", "Panel", {{0.0f, 0.0f}, {0.4f, 0.3f}}, mfd::api1::ChildResizeMode::Fixed);
+    mfd::api1::FindContainer(page.containers, "Fit")->sizeMode = mfd::api1::ContainerSizeMode::FitContent;
+    mfd::api1::ContainerChildPlacement& edge = page.containers[0].children.back();
+    edge.horizontalAlignment = mfd::api1::ContainerAlignment::Start;
+    edge.verticalAlignment = mfd::api1::ContainerAlignment::Start;
+}
+/** @brief Center a new instance of @p definition gets inside @p parent before any drop point is applied. */
+mfd::Vec2 CenterOfAnUnpositionedInsert(mfd::PageDefinition page,
+                                       const std::shared_ptr<const mfd::api1::WidgetDefinition>& definition,
+                                       const std::string& parent)
+{
+    std::string error;
+    const auto id = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", parent, error);
+    EXPECT_FALSE(id.empty()) << error;
+    return ResolvedCenter(page, id);
+}
+/** @brief The positioned-insert contract: the instance is on the drop point, or the page is as it was. */
+void ExpectOnThePointOrRefused(const mfd::PageDefinition& page, const std::string& shapeBefore,
+                               const std::string& id, const mfd::Vec2 drop, const std::string& error)
+{
+    if (id.empty())
+    {
+        EXPECT_FALSE(error.empty());
+        EXPECT_EQ(AuthoredShape(page), shapeBefore);
+        return;
+    }
+    const mfd::Vec2 center = ResolvedCenter(page, id);
+    EXPECT_NEAR(center.x, drop.x, 0.00001f);
+    EXPECT_NEAR(center.y, drop.y, 0.00001f);
+}
+}
+TEST_F(WidgetFiles, PositionedInsertUnderAParentThatFollowsItsContentLandsOnThePointOrIsRefused)
+{
+    const mfd::Vec2 offsets[] = {{0.1f, -0.05f}, {-0.1f, 0.05f}, {0.1f, 0.05f}, {-0.1f, -0.05f}};
+    for (const auto panelType : {mfd::api1::ContainerType::Linear, mfd::api1::ContainerType::Grid})
+    {
+        auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+        auto& authored = loaded.document.pages.front();
+        PlaceFitContentCanvasAtTheStartOf(authored, panelType);
+        const auto definition = authored.widgets[0].definition;
+        const mfd::Vec2 start = CenterOfAnUnpositionedInsert(authored, definition, "Fit");
+        for (const mfd::Vec2 offset : offsets)
+        {
+            mfd::PageDefinition page = authored;
+            const std::string before = AuthoredShape(page);
+            const mfd::Vec2 drop {start.x + offset.x, start.y + offset.y};
+            std::string error;
+            const auto id = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "Fit", drop, error);
+            SCOPED_TRACE("panel type " + std::to_string(static_cast<int>(panelType)) + ", offset " +
+                         std::to_string(offset.x) + "," + std::to_string(offset.y));
+            ExpectOnThePointOrRefused(page, before, id, drop, error);
+        }
+    }
+}
+TEST_F(WidgetFiles, PositionedInsertCorrectsAScrollOffsetThatFollowsTheContent)
+{
+    auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& page = loaded.document.pages.front();
+    page.containers[0].type = mfd::api1::ContainerType::Canvas;
+    page.containers[0].geometry = {{0.0f, 0.0f}, {1.0f, 0.8f}};
+    page.containers[0].layoutReferenceSize = page.containers[0].geometry.size;
+    // Authored beyond what the content allows today: the effective offset grows with the content.
+    page.containers[0].scrolling.horizontal = mfd::api1::ScrollMode::Automatic;
+    page.containers[0].scrolling.offset = {0.5f, 0.0f};
+    const auto definition = page.widgets[0].definition;
+    const mfd::Vec2 drop {0.6f, -0.1f};
+    std::string error;
+    const auto id = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "Panel", drop, error);
+    ASSERT_FALSE(id.empty()) << error;
+    EXPECT_TRUE(error.empty()) << error;
+    const mfd::Vec2 center = ResolvedCenter(page, id);
+    EXPECT_NEAR(center.x, drop.x, 0.00001f);
+    EXPECT_NEAR(center.y, drop.y, 0.00001f);
+    // The first move alone stops 0.25 short: the widening content released that much of the scroll offset.
+    EXPECT_GT(mfd::api1::WidgetEditorModel::Find(page, id)->position.x, drop.x);
+}
+TEST_F(WidgetFiles, PositionedInsertAtAPointTheParentKeepsOutOfReachLeavesThePageUntouched)
+{
+    auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& page = loaded.document.pages.front();
+    PlaceFitContentCanvasAtTheStartOf(page, mfd::api1::ContainerType::Linear);
+    const auto definition = page.widgets[0].definition;
+    const mfd::Vec2 start = CenterOfAnUnpositionedInsert(page, definition, "Fit");
+    const std::string before = AuthoredShape(page);
+    // "Fit" grows leftwards as much as the instance moves left, so the resolved center never leaves `start`.
+    const mfd::Vec2 unreachable {start.x - 0.1f, start.y};
+    std::string error;
+    const auto id = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "Fit", unreachable, error);
+    EXPECT_TRUE(id.empty());
+    EXPECT_NE(error.find("requested position"), std::string::npos) << error;
+    EXPECT_EQ(AuthoredShape(page), before);
+    EXPECT_TRUE(mfd::api1::FindContainer(page.containers, "Fit")->children.empty());
+
+    // The refusal is not sticky: the same target still accepts an instance without a drop point.
+    const auto placed = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "Fit", error);
+    EXPECT_FALSE(placed.empty()) << error;
+}
+TEST_F(WidgetFiles, PositionedInsertTerminatesOnGeometriesThatNeverConverge)
+{
+    const auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    const auto definition = loaded.document.pages.front().widgets[0].definition;
+    std::string error;
+
+    // To the right "Fit" moves as far as its child does: every corrective move overshoots by the same
+    // distance, back and forth, with finite non-zero steps. Only the iteration guard ends that sequence.
+    mfd::PageDefinition overshooting = loaded.document.pages.front();
+    PlaceFitContentCanvasAtTheStartOf(overshooting, mfd::api1::ContainerType::Linear);
+    const mfd::Vec2 start = CenterOfAnUnpositionedInsert(overshooting, definition, "Fit");
+    const std::string overshootingBefore = AuthoredShape(overshooting);
+    const auto overshootingId = mfd::api1::WidgetEditorModel::Insert(
+        overshooting, definition, "../widgets/Button.json", "Fit", mfd::Vec2 {start.x + 0.1f, start.y}, error);
+    EXPECT_TRUE(overshootingId.empty());
+    EXPECT_FALSE(error.empty());
+    EXPECT_EQ(AuthoredShape(overshooting), overshootingBefore);
+
+    // A scroll offset authored far beyond the content pins the instance to the viewport edge: every
+    // corrective move is as long as the previous one and the resolved center never follows.
+    mfd::PageDefinition pinned = loaded.document.pages.front();
+    pinned.containers[0].type = mfd::api1::ContainerType::Canvas;
+    pinned.containers[0].geometry = {{0.0f, 0.0f}, {1.0f, 0.8f}};
+    pinned.containers[0].layoutReferenceSize = pinned.containers[0].geometry.size;
+    pinned.containers[0].scrolling.horizontal = mfd::api1::ScrollMode::Automatic;
+    pinned.containers[0].scrolling.offset = {1000.0f, 0.0f};
+    const std::string pinnedBefore = AuthoredShape(pinned);
+    error.clear();
+    const auto pinnedId = mfd::api1::WidgetEditorModel::Insert(
+        pinned, definition, "../widgets/Button.json", "Panel", mfd::Vec2 {0.6f, 0.0f}, error);
+    EXPECT_TRUE(pinnedId.empty());
+    EXPECT_FALSE(error.empty());
+    EXPECT_EQ(AuthoredShape(pinned), pinnedBefore);
+}
+TEST_F(WidgetFiles, PositionedInsertReportsARefusalByAnEmptyIdAndAPlacementByTheNewId)
 {
     auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
     auto& page = loaded.document.pages.front();
@@ -584,34 +791,22 @@ TEST_F(WidgetFiles, PositionedInsertIsOneUndoStepAndARefusedOneRecordsNothing)
     page.containers[0].layoutReferenceSize = page.containers[0].geometry.size;
     const auto definition = page.widgets[0].definition;
     const std::string original = AuthoredShape(page);
-    editor::UndoHistory<mfd::PageDefinition> history;
     std::string error;
 
-    // Same protocol as the editor: capture, attempt, record only when the model reports success.
-    mfd::PageDefinition snapshot = page;
+    // The returned id is the only signal the editor has: it records its Undo snapshot, selects and
+    // reports "placed" for a non-empty id only (EditorApplication::InsertWidgetDefinition). That handler
+    // has no unit harness, so this test pins the model half of the protocol, not the Undo step itself.
     const auto refused = mfd::api1::WidgetEditorModel::Insert(
         page, definition, "../widgets/Button.json", "Panel", mfd::Vec2 {2.0f * mfd::runtime_validation::kMaxAbsCoordinate, 0.0f}, error);
-    if (!refused.empty()) history.Record(std::move(snapshot));
-    EXPECT_FALSE(history.CanUndo());
+    EXPECT_TRUE(refused.empty());
+    EXPECT_FALSE(error.empty());
     EXPECT_EQ(AuthoredShape(page), original);
 
-    snapshot = page;
     const auto id = mfd::api1::WidgetEditorModel::Insert(
         page, definition, "../widgets/Button.json", "Panel", mfd::Vec2 {0.55f, -0.2f}, error);
     ASSERT_FALSE(id.empty()) << error;
-    history.Record(std::move(snapshot));
-    const std::string inserted = AuthoredShape(page);
-
-    auto undone = history.Undo(page);
-    ASSERT_TRUE(undone.has_value());
-    page = std::move(*undone);
-    EXPECT_EQ(AuthoredShape(page), original);
-    EXPECT_FALSE(history.CanUndo());
-
-    auto redone = history.Redo(page);
-    ASSERT_TRUE(redone.has_value());
-    page = std::move(*redone);
-    EXPECT_EQ(AuthoredShape(page), inserted);
+    EXPECT_NE(mfd::api1::WidgetEditorModel::Find(page, id), nullptr);
+    EXPECT_NE(AuthoredShape(page), original);
     const mfd::Vec2 center = ResolvedCenter(page, id);
     EXPECT_NEAR(center.x, 0.55f, 0.00001f);
     EXPECT_NEAR(center.y, -0.2f, 0.00001f);
@@ -687,6 +882,54 @@ TEST(WidgetEditorAbi, ParentIsPickedFromContainersAndLegacyHostsKeepTextEntry)
     EXPECT_TRUE(legacy.Drew("Grid row"));
     EXPECT_TRUE(legacy.openedSections.empty());
 }
+TEST(WidgetEditorAbi, DraftBuiltBeforeTheParentTypeTailIsReadAsAnUnknownParentType)
+{
+    // A host built before `parent_type` existed passes a draft that ends where the field now starts.
+    // The bytes behind it are not part of its draft: a value that would hide every field proves that
+    // the editor does not read them.
+    RecordingWidgetUi ui;
+    auto draft = InstanceDraft("Panel", 1);
+    draft.struct_size = offsetof(MfdWidgetEditorDraftV1, parent_type);
+    const auto table = ui.Table();
+    EXPECT_EQ(DrawWidgetInspector(table, draft), 0U);
+    EXPECT_TRUE(ui.Drew("Resize"));
+    EXPECT_TRUE(ui.Drew("Position X"));
+    EXPECT_TRUE(ui.Drew("Grid row"));
+    EXPECT_TRUE(ui.Drew("Render order"));
+    EXPECT_FALSE(ui.Drew("The Linear parent places children in sibling order; there is nothing to set here."));
+    EXPECT_EQ(draft.parent_type, 1);
+
+    // The same bytes inside a full-size draft are the parent type and are honoured.
+    RecordingWidgetUi current;
+    draft.struct_size = sizeof(draft);
+    const auto currentTable = current.Table();
+    EXPECT_EQ(DrawWidgetInspector(currentTable, draft), 0U);
+    EXPECT_FALSE(current.Drew("Resize"));
+    EXPECT_FALSE(current.Drew("Position X"));
+}
+TEST(WidgetEditorAbi, DraftShorterThanItsFirstVersionIsRejectedWithoutDrawing)
+{
+    RecordingWidgetUi ui;
+    ui.pressedButton = "Override text locally";
+    auto draft = InstanceDraft("Panel", 0);
+    const auto untouched = draft;
+    const auto table = ui.Table();
+    ASSERT_EQ(DrawWidgetInspector(table, draft) & 1U, 1U);
+    ASSERT_EQ(draft.override_text, 1U);
+
+    // One byte short of the structure the first hosts shipped: nothing may be read or written.
+    RecordingWidgetUi rejecting;
+    rejecting.pressedButton = "Override text locally";
+    draft = untouched;
+    draft.struct_size = offsetof(MfdWidgetEditorDraftV1, parent_type) - 1U;
+    const auto expected = draft;
+    const auto rejectingTable = rejecting.Table();
+    EXPECT_EQ(DrawWidgetInspector(rejectingTable, draft), 0U);
+    EXPECT_TRUE(rejecting.labels.empty());
+    EXPECT_TRUE(rejecting.openedSections.empty());
+    EXPECT_TRUE(rejecting.collapsedSections.empty());
+    EXPECT_EQ(FirstDraftDifference(expected, draft), "");
+}
 TEST(WidgetEditorAbi, InheritedTextIsShownAndOverrideIsAnExplicitInstanceEdit)
 {
     RecordingWidgetUi ui;
@@ -718,7 +961,135 @@ TEST(WidgetEditorAbi, CollapsedSectionsDrawNoFieldAndSharedDefinitionStartsClose
     const auto table = ui.Table();
     EXPECT_EQ(DrawWidgetInspector(table, draft), 0U);
     EXPECT_TRUE(ui.labels.empty());
-    EXPECT_EQ(std::memcmp(&before, &draft, sizeof(draft)), 0);
+    EXPECT_EQ(FirstDraftDifference(before, draft), "");
     EXPECT_NE(std::find(ui.collapsedSections.begin(), ui.collapsedSections.end(), "api1_widget_shared_definition"),
               ui.collapsedSections.end());
+}
+TEST(WidgetEditorDraftPlacement, RootWidgetNeverKeepsThePlacementOfTheWidgetInspectedBefore)
+{
+    mfd::api1::ContainerDefinition overlay;
+    overlay.id = "Overlay";
+    overlay.type = mfd::api1::ContainerType::Overlay;
+    mfd::api1::ContainerChildPlacement owned;
+    owned.childId = "Owned";
+    owned.kind = mfd::api1::ContainerChildKind::Widget;
+    owned.resizeMode = mfd::api1::ChildResizeMode::Stretch;
+    owned.horizontalAlignment = mfd::api1::ContainerAlignment::End;
+    owned.verticalAlignment = mfd::api1::ContainerAlignment::Stretch;
+    owned.row = 2U;
+    owned.column = 3U;
+    owned.rowSpan = 4U;
+    owned.columnSpan = 5U;
+    owned.renderOrder = 6;
+    overlay.children.push_back(owned);
+    const std::vector<mfd::api1::ContainerDefinition> containers {overlay};
+
+    // The editor keeps one draft across selections: inspect the owned widget first, then a root one.
+    MfdWidgetEditorDraftV1 draft {};
+    draft.x = 0.25;
+    mfd::api1::internal::FillWidgetDraftPlacement(draft, containers, "Owned");
+    EXPECT_EQ(draft.resize_mode, static_cast<int32_t>(mfd::api1::ChildResizeMode::Stretch));
+    EXPECT_EQ(draft.horizontal_alignment, static_cast<int32_t>(mfd::api1::ContainerAlignment::End));
+    EXPECT_EQ(draft.vertical_alignment, static_cast<int32_t>(mfd::api1::ContainerAlignment::Stretch));
+    EXPECT_EQ(draft.row, 2.0);
+    EXPECT_EQ(draft.column, 3.0);
+    EXPECT_EQ(draft.row_span, 4.0);
+    EXPECT_EQ(draft.column_span, 5.0);
+    EXPECT_EQ(draft.render_order, 6.0);
+
+    mfd::api1::internal::FillWidgetDraftPlacement(draft, containers, "Root");
+    const mfd::api1::ContainerChildPlacement defaults {};
+    EXPECT_EQ(draft.resize_mode, static_cast<int32_t>(defaults.resizeMode));
+    EXPECT_EQ(draft.horizontal_alignment, static_cast<int32_t>(defaults.horizontalAlignment));
+    EXPECT_EQ(draft.vertical_alignment, static_cast<int32_t>(defaults.verticalAlignment));
+    EXPECT_EQ(draft.row, 0.0);
+    EXPECT_EQ(draft.column, 0.0);
+    EXPECT_EQ(draft.row_span, 1.0);
+    EXPECT_EQ(draft.column_span, 1.0);
+    EXPECT_EQ(draft.render_order, 0.0);
+    // Only the placement is rewritten.
+    EXPECT_EQ(draft.x, 0.25);
+}
+namespace
+{
+/** @brief Headless ImGui frames drawing the container rows of the widget parent picker. */
+class WidgetParentChoiceRows : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        context_ = ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = ImVec2(800.0f, 600.0f);
+        io.DeltaTime = 1.0f / 60.0f;
+        unsigned char* pixels = nullptr;
+        int width = 0;
+        int height = 0;
+        io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+        // ImGui hands its log of rendered text to the clipboard callback; keep it inside the test.
+        ImGui::GetPlatformIO().Platform_SetClipboardTextFn = StoreRenderedText;
+        ImGui::GetPlatformIO().Platform_ClipboardUserData = &renderedText_;
+    }
+    void TearDown() override { ImGui::DestroyContext(context_); }
+
+    static void StoreRenderedText(ImGuiContext*, const char* text)
+    {
+        *static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData) = text;
+    }
+
+    /** @brief Draws one frame of rows and returns the index of the row picked in it, or the row count. */
+    std::size_t DrawRows()
+    {
+        std::size_t picked = choices_.size();
+        rowOrigins_.assign(choices_.size(), ImVec2 {});
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(400.0f, 300.0f));
+        ImGui::Begin("Parent choices");
+        ImGui::LogToClipboard();
+        for (std::size_t index = 0; index < choices_.size(); ++index)
+        {
+            if (mfd::api1::internal::DrawWidgetParentChoice(index, choices_[index], false)) picked = index;
+            rowOrigins_[index] = ImGui::GetItemRectMin();
+        }
+        ImGui::LogFinish();
+        ImGui::End();
+        ImGui::Render();
+        return picked;
+    }
+
+    /** @brief Presses and releases the left button on one row; returns the row the picker reports. */
+    std::size_t ClickRow(const std::size_t index)
+    {
+        DrawRows();
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(rowOrigins_[index].x + 4.0f, rowOrigins_[index].y + 4.0f);
+        io.AddMouseButtonEvent(0, true);
+        const std::size_t pickedOnPress = DrawRows();
+        io.AddMouseButtonEvent(0, false);
+        const std::size_t pickedOnRelease = DrawRows();
+        return pickedOnPress < choices_.size() ? pickedOnPress : pickedOnRelease;
+    }
+
+    std::vector<std::string> choices_;
+    std::vector<ImVec2> rowOrigins_;
+    std::string renderedText_;
+    ImGuiContext* context_ = nullptr;
+};
+}
+TEST_F(WidgetParentChoiceRows, ContainerIdsSharingATripleHashSuffixAreEachPickable)
+{
+    // ImGui derives an item id from the text after "###" alone: as labels these ids would be one item.
+    choices_ = {"Left###Panel", "Right###Panel"};
+    EXPECT_EQ(ClickRow(1U), 1U);
+    EXPECT_EQ(ClickRow(0U), 0U);
+}
+TEST_F(WidgetParentChoiceRows, ContainerIdIsShownWholeEvenAfterADoubleHash)
+{
+    // ImGui hides the label text after "##": as labels both rows would read "Zone".
+    choices_ = {"Zone##A", "Zone##B"};
+    DrawRows();
+    EXPECT_NE(renderedText_.find("Zone##A"), std::string::npos) << renderedText_;
+    EXPECT_NE(renderedText_.find("Zone##B"), std::string::npos) << renderedText_;
 }

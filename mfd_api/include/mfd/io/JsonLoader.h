@@ -111,6 +111,7 @@ public:
      * @brief Loads authored assets and returns the revisions of the JSON bytes actually parsed.
      * @param windowFile Root Window asset.
      * @param revisions Replaced only on a successful load; no derived transport files are included.
+     * @return Loaded authored window configuration and resolved document.
      * @note Authoring only. Runtime loading and existing entry points retain their behavior.
      */
     LoadedWindowConfiguration LoadWindowConfigurationForAuthoring(

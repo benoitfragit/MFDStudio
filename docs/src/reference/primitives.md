@@ -71,6 +71,10 @@ primitives can always be patched directly through the generated client API.
   the transform of the text and use its stroke color, effective `lineWidth`
   (one screen pixel minimum) and line style. The rectangle is derived from the
   measured text, so it resizes when the text content changes at runtime.
+  In a multi-line text, `underlined` and `struckThrough` are drawn for the first
+  16 text lines only, each at the height of its own line; `boxed` and `crossed`
+  always cover the whole block. Each flag must be a JSON boolean: any other value
+  is rejected when the file is loaded. A `time` primitive takes no decoration.
 - **`line`** — `start` (alias `from`), `end` (alias `to`).
 - **`circle`** — `radius`.
 - **`ring`** — `outerRadius` (alias `radius`), `innerRadius` (alias

@@ -22,9 +22,17 @@ public:
      * @param error Reason when the insertion is refused; left untouched on success.
      * @return The new instance id, or an empty string when nothing was inserted.
      * @note The operation is transactional. At the Page root and under a Canvas or Overlay parent the
-     *       point is converted to the parent-relative authored position; when that position cannot be
-     *       honoured (layout that cannot be evaluated, position outside the authored coordinate range)
-     *       the page is left exactly as it was and no instance is inserted.
+     *       point is converted to the parent-relative authored position, then the layout is resolved
+     *       again and the insertion succeeds only when the instance center is on the point. "On the
+     *       point" means within 0.00001 on each axis, multiplied by the largest absolute coordinate of
+     *       the point and of the center before the move when that coordinate exceeds one.
+     * @note A target whose own position, size or scroll offset follows its content (for example a
+     *       fit-content Canvas placed by a Linear or Grid container, a proportional chain under a
+     *       fit-content ancestor, a scroll offset authored beyond the content) moves with the instance.
+     *       The move is then repeated by the remaining distance, at most four times.
+     * @note When the point cannot be honoured (layout that cannot be evaluated, position outside the
+     *       authored coordinate range, center still off the point after those corrective moves) the
+     *       page is left exactly as it was and no instance is inserted.
      * @note A parent layout that owns the position (Linear, Grid) keeps its own placement: the instance
      *       is inserted at the position that layout computes, which is a success. A point the instance
      *       already occupies is a success too.

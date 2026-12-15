@@ -31,8 +31,10 @@ namespace editor::app
  * subtree; a matching widget shows the chain of containers that owns it. The Page is never
  * modified.
  *
- * @note The instance is meant to be kept and rebuilt: @ref Rebuild reuses the storage of the
- * previous frame instead of allocating new tables.
+ * @note The instance is meant to be kept and rebuilt: @ref Rebuild clears the member tables and fills
+ * them again, which keeps their bucket arrays between frames but allocates every entry anew. A
+ * filtered rebuild also builds temporary lookup tables, and each query copies the identifier it
+ * receives into a string for the lookup.
  */
 class ContainerTreeView
 {

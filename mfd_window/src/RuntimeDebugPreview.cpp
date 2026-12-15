@@ -134,6 +134,17 @@ const ReticleGroup* FindReticle(const SceneRegistry& scene, const ReticleKey& ke
     return iterator == reticles.end() ? nullptr : *iterator;
 }
 
+/** @brief Keeps only the decoration flags of @p current that differ from the authored ones. */
+TextDecorationPatch BuildChangedTextDecorationPatch(const TextDecoration& current,
+                                                    const TextDecoration& authored) noexcept
+{
+    TextDecorationPatch changed;
+    mfd::detail::CopyChangedTextDecorationPatch(mfd::detail::MakeTextDecorationPatch(current),
+                                                mfd::detail::MakeTextDecorationPatch(authored),
+                                                changed);
+    return changed;
+}
+
 PrimitivePatch BuildPrimitivePatch(const Primitive& current, const Primitive* base)
 {
     PrimitivePatch patch;
@@ -250,6 +261,11 @@ PrimitivePatch BuildPrimitivePatch(const Primitive& current, const Primitive* ba
         if (baseGeometry != nullptr && textGeometry->letterSpacing == baseGeometry->letterSpacing)
         {
             patch.letterSpacing.reset();
+        }
+        if (baseGeometry != nullptr)
+        {
+            patch.textDecoration =
+                BuildChangedTextDecorationPatch(textGeometry->decoration, baseGeometry->decoration);
         }
     }
     else if (const auto* timeGeometry = std::get_if<TimeGeometry>(&current.geometry))
@@ -386,6 +402,7 @@ ReticlePatch BuildReticlePatch(const ReticleGroup& current, const ReticleGroup& 
             primitivePatch.thickness.has_value() ||
             primitivePatch.text.has_value() ||
             primitivePatch.letterSpacing.has_value() ||
+            !mfd::detail::IsEmptyTextDecorationPatch(primitivePatch.textDecoration) ||
             primitivePatch.lineStart.has_value() ||
             primitivePatch.lineEnd.has_value() ||
             primitivePatch.radius.has_value() ||

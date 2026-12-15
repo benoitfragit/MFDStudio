@@ -42,6 +42,17 @@ bool CopyWidgetParentChoice(const std::string_view choice, char* parent, const s
     return true;
 }
 
+bool DrawWidgetParentChoice(const std::size_t index, const std::string& containerId, const bool selected)
+{
+    // The id is never an ImGui label: the row is identified by its index and its text is drawn verbatim.
+    ImGui::PushID(static_cast<int>(index));
+    const bool picked = ImGui::Selectable("##choice", selected);
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::TextUnformatted(containerId.c_str());
+    ImGui::PopID();
+    return picked;
+}
+
 bool DrawWidgetTextField(TextFieldBounds& bounds, const char* label, char* value, std::size_t capacity)
 {
     if (!value || capacity == 0 || capacity > 4097) return 0;
@@ -88,9 +99,11 @@ std::uint8_t MFD_WIDGET_EDITOR_CALL ParentPicker(void* context, const char* labe
             changed = internal::CopyWidgetParentChoice({}, parent, capacity) && !current.empty();
         if (drawContext->parentChoices != nullptr)
         {
-            for (const std::string& choice : *drawContext->parentChoices)
+            const std::vector<std::string>& choices = *drawContext->parentChoices;
+            for (std::size_t index = 0; index < choices.size(); ++index)
             {
-                if (ImGui::Selectable(choice.c_str(), choice == current) && choice != current)
+                const std::string& choice = choices[index];
+                if (internal::DrawWidgetParentChoice(index, choice, choice == current) && choice != current)
                     changed = internal::CopyWidgetParentChoice(choice, parent, capacity);
             }
         }

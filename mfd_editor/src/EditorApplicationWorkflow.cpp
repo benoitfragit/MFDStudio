@@ -71,6 +71,10 @@ void DrawRenameBlockingReason(const std::string& error, const std::filesystem::p
     editor::ui::ErrorTextWrapped(("Rename unavailable: " + error).c_str());
 }
 
+/** @brief Shown by both global rename reviews: the rename is committed to disk and drops the history. */
+constexpr const char* kGlobalRenameUndoNotice =
+    "A global rename cannot be undone with Ctrl+Z, and it clears the Undo history.";
+
 /** @brief Lists non-blocking rename warnings, wrapped so file paths stay readable. */
 void DrawRenameWarnings(const std::vector<std::string>& warnings)
 {
@@ -187,6 +191,7 @@ void EditorApplication::OpenPageRenamePopup(const int pageIndex)
 
     workflowState_.pageRenamePopup.pageIndex = pageIndex;
     workflowState_.pageRenamePopup.openRequested = true;
+    workflowState_.pageRenamePopup.plannedRequest.reset();
     CopyTextBuffer(workflowState_.pageRenamePopup.newName,
                    useInspectorDraft ? std::string_view(nameDraft.newName.data()) : std::string_view(page.name));
 }
@@ -238,6 +243,7 @@ void EditorApplication::OpenReticleRenamePopup(std::string templateId)
     workflowState_.reticleRenamePopup.currentTemplateId = std::move(templateId);
     workflowState_.reticleRenamePopup.openRequested = true;
     workflowState_.reticleRenamePopup.renameTemplateFile = true;
+    workflowState_.reticleRenamePopup.plannedRequest.reset();
     CopyTextBuffer(workflowState_.reticleRenamePopup.newName,
                    useInspectorDraft ? std::string_view(nameDraft.newId.data()) : std::string_view(currentTemplateId));
 }
@@ -513,6 +519,14 @@ bool EditorApplication::ExecutePageImportPlan(const editor::PageImportPlan& plan
     return true;
 }
 
+void EditorApplication::FinishGlobalRename(mfd::AssetFileRevisions revisions)
+{
+    editor::app::DiscardHistoryAfterGlobalRename(documentState_.history);
+    // Same reset as a load: the next inspector gesture must record a step in the emptied history.
+    lastContainerInspectorGesture_ = 0U;
+    RearmAssetWatcher(std::move(revisions), false);
+}
+
 bool EditorApplication::ExecutePageRenamePlan(const editor::RenamePagePlan& plan)
 {
     if (!plan.canExecute)
@@ -529,7 +543,7 @@ bool EditorApplication::ExecutePageRenamePlan(const editor::RenamePagePlan& plan
         RebuildStatus(error.empty() ? "Renaming the selected page globally failed." : error, true);
         return false;
     }
-    RearmAssetWatcher(std::move(revisions), false);
+    FinishGlobalRename(std::move(revisions));
 
     std::string status = "Page '" + plan.oldPageName + "' renamed to '" + plan.newPageName + "'";
     if (!plan.references.empty())
@@ -570,7 +584,7 @@ bool EditorApplication::ExecuteReticleRenamePlan(const editor::RenameReticlePlan
         RebuildStatus(error.empty() ? "Renaming the selected reticle template globally failed." : error, true);
         return false;
     }
-    RearmAssetWatcher(std::move(revisions), false);
+    FinishGlobalRename(std::move(revisions));
 
     if (mfd::PageNamesEqual(documentState_.selection.libraryReticleId, plan.oldReticleName))
     {
@@ -606,6 +620,49 @@ bool EditorApplication::ExecuteReticleRenamePlan(const editor::RenameReticlePlan
     RebuildStatus(status, false);
     InvalidateReticleUsageHighlightCache();
     return true;
+}
+
+const editor::RenamePagePlan& EditorApplication::ReviewedPageRenamePlan(const editor::RenamePageRequest& request)
+{
+    editor::app::PageRenamePopupState& popup = workflowState_.pageRenamePopup;
+    if (!editor::app::IsRenamePlanCurrent(popup.plannedRequest, request))
+    {
+        popup.plan = services_.pageRename.BuildPlan(documentState_.loaded, documentState_.files, request);
+        popup.plannedRequest = request;
+    }
+
+    return popup.plan;
+}
+
+bool EditorApplication::ConfirmPageRename(const editor::RenamePageRequest& request)
+{
+    // The reviewed plan can be older than the assets and the document: plan again on what is confirmed.
+    editor::app::PageRenamePopupState& popup = workflowState_.pageRenamePopup;
+    popup.plan = services_.pageRename.BuildPlan(documentState_.loaded, documentState_.files, request);
+    popup.plannedRequest.reset();
+    return ExecutePageRenamePlan(popup.plan);
+}
+
+const editor::RenameReticlePlan& EditorApplication::ReviewedReticleRenamePlan(
+    const editor::RenameReticleRequest& request)
+{
+    editor::app::ReticleRenamePopupState& popup = workflowState_.reticleRenamePopup;
+    if (!editor::app::IsRenamePlanCurrent(popup.plannedRequest, request))
+    {
+        popup.plan = services_.reticleRename.BuildPlan(documentState_.loaded, documentState_.files, request);
+        popup.plannedRequest = request;
+    }
+
+    return popup.plan;
+}
+
+bool EditorApplication::ConfirmReticleRename(const editor::RenameReticleRequest& request)
+{
+    // The reviewed plan can be older than the assets and the document: plan again on what is confirmed.
+    editor::app::ReticleRenamePopupState& popup = workflowState_.reticleRenamePopup;
+    popup.plan = services_.reticleRename.BuildPlan(documentState_.loaded, documentState_.files, request);
+    popup.plannedRequest.reset();
+    return ExecuteReticleRenamePlan(popup.plan);
 }
 
 bool EditorApplication::ExecuteReticleExtractionPlan(const editor::ReticleExtractionPlan& plan)
@@ -1081,10 +1138,9 @@ void EditorApplication::DrawPageRenamePopup()
     ImGui::InputText("New name", workflowState_.pageRenamePopup.newName.data(), workflowState_.pageRenamePopup.newName.size());
     ShowItemTooltip("Use the safe rename workflow to update the page JSON and every scanned window defaultPage reference consistently.");
 
-    const editor::RenamePagePlan plan =
-        services_.pageRename.BuildPlan(documentState_.loaded,
-                                     documentState_.files,
-                                     BuildPageRenameRequest(workflowState_.pageRenamePopup.pageIndex, workflowState_.pageRenamePopup.newName.data()));
+    const editor::RenamePageRequest request =
+        BuildPageRenameRequest(workflowState_.pageRenamePopup.pageIndex, workflowState_.pageRenamePopup.newName.data());
+    const editor::RenamePagePlan& plan = ReviewedPageRenamePlan(request);
 
     ImGui::SeparatorText("References found");
     if (plan.references.empty())
@@ -1131,8 +1187,7 @@ void EditorApplication::DrawPageRenamePopup()
 
     ImGui::Spacing();
     DisabledTextWrapped("This workflow updates the scanned JSON assets directly across the current asset tree.");
-    ImGui::TextColored(ImVec4(0.95f, 0.78f, 0.38f, 1.0f),
-                       "These disk changes are not covered by Ctrl+Z once the rename starts.");
+    ImGui::TextColored(ImVec4(0.95f, 0.78f, 0.38f, 1.0f), "%s", kGlobalRenameUndoNotice);
 
     DrawRenameBlockingReason(plan.error, plan.assetsRoot);
 
@@ -1140,7 +1195,7 @@ void EditorApplication::DrawPageRenamePopup()
     ImGui::BeginDisabled(!plan.canExecute);
     if (AccentButton("Rename page"))
     {
-        if (ExecutePageRenamePlan(plan))
+        if (ConfirmPageRename(request))
         {
             workflowState_.pageRenamePopup = {};
             ImGui::CloseCurrentPopup();
@@ -1205,13 +1260,11 @@ void EditorApplication::DrawReticleRenamePopup()
     ImGui::Checkbox("Rename template JSON file too", &workflowState_.reticleRenamePopup.renameTemplateFile);
     ShowItemTooltip("Also move the template JSON file to the default file name derived from the new template id.");
 
-    const editor::RenameReticlePlan plan =
-        services_.reticleRename.BuildPlan(documentState_.loaded,
-                                        documentState_.files,
-                                        BuildReticleRenameRequest(
-                                            workflowState_.reticleRenamePopup.currentTemplateId,
-                                            workflowState_.reticleRenamePopup.newName.data(),
-                                            workflowState_.reticleRenamePopup.renameTemplateFile));
+    const editor::RenameReticleRequest request = BuildReticleRenameRequest(
+        workflowState_.reticleRenamePopup.currentTemplateId,
+        workflowState_.reticleRenamePopup.newName.data(),
+        workflowState_.reticleRenamePopup.renameTemplateFile);
+    const editor::RenameReticlePlan& plan = ReviewedReticleRenamePlan(request);
 
     ImGui::SeparatorText("Template file");
     if (plan.currentTemplateFile.empty())
@@ -1288,8 +1341,7 @@ void EditorApplication::DrawReticleRenamePopup()
 
     ImGui::Spacing();
     DisabledTextWrapped("This workflow updates the scanned JSON assets directly across the current asset tree.");
-    ImGui::TextColored(ImVec4(0.95f, 0.78f, 0.38f, 1.0f),
-                       "These disk changes are not covered by Ctrl+Z once the rename starts.");
+    ImGui::TextColored(ImVec4(0.95f, 0.78f, 0.38f, 1.0f), "%s", kGlobalRenameUndoNotice);
     DisabledTextWrapped("After a successful rename, regenerate the generated client API if this template is exposed there.");
 
     DrawRenameBlockingReason(plan.error, plan.assetsRoot);
@@ -1298,7 +1350,7 @@ void EditorApplication::DrawReticleRenamePopup()
     ImGui::BeginDisabled(!plan.canExecute);
     if (AccentButton("Rename reticle"))
     {
-        if (ExecuteReticleRenamePlan(plan))
+        if (ConfirmReticleRename(request))
         {
             workflowState_.reticleRenamePopup = {};
             ImGui::CloseCurrentPopup();

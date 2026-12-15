@@ -135,6 +135,45 @@ mfd::SceneRegistry MakeRegistryWithoutTransportMap()
     return mfd::SceneRegistry(MakeStaticRegistryDocument());
 }
 
+/**
+ * @brief Static registry whose "heading_box" reticle also owns the line primitive "heading_tick"
+ * (generated primitive id 34) next to the text primitive "heading_value" (generated primitive id 33).
+ */
+mfd::SceneRegistry MakeRegistryWithTextAndLinePrimitives()
+{
+    mfd::MfdDocument document = MakeStaticRegistryDocument();
+    mfd::Primitive tick;
+    tick.id = "heading_tick";
+    tick.type = mfd::PrimitiveType::Line;
+    tick.geometry = mfd::LineGeometry {{-0.05f, 0.0f}, {0.05f, 0.0f}};
+    document.pages.front().staticReticles.front().primitives.push_back(std::move(tick));
+
+    mfd::GeneratedTransportMap map = MakeStaticTransportMap();
+    map.primitives.push_back(
+        {34U, mfd::TransportPrimitiveOwnerKind::Reticle, 22U, "heading_tick", "heading_tick", "line", true});
+
+    return mfd::SceneRegistry(std::move(document), std::move(map));
+}
+
+/** @brief Two-command batch: a valid text update, then a decoration-only patch on the line primitive. */
+mfd::CommandBatch MakeTextUpdateThenDecorationOnLineBatch()
+{
+    mfd::ReticlePatch textPatch;
+    textPatch.text = "111";
+
+    mfd::PrimitivePatch decorationOnly;
+    decorationOnly.textDecoration.boxed = true;
+    mfd::ReticlePatch decorationPatch;
+    decorationPatch.primitivePatches.emplace("heading_tick", decorationOnly);
+
+    mfd::CommandBatch batch;
+    batch.commands.push_back(
+        mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"Radar", "heading_box"}, textPatch});
+    batch.commands.push_back(
+        mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"Radar", "heading_box"}, decorationPatch});
+    return batch;
+}
+
 mfd::SceneRegistry MakeRuntimeRegistry()
 {
     mfd::PageDefinition page;
@@ -778,6 +817,74 @@ TEST(CommandProcessorTests, NonTransactionalBatchKeepsEarlierMutationsWhenALater
     const auto* text = std::get_if<mfd::TextGeometry>(&reticles.front()->primitives.front().geometry);
     ASSERT_NE(text, nullptr);
     EXPECT_EQ(text->text, "111");
+}
+
+TEST(CommandProcessorTests, DecorationOnlyPatchOnNonTextPrimitiveFailsAndRollsBackItsTransactionalBatch)
+{
+    mfd::SceneRegistry registry = MakeRegistryWithTextAndLinePrimitives();
+    mfd::CommandProcessor processor(registry);
+    ASSERT_EQ(processor.BatchTransactionMode(), mfd::CommandBatchTransactionMode::Transactional);
+
+    EXPECT_FALSE(processor.Submit(MakeTextUpdateThenDecorationOnLineBatch()));
+    EXPECT_NE(processor.LastError().find("heading_box"), std::string::npos);
+    EXPECT_EQ(ReadFirstReticleText(registry, "Radar"), "000") << "the earlier text update is rolled back";
+}
+
+TEST(CommandProcessorTests, DecorationOnlyPatchOnNonTextPrimitiveStopsANonTransactionalBatchWithoutRollback)
+{
+    mfd::SceneRegistry registry = MakeRegistryWithTextAndLinePrimitives();
+    mfd::CommandProcessor processor(registry);
+    processor.SetBatchTransactionMode(mfd::CommandBatchTransactionMode::NonTransactional);
+
+    mfd::ReticlePatch laterPatch;
+    laterPatch.text = "222";
+    mfd::CommandBatch batch = MakeTextUpdateThenDecorationOnLineBatch();
+    batch.commands.push_back(
+        mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"Radar", "heading_box"}, laterPatch});
+
+    EXPECT_FALSE(processor.Submit(batch));
+    EXPECT_NE(processor.LastError().find("heading_box"), std::string::npos);
+    EXPECT_EQ(ReadFirstReticleText(registry, "Radar"), "111")
+        << "the earlier update stays applied and the command after the failure is skipped";
+}
+
+TEST(CommandProcessorTests, DecorationPatchByGeneratedPrimitiveIdReachesOnlyItsTextPrimitive)
+{
+    mfd::SceneRegistry registry = MakeRegistryWithTextAndLinePrimitives();
+    mfd::CommandProcessor processor(registry);
+
+    mfd::PrimitivePatch decoration;
+    decoration.textDecoration.boxed = true;
+    decoration.textDecoration.struckThrough = true;
+
+    mfd::ReticlePatch textPatch;
+    textPatch.primitivePatchesById.emplace(33U, decoration);
+    mfd::CommandBatch textBatch;
+    textBatch.mappingHash = "map_hash";
+    textBatch.commands.push_back(
+        mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"", "", 11U, 22U}, textPatch});
+
+    EXPECT_TRUE(processor.Submit(textBatch)) << processor.LastError();
+
+    const auto reticles = registry.CollectPageReticlePointers("Radar");
+    ASSERT_EQ(reticles.size(), 1U);
+    const auto* text = std::get_if<mfd::TextGeometry>(&reticles.front()->primitives.front().geometry);
+    ASSERT_NE(text, nullptr);
+    EXPECT_TRUE(text->decoration.boxed);
+    EXPECT_TRUE(text->decoration.struckThrough);
+    EXPECT_FALSE(text->decoration.crossed) << "a flag the patch does not carry keeps its runtime value";
+    EXPECT_FALSE(text->decoration.underlined);
+
+    // The same flags addressed to the generated id of the line primitive apply nothing.
+    mfd::ReticlePatch linePatch;
+    linePatch.primitivePatchesById.emplace(34U, decoration);
+    mfd::CommandBatch lineBatch;
+    lineBatch.mappingHash = "map_hash";
+    lineBatch.commands.push_back(
+        mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"", "", 11U, 22U}, linePatch});
+
+    EXPECT_FALSE(processor.Submit(lineBatch));
+    EXPECT_FALSE(processor.LastError().empty());
 }
 
 TEST(CommandProcessorTests, BatchRollbackRestoresPreviouslySelectedRuntimeStrobe)

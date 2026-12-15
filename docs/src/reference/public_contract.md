@@ -161,7 +161,17 @@ The additive optional preset fields preserve all existing RGBA field numbers. Up
 No existing field number or meaning changes. An updated Window accepts clients
 that never send them; an older Window ignores them as unknown fields, so the
 decorations simply stay as authored. Each flag is independent and an absent flag
-keeps the runtime value. Primitives that are not `text` ignore the flags.
+keeps the runtime value.
+
+Only `text` primitives take decorations; a `time` primitive does not, although it
+shares the font and letter-spacing fields. On any other primitive the flags are
+not applied and never count as an applied change. The rule is the one of every
+type-specific patch field: the other fields of the same patch still apply, but a
+reticle update whose patch applies nothing at all is a failed command. In the
+default transactional mode that failure rolls back the whole multi-command
+batch; in non-transactional mode the earlier commands stay applied and the
+commands after the failing one are skipped. The generated API cannot build such
+a patch, because the decoration setters exist on `TextHandle` only.
 
 ## API LEVEL 1 widget compatibility
 

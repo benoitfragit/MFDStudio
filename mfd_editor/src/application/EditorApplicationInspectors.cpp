@@ -4130,18 +4130,18 @@ void EditorApplication::DrawLibraryPrimitiveInspector()
     }
     ShowItemTooltip("Stroke color used to render this primitive.");
 
-    const auto* textStyle = std::get_if<mfd::TextGeometry>(&primitive->geometry);
-    const auto* timeStyle = std::get_if<mfd::TimeGeometry>(&primitive->geometry);
-    if (textStyle || timeStyle)
+    // One thickness editor per primitive: the decorations stay inside the glyph-stroke branch so a time
+    // primitive never reaches the generic field below.
+    if (const bool* glyphStroke = editor::app::FindGlyphStrokeFlag(*primitive))
     {
-        EditGlyphStroke(*reticle, *primitive, textStyle ? textStyle->useStrokeThickness : timeStyle->useStrokeThickness);
-    }
-    if (textStyle)
-    {
-        EditTextDecoration(*reticle, textStyle->decoration);
-        if (!textStyle->useStrokeThickness && mfd::HasTextDecoration(textStyle->decoration))
+        EditGlyphStroke(*reticle, *primitive, *glyphStroke);
+        if (const auto* textStyle = std::get_if<mfd::TextGeometry>(&primitive->geometry))
         {
-            EditTextStrokeThickness(*reticle, *primitive, false);
+            EditTextDecoration(*reticle, textStyle->decoration);
+            if (!textStyle->useStrokeThickness && mfd::HasTextDecoration(textStyle->decoration))
+            {
+                EditTextStrokeThickness(*reticle, *primitive, false);
+            }
         }
     }
     else

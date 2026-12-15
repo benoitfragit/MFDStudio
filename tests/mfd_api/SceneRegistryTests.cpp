@@ -2013,16 +2013,45 @@ TEST(SceneRegistryTests, TextDecorationPatchTogglesOnlyTheCarriedFlagsOfTextPrim
     EXPECT_TRUE(geometry->decoration.struckThrough);
 }
 
-TEST(SceneRegistryTests, TextDecorationPatchIsIgnoredByPrimitivesThatAreNotText)
+TEST(SceneRegistryTests, TextDecorationOnlyPatchAppliesNothingToPrimitivesThatAreNotTextAndFails)
+{
+    mfd::MfdDocument document;
+    mfd::PageDefinition page = MakeRuntimePage();
+    page.staticReticles.push_back(MakeTimeReticle("timing"));
+    document.pages.push_back(std::move(page));
+    mfd::SceneRegistry registry(std::move(document));
+
+    mfd::PrimitivePatch decorationOnly;
+    decorationOnly.textDecoration.boxed = true;
+
+    mfd::ReticlePatch linePatch;
+    linePatch.primitivePatches.emplace("shape", decorationOnly);
+    EXPECT_FALSE(registry.ApplyReticlePatch("Radar", "textual", linePatch));
+
+    // A time primitive is text-like for letter spacing only: it takes no decoration either.
+    mfd::ReticlePatch timePatch;
+    timePatch.primitivePatches.emplace("clock", decorationOnly);
+    EXPECT_FALSE(registry.ApplyReticlePatch("Radar", "timing", timePatch));
+}
+
+TEST(SceneRegistryTests, TextDecorationFlagsDoNotFailAPatchThatAppliesAnotherFieldToAPrimitiveThatIsNotText)
 {
     mfd::MfdDocument document;
     document.pages.push_back(MakeRuntimePage());
     mfd::SceneRegistry registry(std::move(document));
 
-    mfd::PrimitivePatch decorationOnly;
-    decorationOnly.textDecoration.boxed = true;
+    mfd::PrimitivePatch hiddenAndBoxed;
+    hiddenAndBoxed.visible = false;
+    hiddenAndBoxed.textDecoration.boxed = true;
     mfd::ReticlePatch patch;
-    patch.primitivePatches.emplace("shape", decorationOnly);
+    patch.primitivePatches.emplace("shape", hiddenAndBoxed);
 
-    EXPECT_FALSE(registry.ApplyReticlePatch("Radar", "textual", patch));
+    EXPECT_TRUE(registry.ApplyReticlePatch("Radar", "textual", patch));
+
+    const auto reticles = registry.CollectPageReticlePointers("Radar");
+    const mfd::ReticleGroup* textual = FindReticle(reticles, "textual");
+    ASSERT_NE(textual, nullptr);
+    const mfd::Primitive* shape = mfd::FindPrimitive(*textual, "shape");
+    ASSERT_NE(shape, nullptr);
+    EXPECT_FALSE(shape->style.visible) << "the field a line accepts is applied";
 }

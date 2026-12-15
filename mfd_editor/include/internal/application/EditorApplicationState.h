@@ -247,6 +247,18 @@ struct UndoSnapshot
     WidgetVisualEdit widgetVisual;
 };
 
+/**
+ * @brief Drops the Undo and Redo steps that a committed global rename made unsafe to restore.
+ * @param history Session history; holds no Undo and no Redo step on return.
+ * @note A snapshot stores the whole document and file layout. One taken before the rename still
+ *       carries the old page name, template id or template file: restoring it and saving would write
+ *       those names back while the other windows of the project keep the new ones.
+ */
+inline void DiscardHistoryAfterGlobalRename(editor::UndoHistory<UndoSnapshot>& history) noexcept
+{
+    history.Clear();
+}
+
 /** @brief Draft values used by the "new page" popup before the page is created. */
 struct NewPageDraft
 {
@@ -343,7 +355,25 @@ struct PageRenamePopupState
     bool openRequested = false;
     int pageIndex = -1;
     std::array<char, 128> newName {};
+    /** @brief Request @ref plan answers; empty when the popup opens and after a refused rename. */
+    std::optional<editor::RenamePageRequest> plannedRequest {};
+    /** @brief Plan under review, kept between frames so the asset tree is not scanned on each of them. */
+    editor::RenamePagePlan plan {};
 };
+
+/**
+ * @brief Tells whether the plan reviewed in the page-rename popup still answers the popup fields.
+ * @param planned Request the kept plan was built for, when there is one.
+ * @param requested Request built from the popup fields on this frame.
+ * @return `true` when the page, the new name and the scanned root are unchanged: the kept plan is shown
+ * again without scanning the asset tree.
+ */
+[[nodiscard]] inline bool IsRenamePlanCurrent(const std::optional<editor::RenamePageRequest>& planned,
+                                              const editor::RenamePageRequest& requested)
+{
+    return planned.has_value() && planned->pageIndex == requested.pageIndex &&
+           planned->newPageName == requested.newPageName && planned->assetsRoot == requested.assetsRoot;
+}
 
 /** @brief Transient library-template id entered in the inspector without changing the document. */
 struct ReticleNameDraftState
@@ -360,7 +390,26 @@ struct ReticleRenamePopupState
     std::string currentTemplateId {};
     std::array<char, 128> newName {};
     bool renameTemplateFile = true;
+    /** @brief Request @ref plan answers; empty when the popup opens and after a refused rename. */
+    std::optional<editor::RenameReticleRequest> plannedRequest {};
+    /** @brief Plan under review, kept between frames so the asset tree is not scanned on each of them. */
+    editor::RenameReticlePlan plan {};
 };
+
+/**
+ * @brief Tells whether the plan reviewed in the reticle-rename popup still answers the popup fields.
+ * @param planned Request the kept plan was built for, when there is one.
+ * @param requested Request built from the popup fields on this frame.
+ * @return `true` when the template, the new id, the file-move choice and the scanned root are unchanged:
+ * the kept plan is shown again without scanning the asset tree.
+ */
+[[nodiscard]] inline bool IsRenamePlanCurrent(const std::optional<editor::RenameReticleRequest>& planned,
+                                              const editor::RenameReticleRequest& requested)
+{
+    return planned.has_value() && planned->oldTemplateId == requested.oldTemplateId &&
+           planned->newTemplateId == requested.newTemplateId && planned->assetsRoot == requested.assetsRoot &&
+           planned->renameTemplateFile == requested.renameTemplateFile;
+}
 
 /** @brief UI state driving the page-local container rename popup. */
 struct ContainerRenamePopupState

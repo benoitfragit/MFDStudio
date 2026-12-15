@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -56,6 +57,23 @@ mfd::ReticleGroup MakeTimeReticle(std::string id)
     primitive.id = "clock";
     primitive.type = mfd::PrimitiveType::Time;
     primitive.geometry = mfd::TimeGeometry {};
+    reticle.primitives.push_back(std::move(primitive));
+    return reticle;
+}
+
+mfd::ReticleGroup MakeTextReticle(std::string id, const mfd::TextDecoration decoration = {})
+{
+    mfd::ReticleGroup reticle;
+    reticle.id = std::move(id);
+
+    mfd::TextGeometry geometry;
+    geometry.text = "LOCK";
+    geometry.decoration = decoration;
+
+    mfd::Primitive primitive;
+    primitive.id = "caption";
+    primitive.type = mfd::PrimitiveType::Text;
+    primitive.geometry = std::move(geometry);
     reticle.primitives.push_back(std::move(primitive));
     return reticle;
 }
@@ -288,6 +306,34 @@ const mfd::TimeGeometry* FindTimeGeometry(const mfd::ReticleGroup& reticle, cons
     }
 
     return std::get_if<mfd::TimeGeometry>(&primitive->geometry);
+}
+
+/** @brief Live scene whose Radar page also holds the text reticle "Label" with primitive "caption". */
+mfd::SceneRegistry MakeSceneWithTextReticle(const mfd::TextDecoration authoredDecoration)
+{
+    mfd::MfdDocument document = MakeRuntimeDebugDocument();
+    for (mfd::PageDefinition& page : document.pages)
+    {
+        if (page.name == "Radar")
+        {
+            page.staticReticles.push_back(MakeTextReticle("Label", authoredDecoration));
+            break;
+        }
+    }
+
+    mfd::SceneRegistry scene;
+    scene.LoadDocument(document);
+    scene.SetActivePage("Radar");
+    return scene;
+}
+
+/** @brief Returns the decorations of "caption" in reticle "Label", or nothing when it is missing. */
+std::optional<mfd::TextDecoration> FindLabelDecoration(const mfd::SceneRegistry& scene)
+{
+    const mfd::ReticleGroup* label = FindReticle(scene, "Radar", "Label");
+    const mfd::Primitive* caption = label == nullptr ? nullptr : mfd::FindPrimitive(*label, "caption");
+    const mfd::TextGeometry* text = caption == nullptr ? nullptr : std::get_if<mfd::TextGeometry>(&caption->geometry);
+    return text == nullptr ? std::nullopt : std::optional<mfd::TextDecoration> {text->decoration};
 }
 } // namespace
 
@@ -614,6 +660,87 @@ TEST(RuntimeDebugPreviewTests, ReticleBypassCanClearRuntimeTimeValue)
     ASSERT_TRUE(time->runtimeFields.has_value());
     EXPECT_TRUE(time->runtimeFields->year);
     EXPECT_FALSE(time->runtimeFields->second);
+}
+
+/**
+ * @brief Verifies a rebuilt preview shows a text decoration that is the only runtime change of its primitive.
+ */
+TEST(RuntimeDebugPreviewTests, ResetFromLiveMirrorsDecorationThatIsTheOnlyChangeOfATextPrimitive)
+{
+    mfd::SceneRegistry liveScene = MakeSceneWithTextReticle(mfd::TextDecoration {});
+    mfd::PrimitivePatch boxOnly;
+    boxOnly.textDecoration.boxed = true;
+    mfd::ReticlePatch livePatch;
+    livePatch.primitivePatches.emplace("caption", boxOnly);
+    ASSERT_TRUE(liveScene.ApplyReticlePatch("Radar", "Label", livePatch));
+
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+
+    const std::optional<mfd::TextDecoration> previewDecoration = FindLabelDecoration(preview.Scene());
+    ASSERT_TRUE(previewDecoration.has_value());
+    EXPECT_TRUE(previewDecoration->boxed) << "the live box must not be dropped from the preview";
+    EXPECT_FALSE(previewDecoration->crossed);
+    EXPECT_FALSE(previewDecoration->underlined);
+    EXPECT_FALSE(previewDecoration->struckThrough);
+}
+
+/**
+ * @brief Verifies a rebuilt preview drops an authored text decoration that the runtime cleared.
+ */
+TEST(RuntimeDebugPreviewTests, ResetFromLiveMirrorsAuthoredDecorationClearedAtRuntime)
+{
+    mfd::TextDecoration authored;
+    authored.boxed = true;
+    authored.underlined = true;
+    mfd::SceneRegistry liveScene = MakeSceneWithTextReticle(authored);
+    mfd::PrimitivePatch clearBox;
+    clearBox.textDecoration.boxed = false;
+    mfd::ReticlePatch livePatch;
+    livePatch.primitivePatches.emplace("caption", clearBox);
+    ASSERT_TRUE(liveScene.ApplyReticlePatch("Radar", "Label", livePatch));
+
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+
+    const std::optional<mfd::TextDecoration> previewDecoration = FindLabelDecoration(preview.Scene());
+    ASSERT_TRUE(previewDecoration.has_value());
+    EXPECT_FALSE(previewDecoration->boxed) << "the authored box must not reappear in the preview";
+    EXPECT_TRUE(previewDecoration->underlined) << "an authored flag the runtime left alone stays";
+    EXPECT_FALSE(previewDecoration->crossed);
+    EXPECT_FALSE(previewDecoration->struckThrough);
+}
+
+/**
+ * @brief Verifies a local bypass draft applies a text decoration that is its only primitive change.
+ */
+TEST(RuntimeDebugPreviewTests, ReticleBypassDraftAppliesDecorationThatIsItsOnlyPrimitiveChange)
+{
+    mfd::SceneRegistry liveScene = MakeSceneWithTextReticle(mfd::TextDecoration {});
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+
+    const mfd::ReticleGroup* previewLabel = FindReticle(preview.Scene(), "Radar", "Label");
+    ASSERT_NE(previewLabel, nullptr);
+    const mfd::window::debug::ReticleKey key {"Radar", "Label", mfd::window::debug::ReticleKind::Static};
+    mfd::window::debug::ReticleBypassState& bypass = state.EnsureReticleBypass(key, *previewLabel);
+    mfd::Primitive* draftCaption = mfd::FindPrimitive(bypass.draft, "caption");
+    ASSERT_NE(draftCaption, nullptr);
+    auto* draftText = std::get_if<mfd::TextGeometry>(&draftCaption->geometry);
+    ASSERT_NE(draftText, nullptr);
+    draftText->decoration.struckThrough = true;
+    ASSERT_TRUE(preview.ApplyStateOverrides(state));
+
+    const std::optional<mfd::TextDecoration> previewDecoration = FindLabelDecoration(preview.Scene());
+    ASSERT_TRUE(previewDecoration.has_value());
+    EXPECT_TRUE(previewDecoration->struckThrough);
+    EXPECT_FALSE(previewDecoration->boxed);
 }
 
 /**

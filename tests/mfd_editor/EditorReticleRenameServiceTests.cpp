@@ -1293,3 +1293,118 @@ TEST(ReticleRenameServiceTests, InvalidJsonInsideWindowsFolderIsJudgedByItsConte
     EXPECT_FALSE(blockedPlan.canExecute);
     EXPECT_NE(blockedPlan.error.find("misplaced_page.json"), std::string::npos) << blockedPlan.error;
 }
+
+namespace
+{
+/**
+ * @brief A reviewed rename of `track_box` whose planned external files change on disk before it runs.
+ * @note The current window owns the Radar page; the Support page and the button widget belong to other
+ * windows, so `Execute` rewrites them from their JSON on disk.
+ */
+class ReticleRenameStalePlanTests : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        assetsRoot_ = tempDir_.Path() / "assets";
+        reticleFolder_ = assetsRoot_ / "reticles";
+        windowFile_ = assetsRoot_ / "windows" / "current.json";
+        radarFile_ = assetsRoot_ / "pages" / "radar.json";
+        supportFile_ = assetsRoot_ / "pages" / "support.json";
+        widgetFile_ = assetsRoot_ / "widgets" / "button.json";
+        templateFile_ = reticleFolder_ / "track_box.json";
+
+        WritePageJson(radarFile_, "Radar", {{"track", "track_box"}});
+        WritePageJson(supportFile_, "Support", {{"backup", "track_box"}});
+        WriteTextFile(widgetFile_,
+                      R"json({"schemaVersion":1,"id":"button","type":"button",
+"visuals":[{"state":"normal","reticle":{"id":"face","template":"track_box"}}]})json");
+        WriteTemplateJson(templateFile_, "track_box");
+        WriteWindowJson(windowFile_, reticleFolder_, {radarFile_}, "Radar");
+
+        mfd::PageDefinition radarPage = MakePage("Radar", true);
+        AddStaticTemplateReference(radarPage, "track", "track_box");
+        std::tie(loaded_, files_) = MakeLoadedWindow(windowFile_, reticleFolder_, {{radarFile_, radarPage}});
+        AddTemplate(loaded_, files_, templateFile_, MakeTemplate("track_box"));
+
+        plan_ = service_.BuildPlan(loaded_, files_,
+                                   editor::RenameReticleRequest {"track_box", "threat_box", assetsRoot_, false});
+        ASSERT_TRUE(plan_.canExecute) << plan_.error;
+        ASSERT_EQ(plan_.filesToModify.size(), 4U) << "template, current page, external page and widget definition";
+    }
+
+    /**
+     * @brief Executes the reviewed plan and expects a refusal that changed neither a file nor the document.
+     * @return The error reported by `Execute`.
+     */
+    [[nodiscard]] std::string ExecuteExpectingRefusalWithoutAnyChange()
+    {
+        const std::vector<std::filesystem::path> assets {
+            windowFile_, radarFile_, supportFile_, widgetFile_, templateFile_};
+        std::unordered_map<std::string, std::string> before;
+        for (const std::filesystem::path& file : assets)
+        {
+            before.emplace(std::filesystem::absolute(file).lexically_normal().generic_string(), ReadTextFile(file));
+        }
+
+        std::string error;
+        EXPECT_FALSE(service_.Execute(plan_, loaded_, files_, nullptr, &error))
+            << "the rename reported success although one planned file kept the old template id";
+        EXPECT_TRUE(ChangedFiles(before, assets).empty()) << "a refused rename must not write any file";
+        EXPECT_EQ(loaded_.document.reticleLibrary.count("track_box"), 1U);
+        EXPECT_EQ(loaded_.document.reticleLibrary.count("threat_box"), 0U);
+        EXPECT_EQ(loaded_.document.pages.front().staticReticles.front().sourceTemplateId, "track_box");
+        EXPECT_EQ(files_.templateFiles.count("track_box"), 1U);
+        EXPECT_EQ(files_.templateFiles.count("threat_box"), 0U);
+        return error;
+    }
+
+    ScopedTempDir tempDir_;
+    std::filesystem::path assetsRoot_;
+    std::filesystem::path reticleFolder_;
+    std::filesystem::path windowFile_;
+    std::filesystem::path radarFile_;
+    std::filesystem::path supportFile_;
+    std::filesystem::path widgetFile_;
+    std::filesystem::path templateFile_;
+    mfd::LoadedWindowConfiguration loaded_;
+    editor::EditorFileLayout files_;
+    editor::ReticleRenameService service_;
+    editor::RenameReticlePlan plan_;
+};
+} // namespace
+
+TEST_F(ReticleRenameStalePlanTests, PlannedFileThatNoLongerNamesTheTemplateFailsBeforeAnyWrite)
+{
+    // Another program retargets the external page after the review.
+    WritePageJson(supportFile_, "Support", {{"backup", "other_box"}});
+
+    const std::string error = ExecuteExpectingRefusalWithoutAnyChange();
+
+    EXPECT_NE(error.find("could not be rewritten"), std::string::npos) << error;
+    EXPECT_NE(error.find(std::filesystem::absolute(supportFile_).lexically_normal().string()), std::string::npos)
+        << "the refusal must name the file to look at: " << error;
+}
+
+TEST_F(ReticleRenameStalePlanTests, PageWhoseStrobesAreNotAnArrayIsRefusedInsteadOfRewritten)
+{
+    // An object of strobes is not a page the loader accepts; iterating it would still find the reference.
+    WriteTextFile(supportFile_,
+                  R"json({"name":"Support","staticReticles":[{"id":"backup","template":"track_box"}],
+"strobes":{"first":{"id":"cursor","template":"track_box"}}})json");
+
+    const std::string error = ExecuteExpectingRefusalWithoutAnyChange();
+
+    EXPECT_EQ(error, "Page strobes field must be a JSON array.");
+}
+
+TEST_F(ReticleRenameStalePlanTests, WidgetWhoseVisualsAreNotAnArrayIsRefusedInsteadOfRewritten)
+{
+    WriteTextFile(widgetFile_,
+                  R"json({"schemaVersion":1,"id":"button","type":"button",
+"visuals":{"normal":{"state":"normal","reticle":{"id":"face","template":"track_box"}}}})json");
+
+    const std::string error = ExecuteExpectingRefusalWithoutAnyChange();
+
+    EXPECT_EQ(error, "Widget visuals field must be a JSON array.");
+}

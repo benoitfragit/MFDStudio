@@ -117,9 +117,16 @@ bool IsInsideDirectory(const std::filesystem::path& path, const std::filesystem:
     return !relative.empty() && *relative.begin() != "..";
 }
 
+/** @brief Lexical test for a drive or filesystem root, which a global rename must never scan recursively. */
+bool IsFilesystemRoot(const std::filesystem::path& directory)
+{
+    return !directory.empty() && directory == directory.root_path();
+}
+
 /**
  * @brief Returns the authoring tree of one window JSON: the parent of a `windows` folder, otherwise the
- * window folder itself. Returns an empty path for an unusable window file.
+ * window folder itself. Returns an empty path for an unusable window file, and when that tree would be
+ * a filesystem root.
  */
 std::filesystem::path WindowAuthoringRoot(const std::filesystem::path& windowFile)
 {
@@ -129,14 +136,13 @@ std::filesystem::path WindowAuthoringRoot(const std::filesystem::path& windowFil
     }
 
     const std::filesystem::path windowFolder = std::filesystem::absolute(windowFile).lexically_normal().parent_path();
-    if (Lowercase(windowFolder.filename().string()) == "windows" && windowFolder.has_parent_path() &&
-        windowFolder.parent_path() != windowFolder)
-    {
-        return windowFolder.parent_path();
-    }
+    const bool insideWindowsFolder = Lowercase(windowFolder.filename().string()) == "windows" &&
+                                     windowFolder.has_parent_path() && windowFolder.parent_path() != windowFolder;
+    const std::filesystem::path authoringRoot = insideWindowsFolder ? windowFolder.parent_path() : windowFolder;
 
-    // A window stored at a filesystem root would turn the whole drive into the scan root.
-    return windowFolder == windowFolder.root_path() ? std::filesystem::path {} : windowFolder;
+    // A window stored at a filesystem root, or in a `windows` folder directly below it, would turn the
+    // whole drive into the scan root.
+    return IsFilesystemRoot(authoringRoot) ? std::filesystem::path {} : authoringRoot;
 }
 
 std::filesystem::path StripLeadingAssetRootPrefix(const std::filesystem::path& path)
@@ -251,28 +257,29 @@ std::filesystem::path EditorAssetPathService::ResolveAssetRootForPath(const std:
 std::filesystem::path EditorAssetPathService::ResolveRenameScanRoot(const std::filesystem::path& authoredFile,
                                                                     const std::filesystem::path& windowFile) const
 {
-    if (authoredFile.empty())
+    if (!authoredFile.empty())
     {
-        return ResolveAssetRootForPath(authoredFile);
+        // A folder found by its name is never a filesystem root.
+        if (const auto assetsRoot = FindAncestorNamed(authoredFile, "assets"); assetsRoot.has_value())
+        {
+            return assetsRoot->lexically_normal();
+        }
+
+        if (HasConfiguredAssetDirectory() && !IsFilesystemRoot(configuredAssetDirectory_) &&
+            IsInsideDirectory(authoredFile, configuredAssetDirectory_))
+        {
+            return configuredAssetDirectory_;
+        }
+
+        if (const std::filesystem::path authoringRoot = WindowAuthoringRoot(windowFile);
+            !authoringRoot.empty() && IsInsideDirectory(authoredFile, authoringRoot))
+        {
+            return authoringRoot;
+        }
     }
 
-    if (const auto assetsRoot = FindAncestorNamed(authoredFile, "assets"); assetsRoot.has_value())
-    {
-        return assetsRoot->lexically_normal();
-    }
-
-    if (HasConfiguredAssetDirectory() && IsInsideDirectory(authoredFile, configuredAssetDirectory_))
-    {
-        return configuredAssetDirectory_;
-    }
-
-    if (const std::filesystem::path authoringRoot = WindowAuthoringRoot(windowFile);
-        !authoringRoot.empty() && IsInsideDirectory(authoredFile, authoringRoot))
-    {
-        return authoringRoot;
-    }
-
-    return ResolveAssetRootForPath(authoredFile);
+    const std::filesystem::path fallbackRoot = ResolveAssetRootForPath(authoredFile);
+    return IsFilesystemRoot(fallbackRoot) ? std::filesystem::path {} : fallbackRoot;
 }
 
 std::filesystem::path EditorAssetPathService::CurrentPageImportTargetFolder(const std::filesystem::path& windowFile,

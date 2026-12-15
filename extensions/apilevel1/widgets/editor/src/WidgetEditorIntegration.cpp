@@ -560,16 +560,7 @@ void EditorApplication::DrawWidgetInspector(const bool definitionOnly)
         parentChoices.push_back(container.id);
         if (container.id == parent) draft.parent_type = static_cast<std::int32_t>(container.type);
     }
-    for (const auto& container : page->containers)
-        for (const auto& edge : container.children)
-            if (edge.kind == mfd::api1::ContainerChildKind::Widget && edge.childId == widget->id)
-            {
-                draft.resize_mode = static_cast<int>(edge.resizeMode);
-                draft.horizontal_alignment = static_cast<int>(edge.horizontalAlignment);
-                draft.vertical_alignment = static_cast<int>(edge.verticalAlignment);
-                draft.row = edge.row; draft.column = edge.column; draft.row_span = edge.rowSpan; draft.column_span = edge.columnSpan;
-                draft.render_order = edge.renderOrder;
-            }
+    mfd::api1::internal::FillWidgetDraftPlacement(draft, page->containers, widget->id);
     ImGui::PushID(documentState_.selection.pageIndex);
     ImGui::PushID(definitionOnly ? "definition" : "instance");
     ImGui::PushID(widget->id.c_str());
