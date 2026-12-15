@@ -575,10 +575,11 @@ void DrawTextDecorations(TextLayoutCache& layoutCache,
                          detail::RenderWorkBudget& drawBudget)
 {
     const Font& layoutFont = layoutCache.SelectFont(font, fontSize);
-    const std::size_t lineCount =
-        1U + static_cast<std::size_t>(std::count(layout.text.begin(), layout.text.end(), '\n'));
     const detail::TextDecorationOutline outline = detail::BuildTextDecorationOutline(
-        layout.size, fontSize, lineCount, detail::ResolveTextLineMetrics(layoutFont, fontSize));
+        layout.size,
+        fontSize,
+        detail::CountMeasuredTextLines(layout.text),
+        detail::ResolveTextLineMetrics(layoutFont, fontSize));
     if (outline.lineCount == 0U)
     {
         return;

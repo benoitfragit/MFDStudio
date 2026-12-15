@@ -43,6 +43,8 @@
 #include "EditorReticleRenameService.h"
 #include "internal/application/EditorApplicationState.h"
 #include "internal/application/EditorContainerTreeView.h"
+#include "internal/application/EditorRecoverySnapshotPolicy.h"
+#include "internal/application/EditorWidgetInsertTarget.h"
 #include "internal/application/EditorWidgetPreviewController.h"
 #include "mfd/io/JsonLoader.h"
 #include "mfd/model/Reticle.h"
@@ -122,6 +124,12 @@ private:
     [[nodiscard]] bool WriteRecoverySnapshot();
     /** @brief Deletes the crash-recovery snapshot once it is no longer needed. */
     void ClearRecoverySnapshot();
+    /**
+     * @brief Applies one decision of `EditorRecoverySnapshotPolicy.h` to the snapshot on disk.
+     * @param action `Rewrite` writes the snapshot again and removes it when that fails, `Clear` removes
+     * it, `Keep` leaves it.
+     */
+    void ApplyRecoverySnapshotAction(editor::app::RecoverySnapshotAction action);
     /** @brief Restores the document from a previous-session recovery snapshot, then reloads it. */
     void RecoverPreviousSession();
     /** @brief Returns the authored files (window, pages, templates) watched for external edits. */
@@ -142,10 +150,17 @@ private:
     /**
      * @brief Settles the session after a global page or reticle rename has been committed to disk.
      * @param revisions Revisions of the files the rename wrote.
-     * @note Drops the Undo and Redo history, whose snapshots still carry the replaced names, then
-     *       re-arms the watcher so the editor's own rename is not reported as an external change.
+     * @note Drops the Undo and Redo history, whose snapshots still carry the replaced names, rewrites
+     *       or removes the recovery snapshot for the same reason, then re-arms the watcher so the
+     *       editor's own rename is not reported as an external change.
      */
     void FinishGlobalRename(mfd::AssetFileRevisions revisions);
+    /**
+     * @brief Asks every review popup to compute its kept plan again when the application window comes
+     * back to the foreground, because files may have been changed in another program meanwhile.
+     * @note `SaveAll` and `RestoreSnapshot` make the same request through `RequestRescanOfKeptPlans`.
+     */
+    void RescanReviewsWhenFocusReturns();
     /** @brief Restores the latest undo snapshot when available. */
     void Undo();
     /** @brief Restores the next redo snapshot when available. */
@@ -178,6 +193,20 @@ private:
     [[nodiscard]] editor::PageImportRequest BuildPageImportRequest(const std::filesystem::path& sourcePageFile) const;
     /** @brief Applies one page-import plan to the live editor state. */
     bool ExecutePageImportPlan(const editor::PageImportPlan& plan);
+    /**
+     * @brief Returns the plan reviewed in the page-import popup, scanning the source tree only for a new
+     * request or after a rescan request.
+     * @param request Request built from the popup state on this frame.
+     * @return The plan kept in the popup state; valid until that state is next modified.
+     */
+    [[nodiscard]] const editor::PageImportPlan& ReviewedPageImportPlan(const editor::PageImportRequest& request);
+    /**
+     * @brief Plans the confirmed import again and applies it only when it is the plan under review.
+     * @param request Request the user confirmed.
+     * @return `true` when the page was imported. When the new plan differs from the reviewed one,
+     * nothing is staged and the popup shows the new plan.
+     */
+    bool ConfirmPageImport(const editor::PageImportRequest& request);
     /** @brief Opens the global page-rename popup for the provided page. */
     void OpenPageRenamePopup(int pageIndex);
     /** @brief Builds the service request used by the page-rename popup. */
@@ -185,15 +214,18 @@ private:
     /** @brief Applies one global page-rename plan to disk and the live editor state. */
     bool ExecutePageRenamePlan(const editor::RenamePagePlan& plan);
     /**
-     * @brief Returns the plan reviewed in the page-rename popup, scanning the assets only for a new request.
+     * @brief Returns the plan reviewed in the page-rename popup, scanning the assets only for a new
+     * request or after a rescan request.
      * @param request Request built from the popup fields on this frame.
      * @return The plan kept in the popup state; valid until that state is next modified.
      */
     [[nodiscard]] const editor::RenamePagePlan& ReviewedPageRenamePlan(const editor::RenamePageRequest& request);
     /**
-     * @brief Plans the confirmed page rename again on the current assets and document, then applies it.
+     * @brief Plans the confirmed page rename again and applies it only when it is the plan under review.
      * @param request Request the user confirmed.
-     * @return `true` when the rename was applied; on refusal the popup shows a fresh plan on its next frame.
+     * @return `true` when the rename was applied. When the new plan differs from the reviewed one,
+     * nothing is written and the popup shows the new plan; after a refused execution the popup shows a
+     * fresh plan on its next frame.
      */
     bool ConfirmPageRename(const editor::RenamePageRequest& request);
     /** @brief Opens the global reticle-template rename popup for the provided template id. */
@@ -207,16 +239,19 @@ private:
     /** @brief Applies one global reticle-template rename plan to disk and the live editor state. */
     bool ExecuteReticleRenamePlan(const editor::RenameReticlePlan& plan);
     /**
-     * @brief Returns the plan reviewed in the reticle-rename popup, scanning the assets only for a new request.
+     * @brief Returns the plan reviewed in the reticle-rename popup, scanning the assets only for a new
+     * request or after a rescan request.
      * @param request Request built from the popup fields on this frame.
      * @return The plan kept in the popup state; valid until that state is next modified.
      */
     [[nodiscard]] const editor::RenameReticlePlan& ReviewedReticleRenamePlan(
         const editor::RenameReticleRequest& request);
     /**
-     * @brief Plans the confirmed reticle rename again on the current assets and document, then applies it.
+     * @brief Plans the confirmed reticle rename again and applies it only when it is the plan under review.
      * @param request Request the user confirmed.
-     * @return `true` when the rename was applied; on refusal the popup shows a fresh plan on its next frame.
+     * @return `true` when the rename was applied. When the new plan differs from the reviewed one,
+     * nothing is written and the popup shows the new plan; after a refused execution the popup shows a
+     * fresh plan on its next frame.
      */
     bool ConfirmReticleRename(const editor::RenameReticleRequest& request);
     /** @brief Opens the reusable-reticle extraction popup for the current page-reticle selection. */
@@ -945,6 +980,8 @@ private:
     mfd::AssetFileRevisions assetRevisions_;
     /** @brief Seconds accumulated since the last external-change poll. */
     float assetWatchAccumulatorSeconds_ = 0.0f;
+    /** @brief Focus of the application window on the previous frame, to detect the frame it returns. */
+    bool applicationWindowFocused_ = true;
     /** @brief Grouped stateless services and controllers shared across editor responsibilities. */
     editor::app::ServicesState services_ {};
     /** @brief Grouped direct-manipulation state used by page-preview and reticle-studio gestures. */
@@ -961,8 +998,8 @@ private:
     bool widgetLibraryOpen_ = false;
     std::size_t widgetLibrarySelected_ = 0;
     std::array<char, 256> widgetLibraryFilter_ {};
-    /** @brief Editor-only placement intent: target container id, or empty for the Page root. */
-    std::string widgetInsertTargetContainerId_ {};
+    /** @brief Editor-only placement intent: one container of one Page, or the Page root while its id is empty. */
+    editor::app::WidgetInsertTarget widgetInsertTarget_ {};
     MfdWidgetEditorDraftV1 widgetDraft_ {};
     std::uint32_t pendingWidgetTextAction_ = 0;
     editor::app::Selection widgetTextOwner_ {};

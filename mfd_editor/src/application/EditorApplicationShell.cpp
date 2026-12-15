@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "internal/application/EditorApplicationInternal.h"
+#include "internal/application/EditorAuthoredRow.h"
 #include "internal/application/EditorContainerCreation.h"
 #include "internal/application/EditorSidebarLayout.h"
 #include "internal/application/EditorViewportGrid.h"
@@ -1108,10 +1109,12 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
     if (documentState_.selection.kind == SelectionKind::Container &&
         documentState_.selection.containerId == container.id)
         flags |= ImGuiTreeNodeFlags_Selected;
-    const std::string label = (container.name.empty() ? container.id : container.name) + "##container_" + container.id;
+    // Names and ids are authored text, never ImGui labels or ids: the scope covers the node, its
+    // context menu and its row icons, and stays open until the node is popped on every return path.
+    const editor::app::AuthoredRowScope rowScope(container.id);
     // While the filter narrows the tree, every listed branch is opened so the matches are visible.
     if (containerTreeView_.IsFiltering()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
-    const bool open = ImGui::TreeNodeEx(label.c_str(), flags);
+    const bool open = editor::app::AuthoredTreeNode(container.name.empty() ? container.id : container.name, flags);
     const ImVec2 rowMin = ImGui::GetItemRectMin();
     const ImVec2 rowMax = ImGui::GetItemRectMax();
     ShowItemTooltip("Click to select this container on the Page. Double-click to edit it in Container Studio. "
@@ -1152,7 +1155,7 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
     };
     ContainerRowAction requestedAction = ContainerRowAction::None;
     mfd::api1::ContainerType requestedChildType = mfd::api1::ContainerType::Canvas;
-    if (ImGui::BeginPopupContextItem(("ContainerContextMenu##" + container.id).c_str()))
+    if (ImGui::BeginPopupContextItem("ContainerContextMenu"))
     {
         if (ImGui::BeginMenu("Add child container"))
         {
@@ -1174,16 +1177,15 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
                           documentState_.selection.containerId == container.id;
     if (selected || ImGui::IsMouseHoveringRect(rowMin, rowMax))
     {
-        const std::string suffix = "##container_row_" + container.id;
         const float iconSize = BeginRowIconStrip(rowMin, rowMax, 2);
-        if (IconButton(("duplicate" + suffix).c_str(),
+        if (IconButton("duplicate##container_row",
                        EditorIcon::Duplicate,
                        "Duplicate this container hierarchy.",
                        true,
                        iconSize))
             requestedAction = ContainerRowAction::Duplicate;
         ImGui::SameLine();
-        if (IconButton(("delete" + suffix).c_str(),
+        if (IconButton("delete##container_row",
                        EditorIcon::Delete,
                        "Delete this container hierarchy.",
                        true,
@@ -1222,7 +1224,8 @@ bool EditorApplication::DrawContainerTreeNode(const mfd::PageDefinition& page,
             if (child.kind == mfd::api1::ContainerChildKind::Widget)
             {
                 if (!containerTreeView_.ShowsWidget(child.childId)) continue;
-                if (ImGui::Selectable((child.childId + " (widget)").c_str(),
+                const editor::app::AuthoredRowScope widgetRowScope(child.childId);
+                if (editor::app::AuthoredSelectable(child.childId + " (widget)",
                     documentState_.selection.kind == SelectionKind::Widget && documentState_.selection.widgetId == child.childId,
                     ImGuiSelectableFlags_AllowDoubleClick))
                 {

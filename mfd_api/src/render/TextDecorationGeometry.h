@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstddef>
+#include <string_view>
 
 #include <raylib.h>
 
@@ -63,6 +64,16 @@ struct TextDecorationOutline
  * @return Metrics inside `[0, fontSize]`; proportional defaults when the font carries no usable glyph.
  */
 [[nodiscard]] TextLineMetrics ResolveTextLineMetrics(const Font& font, float fontSize) noexcept;
+
+/**
+ * @brief Counts the text lines of a payload the way the renderer measures and draws it.
+ * @param text Text payload; it may hold an embedded NUL character.
+ * @return One more than the number of line breaks that precede the first NUL character.
+ * @note The text block is measured and drawn as a C string, so nothing after an embedded NUL belongs
+ * to the layout. Counting the line breaks found there would hand @ref BuildTextDecorationOutline more
+ * lines than were measured and spread the underlines and strikethroughs across the drawn lines.
+ */
+[[nodiscard]] std::size_t CountMeasuredTextLines(std::string_view text) noexcept;
 
 /**
  * @brief Builds the decoration strokes of one measured text block.

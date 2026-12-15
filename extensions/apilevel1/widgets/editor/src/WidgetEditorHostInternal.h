@@ -54,6 +54,17 @@ struct WidgetEditorDrawContext
 bool DrawWidgetParentChoice(std::size_t index, const std::string& containerId, bool selected);
 
 /**
+ * @brief Opens a combo whose closed frame shows @p preview verbatim.
+ * @param comboId ImGui label of the combo: a literal of the caller such as `"##value"`, never user text.
+ * @param preview Text shown while the combo is closed, for example a container id.
+ * @return What `ImGui::BeginCombo` returns; the caller calls `ImGui::EndCombo` when it is `true`.
+ * @note As the preview argument of `ImGui::BeginCombo` a container id would lose the text after `##`.
+ *       The combo is therefore opened without a preview and the text is drawn over the preview area
+ *       of its frame, clipped to that area. The combo stays the last ImGui item.
+ */
+bool BeginComboWithVerbatimPreview(const char* comboId, std::string_view preview);
+
+/**
  * @brief Fills the placement fields of the inspector draft from the ownership edge of one widget.
  * @param draft Host-owned draft kept between frames; only its eight placement fields are written.
  * @param containers Containers of the Page that holds the widget.

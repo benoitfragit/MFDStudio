@@ -61,6 +61,19 @@ const TransportMapPageEntry* FindTransportPageEntry(const GeneratedTransportMap&
     return iterator == map.pages.end() ? nullptr : &(*iterator);
 }
 
+const TransportMapReticleEntry* FindTransportReticleEntry(const GeneratedTransportMap& map,
+                                                         const TransportId reticleId) noexcept
+{
+    const auto iterator = std::find_if(
+        map.reticles.begin(),
+        map.reticles.end(),
+        [reticleId](const TransportMapReticleEntry& reticle)
+        {
+            return reticle.id == reticleId;
+        });
+    return iterator == map.reticles.end() ? nullptr : &(*iterator);
+}
+
 std::string ResolveTransportPageName(const std::optional<GeneratedTransportMap>& transportMap,
                                      const std::string_view pageName,
                                      const TransportId pageId)
@@ -430,6 +443,32 @@ bool ReticleHandleBypassed(const RuntimeDebugState& state, const std::string_vie
            state.ReticleBypassed(ReticleKey {std::string(pageName), std::string(reticleId), ReticleKind::Strobe});
 }
 
+/**
+ * @brief Tells whether a static reticle handle designates a bypassed reticle.
+ * @param state Debug state holding the bypasses.
+ * @param transportMap Generated transport map of the preview scene, when it has one.
+ * @param target Handle of one reticle update.
+ * @return `true` when the update must not reach the preview.
+ * @note A command received over UDP carries the generated ids of its target and no name. The names
+ * the bypasses are keyed by are then read from the transport map, as the strobe filter does for its
+ * page. A handle without a generated reticle id, or unknown to the map, is matched by its names.
+ */
+bool StaticHandleBypassed(const RuntimeDebugState& state,
+                          const std::optional<GeneratedTransportMap>& transportMap,
+                          const StaticReticleHandle& target)
+{
+    const TransportMapReticleEntry* generated =
+        transportMap.has_value() && target.reticleId != 0 ? FindTransportReticleEntry(*transportMap, target.reticleId)
+                                                          : nullptr;
+    if (generated == nullptr)
+    {
+        return ReticleHandleBypassed(state, target.page, target.reticle);
+    }
+
+    return ReticleHandleBypassed(
+        state, ResolveTransportPageName(transportMap, target.page, generated->pageId), generated->reticleId);
+}
+
 std::optional<CommandBatch> FilterBatchForPreview(const CommandBatch& batch,
                                                   const RuntimeDebugState& state,
                                                   const SceneRegistry& scene)
@@ -454,7 +493,7 @@ std::optional<CommandBatch> FilterBatchForPreview(const CommandBatch& batch,
                 }
                 else if constexpr (std::is_same_v<Command, UpdateReticleCommand>)
                 {
-                    keep = !ReticleHandleBypassed(state, value.target.page, value.target.reticle);
+                    keep = !StaticHandleBypassed(state, scene.TransportMap(), value.target);
                 }
                 else if constexpr (std::is_same_v<Command, UpdateStrobeCommand>)
                 {
@@ -539,6 +578,14 @@ bool RuntimeDebugPreview::ResetFromLive(const SceneRegistry& liveScene, const Ru
                 if (kind == ReticleKind::Dynamic)
                 {
                     scene_.UpsertDynamicReticle(page.name, *currentReticle);
+                    continue;
+                }
+
+                // A bypassed reticle belongs to its draft, which ApplyStateOverrides applies below on the
+                // authored state. Replaying the live state first would leave what a patch cannot take
+                // back, such as a colour override or a time display choice the client set after the bypass.
+                if (state.ReticleBypassed(ReticleKey {page.name, currentReticle->id, kind}))
+                {
                     continue;
                 }
 
@@ -704,7 +751,12 @@ bool RuntimeDebugPreview::ApplyReticleDraft(const ReticleBypassState& bypass)
         return false;
     }
 
-    const ReticlePatch patch = BuildReticlePatch(bypass.draft, *authored);
+    // The draft is the whole wanted state, and the preview reticle can hold anything a live batch or a
+    // previous draft wrote. The delta is therefore taken against what the preview shows now: a draft
+    // value equal to the authored one then still replaces a different preview value. The reticle-level
+    // fields are always part of the patch, so a draft equal to the preview reticle is an applied patch.
+    const ReticleGroup* shown = FindReticle(scene_, bypass.key);
+    const ReticlePatch patch = BuildReticlePatch(bypass.draft, shown != nullptr ? *shown : *authored);
     if (!scene_.ApplyReticlePatch(bypass.key.pageName, bypass.key.reticleId, patch))
     {
         lastError_ = "Unable to apply one local bypass draft to reticle '" + bypass.key.reticleId + "'.";

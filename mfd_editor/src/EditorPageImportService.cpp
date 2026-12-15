@@ -4,6 +4,7 @@
  * Repository: https://github.com/benoitfragit/MFDStudio
  */
 #include "EditorPageImportService.h"
+#include "internal/EditorAssetScanConsumers.h"
 #include "mfd/apilevel1/widgets/WidgetJson.h"
 
 /**
@@ -628,6 +629,15 @@ PageImportPlan PageImportService::BuildPlan(const mfd::LoadedWindowConfiguration
                                             const EditorFileLayout& files,
                                             const PageImportRequest& request) const
 {
+    return internal::BuildPageImportPlan(loaded, files, request, widgetProbe_, internal::AssetTreeScanBudget {});
+}
+
+PageImportPlan internal::BuildPageImportPlan(const mfd::LoadedWindowConfiguration& loaded,
+                                             const EditorFileLayout& files,
+                                             const PageImportRequest& request,
+                                             const WidgetCapabilityProbe& widgetProbe,
+                                             const AssetTreeScanBudget& budget)
+{
     PageImportPlan plan;
     plan.sourcePageFile = NormalizePath(request.sourcePageFile);
     plan.targetPageFolder = NormalizePath(request.targetPageFolder);
@@ -678,7 +688,7 @@ PageImportPlan PageImportService::BuildPlan(const mfd::LoadedWindowConfiguration
         plan.sourceUsesPageWrapper = sourceMetadata.usesPageWrapper;
         plan.requiredApiLevel = sourceMetadata.requiredApiLevel;
         plan.containsWidgets = sourceMetadata.containsWidgets;
-        if (plan.containsWidgets && (!widgetProbe_ || !widgetProbe_(loaded.window.sourceFile, plan.error))) return plan;
+        if (plan.containsWidgets && (!widgetProbe || !widgetProbe(loaded.window.sourceFile, plan.error))) return plan;
         if (const std::optional<std::string> compatibilityError =
                 PageCompatibilityError(loaded.window.apiLevel, plan.requiredApiLevel);
             compatibilityError.has_value())
@@ -688,7 +698,8 @@ PageImportPlan PageImportService::BuildPlan(const mfd::LoadedWindowConfiguration
         }
         plan.sourceAssetsRoot = InferAssetsRootFromPageFile(plan.sourcePageFile);
 
-        const AssetReferenceIndex index = referenceIndexService_.BuildIndex(AssetReferenceIndexRequest {plan.sourceAssetsRoot});
+        const AssetReferenceIndex index =
+            BuildAssetReferenceIndex(AssetReferenceIndexRequest {plan.sourceAssetsRoot}, budget);
 
         const std::string sourcePageKey = PathKey(plan.sourcePageFile);
         for (const AssetScanError& scanError : index.errors)
@@ -696,6 +707,21 @@ PageImportPlan PageImportService::BuildPlan(const mfd::LoadedWindowConfiguration
             if (PathKey(scanError.file) == sourcePageKey)
             {
                 plan.error = "Unable to inspect the imported page JSON: " + scanError.message;
+                return plan;
+            }
+        }
+
+        // The templates of the page are resolved from the index. After a scan cut short, a template
+        // that was not reached would be reported as missing although its file exists.
+        if (!sourceMetadata.templateIds.empty())
+        {
+            if (const AssetScanError* stoppedScan = FindStoppedScanError(index, plan.sourceAssetsRoot);
+                stoppedScan != nullptr)
+            {
+                plan.error = "Cannot import this page: the scan of its source folder '" +
+                             plan.sourceAssetsRoot.string() +
+                             "' is incomplete, so its reticle templates cannot be resolved reliably. "
+                             "Scan error: " + stoppedScan->message;
                 return plan;
             }
         }

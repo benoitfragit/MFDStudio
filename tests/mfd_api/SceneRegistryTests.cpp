@@ -2034,6 +2034,28 @@ TEST(SceneRegistryTests, TextDecorationOnlyPatchAppliesNothingToPrimitivesThatAr
     EXPECT_FALSE(registry.ApplyReticlePatch("Radar", "timing", timePatch));
 }
 
+TEST(SceneRegistryTests, EmptyReticlePatchSucceedsAndAPatchWhoseOnlyEntryAppliesNothingFails)
+{
+    mfd::MfdDocument document;
+    document.pages.push_back(MakeRuntimePage());
+    mfd::SceneRegistry registry(std::move(document));
+
+    // No reticle field and no primitive entry: there is nothing to apply, which is a success.
+    EXPECT_TRUE(registry.ApplyReticlePatch("Radar", "textual", mfd::ReticlePatch {}));
+
+    // One primitive entry makes the patch non-empty, even when the entry itself carries no field.
+    mfd::ReticlePatch entryWithoutField;
+    entryWithoutField.primitivePatches.emplace("shape", mfd::PrimitivePatch {});
+    EXPECT_FALSE(registry.ApplyReticlePatch("Radar", "textual", entryWithoutField));
+
+    // The same holds for a field addressed to a primitive the reticle does not own.
+    mfd::PrimitivePatch hidden;
+    hidden.visible = false;
+    mfd::ReticlePatch unknownPrimitive;
+    unknownPrimitive.primitivePatches.emplace("missing_primitive", hidden);
+    EXPECT_FALSE(registry.ApplyReticlePatch("Radar", "textual", unknownPrimitive));
+}
+
 TEST(SceneRegistryTests, TextDecorationFlagsDoNotFailAPatchThatAppliesAnotherFieldToAPrimitiveThatIsNotText)
 {
     mfd::MfdDocument document;

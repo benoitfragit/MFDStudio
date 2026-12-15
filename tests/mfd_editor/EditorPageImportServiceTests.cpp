@@ -10,6 +10,7 @@
  */
 
 #include "EditorPageImportService.h"
+#include "internal/EditorAssetScanConsumers.h"
 
 #include <chrono>
 #include <filesystem>
@@ -539,6 +540,71 @@ TEST(PageImportServiceTests, ReportsMissingReticleDependencyClearly)
 
     EXPECT_FALSE(plan.canExecute);
     EXPECT_NE(plan.error.find("missing_box"), std::string::npos);
+}
+
+TEST(PageImportServiceTests, ScanCutShortRefusesAPageWithTemplatesForItsTrueReason)
+{
+    ScopedTempDir tempDir;
+    auto [loaded, files] = MakeCurrentWindowFixture(tempDir.Path());
+
+    const std::filesystem::path sourceRoot = tempDir.Path() / "source" / "assets";
+    const std::filesystem::path sourcePageFile = sourceRoot / "pages" / "radar.json";
+    // The template exists: only a scan that does not reach it can fail to resolve it.
+    WriteTextFile(sourceRoot / "reticles" / "track_box.json",
+                  R"json({"id":"track_box","elements":[{"id":"label","type":"text","text":"TRK","size":0.04}]})json");
+    WriteTextFile(sourcePageFile,
+                  R"json({
+  "name": "Radar",
+  "layers": [
+    { "id": "layer" }
+  ],
+  "staticReticles": [
+    {
+      "id": "track_1",
+      "template": "track_box",
+      "layerId": "layer"
+    }
+  ]
+})json");
+    const editor::PageImportRequest request = MakeImportRequest(loaded, sourcePageFile);
+
+    // A budget of no entry stops the scan before any file, whatever order the directory is listed in.
+    editor::internal::AssetTreeScanBudget stoppedAtOnce;
+    stoppedAtOnce.maxEntries = 0U;
+    const editor::PageImportPlan refused =
+        editor::internal::BuildPageImportPlan(loaded, files, request, editor::WidgetCapabilityProbe {}, stoppedAtOnce);
+
+    EXPECT_FALSE(refused.canExecute);
+    EXPECT_NE(refused.error.find(editor::internal::StoppedScanMessage(stoppedAtOnce)), std::string::npos)
+        << "the refusal must carry the scan error: " << refused.error;
+    EXPECT_NE(refused.error.find(sourceRoot.string()), std::string::npos)
+        << "the refusal must name the folder that was scanned: " << refused.error;
+    EXPECT_EQ(refused.error.find("Unable to resolve reticle template"), std::string::npos)
+        << "the template exists; it was not reached: " << refused.error;
+    EXPECT_EQ(refused.error.find("missing reticle template"), std::string::npos) << refused.error;
+
+    // Same files, default budget: the import is possible, so the refusal above is about the scan only.
+    const editor::PageImportPlan complete = editor::internal::BuildPageImportPlan(
+        loaded, files, request, editor::WidgetCapabilityProbe {}, editor::internal::AssetTreeScanBudget {});
+    EXPECT_TRUE(complete.canExecute) << complete.error;
+}
+
+TEST(PageImportServiceTests, ScanCutShortDoesNotRefuseAPageWithoutTemplateDependency)
+{
+    ScopedTempDir tempDir;
+    auto [loaded, files] = MakeCurrentWindowFixture(tempDir.Path());
+    const std::filesystem::path sourcePageFile = tempDir.Path() / "source" / "assets" / "pages" / "support.json";
+    WriteTextFile(sourcePageFile,
+                  R"json({"name":"Support","title":"Support","layers":[{"id":"layer"}],"staticReticles":[]})json");
+    editor::internal::AssetTreeScanBudget stoppedAtOnce;
+    stoppedAtOnce.maxEntries = 0U;
+
+    const editor::PageImportPlan plan = editor::internal::BuildPageImportPlan(
+        loaded, files, MakeImportRequest(loaded, sourcePageFile), editor::WidgetCapabilityProbe {}, stoppedAtOnce);
+
+    // Nothing of this plan is read from the index: a large source folder is no reason to refuse it.
+    EXPECT_TRUE(plan.canExecute) << plan.error;
+    EXPECT_TRUE(plan.reticles.empty());
 }
 
 TEST(PageImportServiceTests, ReportsInvalidPageJsonClearly)

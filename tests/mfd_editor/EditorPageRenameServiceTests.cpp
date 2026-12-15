@@ -991,6 +991,67 @@ TEST(PageRenameServiceTests, SavingAPreRenameSnapshotBreaksTheOtherWindowsOfTheP
         << "the other window names a default page that the saved snapshot renamed back: " << loadFailure;
 }
 
+TEST(PageRenameServiceTests, RecoveringAPreRenameSnapshotBreaksTheOtherWindowsOfTheProject)
+{
+    // Characterization, green before and after the correction by design: it states why the editor
+    // rewrites or removes its crash-recovery snapshot after a global rename. A snapshot is a complete
+    // serialized copy of the document, written by the autosave up to 30 seconds earlier. The decision
+    // itself is ResolveRecoverySnapshotAfterGlobalRename; its call in FinishGlobalRename is a manual check.
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path currentWindowFile = assetRoot / "windows" / "current.json";
+    const std::filesystem::path otherWindowFile = assetRoot / "windows" / "other.json";
+    const std::filesystem::path pageFile = assetRoot / "pages" / "main.json";
+    const std::string windowJson =
+        R"json({"reticleLibraryFolder":"../reticles","pages":["../pages/main.json"],"defaultPage":"Main"})json";
+    WriteTextFile(currentWindowFile, windowJson);
+    WriteTextFile(otherWindowFile, windowJson);
+    WriteTextFile(pageFile, R"json({"name":"Main","layers":[{"id":"default"}]})json");
+    std::filesystem::create_directories(assetRoot / "reticles");
+
+    mfd::JsonLoader loader;
+    mfd::LoadedWindowConfiguration loaded = loader.LoadWindowConfigurationForAuthoring(currentWindowFile);
+    editor::EditorFileLayout files;
+    files.pageFiles = loaded.window.pageFiles;
+    // What the autosave wrote while the document was dirty, before the rename.
+    const std::string snapshotBeforeRename = editor::SerializeRecoveryBundleToJsonString(loaded, files);
+
+    editor::PageRenameService service;
+    const editor::RenamePagePlan plan =
+        service.BuildPlan(loaded, files, editor::RenamePageRequest {0, "Home", assetRoot});
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    std::string error;
+    ASSERT_TRUE(service.Execute(plan, loaded, files, nullptr, &error)) << error;
+    ASSERT_EQ(loader.LoadWindowConfigurationForAuthoring(otherWindowFile).document.pages.front().name, "Home")
+        << "the rename itself keeps the other window loadable";
+    // What the editor writes instead once the rename is committed (RecoverySnapshotAction::Rewrite).
+    const std::string snapshotAfterRename = editor::SerializeRecoveryBundleToJsonString(loaded, files);
+
+    // "Recover" after an abnormal exit, had the pre-rename snapshot been left on disk.
+    std::filesystem::path recoveredWindowFile;
+    ASSERT_TRUE(editor::RestoreRecoveryBundle(snapshotBeforeRename, assetRoot, recoveredWindowFile, &error)) << error;
+
+    EXPECT_EQ(json::parse(ReadTextFile(pageFile)).at("name").get<std::string>(), "Main");
+    EXPECT_EQ(json::parse(ReadTextFile(otherWindowFile)).at("defaultPage").get<std::string>(), "Home");
+    std::string loadFailure;
+    try
+    {
+        loader.LoadWindowConfigurationForAuthoring(otherWindowFile);
+    }
+    catch (const std::exception& exception)
+    {
+        loadFailure = exception.what();
+    }
+    EXPECT_NE(loadFailure.find("defaultPage 'Home'"), std::string::npos)
+        << "the other window names a default page that the recovered snapshot renamed back: " << loadFailure;
+
+    // The snapshot rewritten after the rename recovers a project every window of which still loads.
+    ASSERT_TRUE(editor::RestoreRecoveryBundle(snapshotAfterRename, assetRoot, recoveredWindowFile, &error)) << error;
+    EXPECT_EQ(json::parse(ReadTextFile(pageFile)).at("name").get<std::string>(), "Home");
+    EXPECT_EQ(loader.LoadWindowConfigurationForAuthoring(otherWindowFile).document.pages.front().name, "Home");
+    EXPECT_EQ(loader.LoadWindowConfigurationForAuthoring(recoveredWindowFile).document.pages.front().name, "Home");
+}
+
 TEST(PageRenameServiceTests, JsonAboveTheScanBudgetBlocksTheRenameAndNamesTheFile)
 {
     ScopedTempDir tempDir;

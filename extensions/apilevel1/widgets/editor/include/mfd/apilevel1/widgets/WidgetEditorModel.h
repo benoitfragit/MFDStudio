@@ -19,7 +19,8 @@ public:
      * @param reference Definition path relative to the page JSON.
      * @param parent Target container id, or empty for the Page root.
      * @param pagePoint Point in page logical coordinates where the instance center must land; must be finite.
-     * @param error Reason when the insertion is refused; left untouched on success.
+     * @param error Reason when the insertion is refused. A successful insertion leaves it empty: the
+     *        text of an earlier call is cleared.
      * @return The new instance id, or an empty string when nothing was inserted.
      * @note The operation is transactional. At the Page root and under a Canvas or Overlay parent the
      *       point is converted to the parent-relative authored position, then the layout is resolved
@@ -27,9 +28,13 @@ public:
      *       point" means within 0.00001 on each axis, multiplied by the largest absolute coordinate of
      *       the point and of the center before the move when that coordinate exceeds one.
      * @note A target whose own position, size or scroll offset follows its content (for example a
-     *       fit-content Canvas placed by a Linear or Grid container, a proportional chain under a
+     *       fit-content Canvas that its parent holds by an edge, a proportional chain under a
      *       fit-content ancestor, a scroll offset authored beyond the content) moves with the instance.
      *       The move is then repeated by the remaining distance, at most four times.
+     * @note A fit-content Canvas is held by an edge along the direction of a Linear parent, across it
+     *       when that parent is aligned Start or End, and on each axis a Grid cell aligns Start or End.
+     *       On such an axis a drop is refused when the instance would not fit inside the current bounds
+     *       of that Canvas, which it then resizes, and placed when it fits.
      * @note When the point cannot be honoured (layout that cannot be evaluated, position outside the
      *       authored coordinate range, center still off the point after those corrective moves) the
      *       page is left exactly as it was and no instance is inserted.

@@ -6,6 +6,8 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <limits>
+#include <string_view>
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -53,6 +55,39 @@ bool DrawWidgetParentChoice(const std::size_t index, const std::string& containe
     return picked;
 }
 
+bool BeginComboWithVerbatimPreview(const char* comboId, const std::string_view preview)
+{
+    // Everything is read before BeginCombo: it consumes the pending item width and, once its popup is
+    // open, makes the popup the current window.
+    ImDrawList* const drawList = ImGui::GetWindowDrawList();
+    ImFont* const font = ImGui::GetFont();
+    const float fontSize = ImGui::GetFontSize();
+    const ImU32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
+    const ImVec2 padding = ImGui::GetStyle().FramePadding;
+    const ImVec2 frameMin = ImGui::GetCursorScreenPos();
+    const float frameHeight = ImGui::GetFrameHeight();
+    // The arrow button takes one frame height at the right end of the combo; the rest is the preview area.
+    const ImVec2 previewMax {frameMin.x + std::max(0.0f, ImGui::CalcItemWidth() - frameHeight), frameMin.y + frameHeight};
+    const ImVec2 textMin {frameMin.x + padding.x, frameMin.y + padding.y};
+    const ImVec4 clip {textMin.x, textMin.y, previewMax.x, previewMax.y};
+    // A collapsed window skips its items but still renders its draw list: draw nothing there either.
+    const bool previewVisible =
+        !preview.empty() && !ImGui::IsWindowCollapsed() && ImGui::IsRectVisible(frameMin, previewMax);
+
+    // No preview argument: ImGui would cut the text at "##". ImGui::Combo also passes null for "no preview".
+    const bool open = ImGui::BeginCombo(comboId, nullptr);
+    if (previewVisible)
+    {
+        const char* const textEnd = preview.data() + preview.size();
+        drawList->AddText(font, fontSize, textMin, textColor, preview.data(), textEnd, 0.0f, &clip);
+        // ImGui hands the preview it draws itself to its text log, in braces; keep this one in the log too.
+        const std::size_t loggableLength = static_cast<std::size_t>(std::numeric_limits<int>::max());
+        const int loggedLength = static_cast<int>(std::min(preview.size(), loggableLength));
+        ImGui::LogText("{ %.*s }", loggedLength, preview.data());
+    }
+    return open;
+}
+
 bool DrawWidgetTextField(TextFieldBounds& bounds, const char* label, char* value, std::size_t capacity)
 {
     if (!value || capacity == 0 || capacity > 4097) return 0;
@@ -93,7 +128,7 @@ std::uint8_t MFD_WIDGET_EDITOR_CALL ParentPicker(void* context, const char* labe
     const std::string current(parent);
     bool changed = false;
     editor::ui::BeginInspectorField(label);
-    if (ImGui::BeginCombo("##value", current.empty() ? "Page (root)" : current.c_str()))
+    if (internal::BeginComboWithVerbatimPreview("##value", current.empty() ? std::string_view("Page (root)") : current))
     {
         if (ImGui::Selectable("Page (root)", current.empty()))
             changed = internal::CopyWidgetParentChoice({}, parent, capacity) && !current.empty();

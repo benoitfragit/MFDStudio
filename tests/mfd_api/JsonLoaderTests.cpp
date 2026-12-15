@@ -597,6 +597,33 @@ TEST(JsonLoaderTests, LoadDocumentRejectsTextDecorationFlagThatIsNotABoolean)
     }
 }
 
+TEST(JsonLoaderTests, LoadDocumentIgnoresKeysThatDoNotApplyToThePrimitiveTypeIncludingTextDecorations)
+{
+    // The loader reads the keys of the primitive type only. A decoration key on a time or a line
+    // primitive is therefore not read at all, whatever its value, like a radius on a text primitive.
+    for (const char* element : {
+             R"json({ "id": "clock", "type": "time", "boxed": true, "underlined": "not a boolean" })json",
+             R"json({ "id": "tick", "type": "line", "crossed": true, "struckThrough": 1 })json",
+             R"json({ "id": "caption", "type": "text", "text": "LOCK", "radius": 3, "format": "%H" })json"})
+    {
+        SCOPED_TRACE(element);
+        TemporaryFolder workspace;
+        const std::filesystem::path pagesFile = WriteDocumentWithTextElement(workspace.Path(), element);
+
+        mfd::JsonLoader loader;
+        const mfd::MfdDocument document = loader.LoadDocument(pagesFile);
+        ASSERT_EQ(document.pages.size(), 1U);
+        ASSERT_EQ(document.pages.front().staticReticles.size(), 1U);
+        ASSERT_EQ(document.pages.front().staticReticles.front().primitives.size(), 1U);
+        const mfd::Primitive& primitive = document.pages.front().staticReticles.front().primitives.front();
+        if (const auto* text = std::get_if<mfd::TextGeometry>(&primitive.geometry))
+        {
+            EXPECT_EQ(text->text, "LOCK");
+            EXPECT_FALSE(mfd::HasTextDecoration(text->decoration));
+        }
+    }
+}
+
 TEST(JsonLoaderTests, LoadDocumentRejectsUnknownDefaultBlinkType)
 {
     TemporaryFolder workspace;

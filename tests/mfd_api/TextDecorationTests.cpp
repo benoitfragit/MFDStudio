@@ -12,6 +12,8 @@
 
 #include <cmath>
 #include <limits>
+#include <string>
+#include <string_view>
 
 #include "TextDecorationGeometry.h"
 #include "mfd/control/internal/TextDecorationPatch.h"
@@ -159,6 +161,41 @@ TEST(TextDecorationGeometryTests, StrokesKeepTheMeasuredLineStepBeyondTheDecorat
     }
     EXPECT_FLOAT_EQ(outline.box[2].y, static_cast<float>(kTextLines - 1U) * kLineStep + kMetrics.baseline + 4.0f)
         << "the box still surrounds every measured line";
+}
+
+TEST(TextDecorationGeometryTests, MeasuredLineCountStopsAtTheFirstNulCharacter)
+{
+    using mfd::detail::CountMeasuredTextLines;
+
+    EXPECT_EQ(CountMeasuredTextLines(""), 1U);
+    EXPECT_EQ(CountMeasuredTextLines("A"), 1U);
+    EXPECT_EQ(CountMeasuredTextLines("A\nB"), 2U);
+    EXPECT_EQ(CountMeasuredTextLines("A\nB\n"), 3U) << "a trailing line break opens a line, as it is measured";
+
+    // A C string ends at the first NUL: the line breaks behind it are neither measured nor drawn.
+    EXPECT_EQ(CountMeasuredTextLines(std::string_view("A\nB\0\n\n", 6U)), 2U);
+    EXPECT_EQ(CountMeasuredTextLines(std::string_view("\0\n\n", 3U)), 1U);
+    EXPECT_EQ(CountMeasuredTextLines(std::string_view("\n\0", 2U)), 2U);
+}
+
+TEST(TextDecorationGeometryTests, StrokesOfAPayloadWithAnEmbeddedNulStayOnTheTwoLinesThatAreDrawn)
+{
+    // "AB\nCD" is what the renderer measures and draws; the two line breaks behind the NUL are not.
+    const std::string payload("AB\nCD\0\n\n", 8U);
+    constexpr float kLineSpacing = 2.0f;
+    const float secondLineTop = kFontSize + kLineSpacing;
+    const Vector2 measuredTwoLines {48.0f, secondLineTop + kFontSize};
+
+    const mfd::detail::TextDecorationOutline outline = mfd::detail::BuildTextDecorationOutline(
+        measuredTwoLines, kFontSize, mfd::detail::CountMeasuredTextLines(payload), kMetrics);
+
+    ASSERT_EQ(outline.lineCount, 2U);
+    const float strikethrough = 0.5f * (kMetrics.capTop + kMetrics.baseline);
+    const float underline = kMetrics.baseline + 0.10f * kFontSize;
+    EXPECT_FLOAT_EQ(outline.strikethroughs[0].start.y, strikethrough);
+    EXPECT_FLOAT_EQ(outline.strikethroughs[1].start.y, secondLineTop + strikethrough);
+    EXPECT_FLOAT_EQ(outline.underlines[0].start.y, underline);
+    EXPECT_FLOAT_EQ(outline.underlines[1].start.y, secondLineTop + underline);
 }
 
 TEST(TextDecorationGeometryTests, CapitalFillingTheFontCellKeepsItsMetricsAtEveryCharacterSize)

@@ -167,11 +167,16 @@ Only `text` primitives take decorations; a `time` primitive does not, although i
 shares the font and letter-spacing fields. On any other primitive the flags are
 not applied and never count as an applied change. The rule is the one of every
 type-specific patch field: the other fields of the same patch still apply, but a
-reticle update whose patch applies nothing at all is a failed command. In the
-default transactional mode that failure rolls back the whole multi-command
-batch; in non-transactional mode the earlier commands stay applied and the
-commands after the failing one are skipped. The generated API cannot build such
-a patch, because the decoration setters exist on `TextHandle` only.
+reticle update whose patch is not empty and applies nothing at all is a failed
+command. In the default transactional mode that failure rolls back the whole
+multi-command batch; in non-transactional mode the earlier commands stay applied
+and the commands after the failing one are skipped. The generated API cannot
+build such a patch, because the decoration setters exist on `TextHandle` only.
+
+An empty patch is not such a failure: a reticle update that carries no reticle
+field and no primitive entry applies nothing and succeeds, in both transaction
+modes. One primitive entry is enough to make the patch non-empty, even when the
+entry carries no field or names a primitive the reticle does not own.
 
 ## API LEVEL 1 widget compatibility
 

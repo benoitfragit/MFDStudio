@@ -9,9 +9,11 @@
  * @brief Unit tests for the sidebar view of the container and widget hierarchy of one Page.
  */
 
+#include "internal/application/EditorAuthoredRow.h"
 #include "internal/application/EditorContainerTreeView.h"
 
 #include <gtest/gtest.h>
+#include <imgui.h>
 
 #include <cstddef>
 #include <string>
@@ -257,3 +259,152 @@ TEST(EditorContainerTreeViewTests, MaximumDepthChainsAreShownCompletelyUnderFilt
     EXPECT_TRUE(view.ShowsContainer("node_" + std::to_string(kContainers - 1U)));
 }
 } // namespace
+
+namespace
+{
+/** @brief Headless ImGui frames drawing sidebar rows named by authored container and widget text. */
+class AuthoredRowFrames : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        context_ = ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = ImVec2(800.0f, 600.0f);
+        io.DeltaTime = 1.0f / 60.0f;
+        unsigned char* pixels = nullptr;
+        int width = 0;
+        int height = 0;
+        io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+        // ImGui hands its log of rendered text to the clipboard callback; keep it inside the test.
+        ImGui::GetPlatformIO().Platform_SetClipboardTextFn = StoreRenderedText;
+        ImGui::GetPlatformIO().Platform_ClipboardUserData = &renderedText_;
+    }
+
+    void TearDown() override
+    {
+        ImGui::DestroyContext(context_);
+    }
+
+    static void StoreRenderedText(ImGuiContext*, const char* text)
+    {
+        *static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData) = text;
+    }
+
+    /** @brief Draws one frame of rows the way the sidebar does; fills @ref open_ and @ref pressed_. */
+    void DrawRows()
+    {
+        open_.assign(ids_.size(), false);
+        pressed_.assign(ids_.size(), false);
+        rowOrigins_.assign(ids_.size(), ImVec2 {});
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(400.0f, 300.0f));
+        ImGui::Begin("Authored rows");
+        // Depth 0: capture the rendered text without the automatic opening of tree nodes that logging does.
+        ImGui::LogToClipboard(0);
+        for (std::size_t index = 0U; index < ids_.size(); ++index)
+        {
+            const editor::app::AuthoredRowScope rowScope(ids_[index]);
+            if (drawSelectables_)
+            {
+                pressed_[index] = editor::app::AuthoredSelectable(texts_[index], false, ImGuiSelectableFlags_None);
+                // The text follows the selectable on the same line: the row starts where the line does.
+                rowOrigins_[index] = ImVec2(ImGui::GetWindowPos().x + ImGui::GetStyle().WindowPadding.x,
+                                            ImGui::GetItemRectMin().y);
+                continue;
+            }
+
+            open_[index] = editor::app::AuthoredTreeNode(texts_[index], ImGuiTreeNodeFlags_SpanAvailWidth);
+            rowOrigins_[index] = ImGui::GetItemRectMin();
+            if (open_[index])
+            {
+                ImGui::TreePop();
+            }
+        }
+        ImGui::LogFinish();
+        ImGui::End();
+        ImGui::Render();
+    }
+
+    /** @brief Presses and releases the left button on the text of one row, one input per frame. */
+    void ClickRow(const std::size_t index)
+    {
+        DrawRows();
+        ImGuiIO& io = ImGui::GetIO();
+        // Right of the tree arrow, inside the first line of text.
+        io.AddMousePosEvent(rowOrigins_[index].x + 40.0f, rowOrigins_[index].y + 4.0f);
+        DrawRows();
+        io.AddMouseButtonEvent(0, true);
+        DrawRows();
+        const std::vector<bool> pressedOnPress = pressed_;
+        io.AddMouseButtonEvent(0, false);
+        DrawRows();
+        for (std::size_t row = 0U; row < pressed_.size(); ++row)
+        {
+            pressed_[row] = pressed_[row] || pressedOnPress[row];
+        }
+        const std::vector<bool> pressedByTheClick = pressed_;
+        DrawRows();
+        pressed_ = pressedByTheClick;
+    }
+
+    std::vector<std::string> ids_;
+    std::vector<std::string> texts_;
+    std::vector<bool> open_;
+    std::vector<bool> pressed_;
+    std::vector<ImVec2> rowOrigins_;
+    std::string renderedText_;
+    bool drawSelectables_ = false;
+    ImGuiContext* context_ = nullptr;
+};
+} // namespace
+
+TEST_F(AuthoredRowFrames, ContainerIdsSharingATripleHashSuffixAreOneItemForImGuiButTwoRows)
+{
+    // The hazard the helpers exist for: as ImGui string ids, these container ids are a single item.
+    ImGui::NewFrame();
+    ImGui::Begin("Hazard");
+    EXPECT_EQ(ImGui::GetID("Left###Panel"), ImGui::GetID("Right###Panel"));
+    ImGui::End();
+    ImGui::Render();
+
+    // Two containers may also carry the same name: only their ids tell the rows apart.
+    ids_ = {"Left###Panel", "Right###Panel"};
+    texts_ = {"Panel", "Panel"};
+    ClickRow(1U);
+    EXPECT_FALSE(open_[0]) << "a click on the second container toggled the first one";
+    EXPECT_TRUE(open_[1]) << "the second container could not be opened";
+
+    ClickRow(0U);
+    EXPECT_TRUE(open_[0]);
+    EXPECT_TRUE(open_[1]) << "each container keeps its own open state";
+}
+
+TEST_F(AuthoredRowFrames, ContainerNameIsShownWholeEvenAfterADoubleHash)
+{
+    // ImGui hides the label text after "##": as labels both nodes would read "Zone".
+    ids_ = {"zone_a", "zone_b"};
+    texts_ = {"Zone##A", "Zone###B"};
+    DrawRows();
+    EXPECT_NE(renderedText_.find("Zone##A"), std::string::npos) << renderedText_;
+    EXPECT_NE(renderedText_.find("Zone###B"), std::string::npos) << renderedText_;
+}
+
+TEST_F(AuthoredRowFrames, WidgetRowsSharingATripleHashSuffixAreEachPressedAndShownWhole)
+{
+    drawSelectables_ = true;
+    ids_ = {"Left###Gauge", "Right###Gauge"};
+    texts_ = {"Left###Gauge (widget)", "Right###Gauge (widget)"};
+
+    ClickRow(1U);
+    EXPECT_FALSE(pressed_[0]) << "a click on the second widget selected the first one";
+    EXPECT_TRUE(pressed_[1]) << "the second widget could not be selected";
+    EXPECT_NE(renderedText_.find("Left###Gauge (widget)"), std::string::npos) << renderedText_;
+    EXPECT_NE(renderedText_.find("Right###Gauge (widget)"), std::string::npos) << renderedText_;
+
+    ClickRow(0U);
+    EXPECT_TRUE(pressed_[0]);
+    EXPECT_FALSE(pressed_[1]);
+}

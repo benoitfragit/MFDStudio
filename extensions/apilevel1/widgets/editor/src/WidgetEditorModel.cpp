@@ -189,9 +189,10 @@ bool ResolveWidgetCenter(const PageDefinition& candidate, const std::size_t widg
 }
 /**
  * @brief Checks that a moved widget resolved onto the requested point and corrects a parent that followed it.
- * @note A parent whose own geometry depends on its child (fit-content Canvas placed by a Linear or Grid
- *       container, proportional chain, clamped scroll offset) moves when the child moves, so one move
- *       can miss the point. Each corrective move repeats the drag gesture by the remaining distance.
+ * @note A parent whose own geometry depends on its child (fit-content Canvas held by an edge in a Linear
+ *       container or a Grid cell, proportional chain, clamped scroll offset) moves when the child moves,
+ *       so one move can miss the point. Each corrective move repeats the drag gesture by the remaining
+ *       distance.
  * @note The loop runs at most `kMaximumPlacementCorrections` corrective moves and stops earlier on a
  *       remaining distance that is not finite or on a move that changes nothing.
  * @return `true` when the resolved center is within @p tolerance of @p pagePoint on both axes; `false`

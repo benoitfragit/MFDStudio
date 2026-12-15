@@ -74,7 +74,11 @@ primitives can always be patched directly through the generated client API.
   In a multi-line text, `underlined` and `struckThrough` are drawn for the first
   16 text lines only, each at the height of its own line; `boxed` and `crossed`
   always cover the whole block. Each flag must be a JSON boolean: any other value
-  is rejected when the file is loaded. A `time` primitive takes no decoration.
+  is rejected when the file is loaded. A `time` primitive takes no decoration:
+  the loader reads only the keys of the primitive type, so the four keys are
+  ignored there, whatever their value, like any key that does not apply to the
+  type of a primitive. Nothing reports them and they are lost when the editor
+  saves the file.
 - **`line`** — `start` (alias `from`), `end` (alias `to`).
 - **`circle`** — `radius`.
 - **`ring`** — `outerRadius` (alias `radius`), `innerRadius` (alias

@@ -142,14 +142,35 @@ involved when that coordinate exceeds one unit. When the point cannot be honoure
 cannot be evaluated), no instance is created, the selection and the Undo history
 are left as they were, and the status bar gives the reason.
 
-Some targets move with their content: a fit-content Canvas placed by a Linear or
-Grid parent, a proportional chain under a fit-content ancestor, or a scroll offset
+Some targets move with their content: a fit-content Canvas that its parent holds by
+an edge, a proportional chain under a fit-content ancestor, or a scroll offset
 authored beyond the current content. Moving the instance then moves, resizes or
 scrolls the target as well, so the first move can miss the drop point. The editor
 repeats the move by the remaining distance, at most four times. If the instance is
 still off the point, for instance because the target follows it as far as it moves,
-the drop is refused like any other point that cannot be honoured. **Place on Page**
-still inserts into such a target; set the position afterwards in the inspector.
+the drop is refused like any other point that cannot be honoured.
+
+The fit-content Canvas is the case met in practice. A drop into it is refused when
+the dropped widget would set the extents of the Canvas, that is when it would not
+fit inside the current bounds of the Canvas, and the Canvas is placed by a Linear
+container or by a Grid cell aligned Start or End. An empty fit-content Canvas is in
+that case unless its minimum size already holds the widget. The drop is accepted
+when the Canvas is already larger than the drop, or when the Grid cell is centred:
+
+| Parent that places the fit-content Canvas | The widget would set the Canvas extents | The Canvas is already larger than the drop |
+|---|---|---|
+| Linear, any alignment | refused | placed |
+| Grid, cell aligned Start or End | refused | placed |
+| Grid, cell aligned Center or Stretch | placed | placed |
+| Canvas or Overlay | placed | placed |
+
+The table is for a drop that moves the widget on both axes; the rule applies to
+each axis on its own. A Linear container holds its children by their start along
+its direction, whatever its alignment, and its alignment decides the other axis as
+a Grid cell alignment does. A drop that moves the widget only along an axis on which
+the Canvas is centred or stretched is therefore accepted. When a drop is refused, use
+**Place on Page**: it still inserts into such a target; set the position afterwards
+in the inspector.
 
 Widget Studio initially fits the selected widget, then keeps an independent camera:
 the wheel zooms around the pointer, right-drag pans, and the recenter button fits the

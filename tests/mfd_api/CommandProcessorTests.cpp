@@ -887,6 +887,57 @@ TEST(CommandProcessorTests, DecorationPatchByGeneratedPrimitiveIdReachesOnlyItsT
     EXPECT_FALSE(processor.LastError().empty());
 }
 
+TEST(CommandProcessorTests, UpdateFailureOfAHandleWithoutNamesNamesItsGeneratedIds)
+{
+    mfd::SceneRegistry registry = MakeRegistryWithTextAndLinePrimitives();
+    mfd::CommandProcessor processor(registry);
+
+    // A decoration on the line primitive applies nothing: the update fails whatever names its target.
+    mfd::PrimitivePatch decoration;
+    decoration.textDecoration.boxed = true;
+    mfd::ReticlePatch byId;
+    byId.primitivePatchesById.emplace(34U, decoration);
+    mfd::CommandBatch generatedBatch;
+    generatedBatch.mappingHash = "map_hash";
+    generatedBatch.commands.push_back(
+        mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"", "", 11U, 22U}, byId});
+
+    EXPECT_FALSE(processor.Submit(generatedBatch));
+    EXPECT_EQ(processor.LastError(),
+              "Unable to update generated static reticle transport id 22 on page transport id 11");
+
+    // A handle that carries its authored names keeps the message it always had.
+    mfd::ReticlePatch byName;
+    byName.primitivePatches.emplace("heading_tick", decoration);
+    EXPECT_FALSE(processor.Submit(
+        mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"Radar", "heading_box"}, byName}));
+    EXPECT_EQ(processor.LastError(), "Unable to update reticle 'heading_box' on page 'Radar'");
+}
+
+TEST(CommandProcessorTests, EmptyReticlePatchIsASuccessfulUpdateInBothTransactionModes)
+{
+    for (const mfd::CommandBatchTransactionMode mode :
+         {mfd::CommandBatchTransactionMode::Transactional, mfd::CommandBatchTransactionMode::NonTransactional})
+    {
+        SCOPED_TRACE(mode == mfd::CommandBatchTransactionMode::Transactional ? "transactional" : "non-transactional");
+        mfd::SceneRegistry registry = MakeRegistryWithTextAndLinePrimitives();
+        mfd::CommandProcessor processor(registry);
+        processor.SetBatchTransactionMode(mode);
+
+        mfd::ReticlePatch laterPatch;
+        laterPatch.text = std::string {"111"};
+        mfd::CommandBatch batch;
+        batch.commands.push_back(
+            mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"Radar", "heading_box"}, mfd::ReticlePatch {}});
+        batch.commands.push_back(
+            mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"Radar", "heading_box"}, laterPatch});
+
+        EXPECT_TRUE(processor.Submit(batch)) << processor.LastError();
+        EXPECT_EQ(ReadFirstReticleText(registry, "Radar"), "111")
+            << "an update that carries nothing neither fails nor stops its batch";
+    }
+}
+
 TEST(CommandProcessorTests, BatchRollbackRestoresPreviouslySelectedRuntimeStrobe)
 {
     mfd::SceneRegistry registry = MakeMultiStrobeRuntimeRegistry();

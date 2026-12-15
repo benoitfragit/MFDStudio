@@ -82,6 +82,23 @@ std::string MakeRuntimeDynamicReticleAlias(const RuntimeDynamicId runtimeReticle
     return "__runtime_dynamic_" + std::to_string(runtimeReticleId);
 }
 
+/**
+ * @brief Names the target of a static reticle update for a failure message.
+ * @param target Handle of the failed update.
+ * @return The authored reticle id and page name in quotes; where the handle carries a generated
+ * transport id and no name, as every handle built by generated code does, that id instead.
+ */
+std::string DescribeStaticReticleTarget(const StaticReticleHandle& target)
+{
+    const std::string reticle = target.reticle.empty() && target.reticleId != 0
+                                    ? "generated static reticle transport id " + std::to_string(target.reticleId)
+                                    : "reticle '" + target.reticle + "'";
+    const std::string page = target.page.empty() && target.pageId != 0
+                                 ? "page transport id " + std::to_string(target.pageId)
+                                 : "page '" + target.page + "'";
+    return reticle + " on " + page;
+}
+
 std::size_t HashBatchFingerprintPayload(const std::string_view payload) noexcept
 {
     std::uint64_t hash = kFnvOffsetBasis;
@@ -1361,8 +1378,7 @@ CommandProcessor::CommandResult CommandProcessor::OnUpdateReticle(const UpdateRe
         scene_.ResolveStaticReticleRef(command.target.reticleId, command.target.page, command.target.reticle);
     if (!reticleRef.has_value() || !scene_.ApplyReticlePatchByRef(*reticleRef, command.patch))
     {
-        return CommandResult::Failure(
-            "Unable to update reticle '" + command.target.reticle + "' on page '" + command.target.page + "'");
+        return CommandResult::Failure("Unable to update " + DescribeStaticReticleTarget(command.target));
     }
 
     return CommandResult::Success();

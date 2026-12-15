@@ -37,6 +37,8 @@ public:
      * @param liveScene Live runtime scene driven by UDP.
      * @param state Current debug state including page, reticle and template overrides.
      * @return `true` on success, otherwise `false`.
+     * @note A static or strobe reticle that is bypassed is rebuilt from its authored state and its
+     * draft only: what the client changed on it after the bypass never reaches the preview.
      */
     bool ResetFromLive(const SceneRegistry& liveScene, const RuntimeDebugState& state);
 
@@ -52,6 +54,9 @@ public:
      * @brief Re-applies every local bypass to the preview scene.
      * @param state Current debug state.
      * @return `true` on success, otherwise `false`.
+     * @note For every field the preview replays, the draft value replaces the value the preview
+     * reticle holds, also when it equals the authored one. A runtime override the draft does not
+     * have (reticle colour or thickness, time display choice) is only removed by ResetFromLive.
      */
     bool ApplyStateOverrides(const RuntimeDebugState& state);
 

@@ -267,7 +267,7 @@ TEST(ExternalStreamRegistry, VisibilityIsAggregatedOverMixedReferencesInEitherOr
         registry.EndFrame();
     }
 }
-TEST(ExternalStreamRegistry, ReferenceCountsStayExactBeyondEightObservedIds)
+TEST(ExternalStreamRegistry, OnlyTheStreamReferencedTwiceReportsADuplicateAmongFourteenObservedIds)
 {
     mfd::ExternalStreamRegistry registry;
     std::vector<Reference> frame;

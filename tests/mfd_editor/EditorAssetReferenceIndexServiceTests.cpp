@@ -13,6 +13,7 @@
 #include "internal/EditorAssetTreeScanBudget.h"
 
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -516,6 +517,115 @@ TEST(AssetTreeScanMeterTests, JsonIsAdmittedUpToThePerFileAndTotalBudgets)
     EXPECT_EQ(meter.AdmitJson(1U), JsonScanVerdict::StopScan);
     EXPECT_EQ(meter.AdmitJson(0U), JsonScanVerdict::Parse);
     EXPECT_EQ(meter.AdmitJson(std::numeric_limits<std::uintmax_t>::max()), JsonScanVerdict::SkipFile);
+}
+
+TEST(AssetTreeScanMeterTests, DefaultBudgetStopsExactlyAtTheDocumentedBounds)
+{
+    using editor::internal::JsonScanVerdict;
+    // The handbook (editor.md, "Rename and extraction") and the Doxygen of
+    // AssetReferenceIndexService::BuildIndex quote these three numbers, and they decide which projects a
+    // global rename or a page import refuses. Changing one is a behaviour change: update both texts and
+    // these expectations in the same commit.
+    constexpr std::uintmax_t kMebibyte = 1024U * 1024U;
+    EXPECT_EQ(editor::internal::kMaxScannedTreeEntries, 20'000U);
+    EXPECT_EQ(editor::internal::kMaxScannedJsonFileBytes, 16U * kMebibyte);
+    EXPECT_EQ(editor::internal::kMaxScannedJsonBytes, 64U * kMebibyte);
+
+    // N and N + 1 on the budget the services really use.
+    editor::internal::AssetTreeScanMeter meter(editor::internal::AssetTreeScanBudget {});
+    for (std::size_t entry = 0U; entry < 20'000U; ++entry)
+    {
+        ASSERT_TRUE(meter.VisitEntry()) << "entry " << entry + 1U << " is within the budget";
+    }
+    EXPECT_FALSE(meter.VisitEntry()) << "entry 20,001 stops the scan";
+
+    EXPECT_EQ(meter.AdmitJson(16U * kMebibyte + 1U), JsonScanVerdict::SkipFile);
+    for (int file = 0; file < 4; ++file)
+    {
+        EXPECT_EQ(meter.AdmitJson(16U * kMebibyte), JsonScanVerdict::Parse) << "file " << file + 1;
+    }
+    EXPECT_EQ(meter.AdmitJson(1U), JsonScanVerdict::StopScan) << "64 MiB and one byte stop the scan";
+}
+
+TEST(StoppedScanErrorTests, AScanStoppedByABudgetIsReportedWithTheMessageRecordedOnItsRoot)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::string pageJson = R"({"name":"Page","staticReticles":[]})";
+    constexpr std::size_t kPageCount = 6U;
+    for (std::size_t page = 0U; page < kPageCount; ++page)
+    {
+        WriteTextFile(assetRoot / ("page_" + std::to_string(page) + ".json"), pageJson);
+    }
+    const editor::AssetReferenceIndexRequest request {assetRoot};
+
+    editor::internal::AssetTreeScanBudget entryBudget;
+    entryBudget.maxEntries = kPageCount - 1U;
+    const editor::AssetReferenceIndex stoppedByEntries = editor::internal::BuildAssetReferenceIndex(request, entryBudget);
+    const editor::AssetScanError* entryStop = editor::internal::FindStoppedScanError(stoppedByEntries, assetRoot);
+    ASSERT_NE(entryStop, nullptr) << "one file was not visited: the index is not the whole tree";
+    EXPECT_EQ(entryStop->message, editor::internal::StoppedScanMessage(entryBudget));
+
+    editor::internal::AssetTreeScanBudget byteBudget;
+    byteBudget.maxJsonBytes = pageJson.size();
+    const editor::AssetReferenceIndex stoppedByBytes = editor::internal::BuildAssetReferenceIndex(request, byteBudget);
+    const editor::AssetScanError* byteStop = editor::internal::FindStoppedScanError(stoppedByBytes, assetRoot);
+    ASSERT_NE(byteStop, nullptr);
+    EXPECT_EQ(byteStop->message, editor::internal::StoppedScanMessage(byteBudget));
+
+    EXPECT_EQ(editor::internal::FindStoppedScanError(stoppedByEntries, tempDir.Path()), nullptr)
+        << "an error on the scanned root says nothing about another folder";
+}
+
+TEST(StoppedScanErrorTests, ATreeThatExactlyFitsItsBudgetIsNotAStoppedScan)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::string pageJson = R"({"name":"Page","staticReticles":[]})";
+    constexpr std::size_t kPageCount = 4U;
+    for (std::size_t page = 0U; page < kPageCount; ++page)
+    {
+        WriteTextFile(assetRoot / ("page_" + std::to_string(page) + ".json"), pageJson);
+    }
+    editor::internal::AssetTreeScanBudget budget;
+    budget.maxEntries = kPageCount;
+    budget.maxJsonBytes = kPageCount * pageJson.size();
+
+    const editor::AssetReferenceIndex index =
+        editor::internal::BuildAssetReferenceIndex(editor::AssetReferenceIndexRequest {assetRoot}, budget);
+
+    EXPECT_EQ(editor::internal::FindStoppedScanError(index, assetRoot), nullptr);
+}
+
+TEST(StoppedScanErrorTests, AnOversizedFileAloneIsNotAStoppedScan)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path oversizedFile = assetRoot / "data" / "oversized.json";
+    const std::string pageJson = R"({"name":"Page","staticReticles":[]})";
+    WriteTextFile(assetRoot / "pages" / "page.json", pageJson);
+    WriteTextFile(oversizedFile, pageJson + std::string(64U, ' '));
+    editor::internal::AssetTreeScanBudget budget;
+    budget.maxJsonFileBytes = pageJson.size();
+
+    const editor::AssetReferenceIndex index =
+        editor::internal::BuildAssetReferenceIndex(editor::AssetReferenceIndexRequest {assetRoot}, budget);
+
+    ASSERT_NE(FindScanError(index, oversizedFile), nullptr) << "the fixture must produce the per-file error";
+    EXPECT_EQ(editor::internal::FindStoppedScanError(index, assetRoot), nullptr)
+        << "the walk went on after the skipped file: every other file was visited";
+}
+
+TEST(StoppedScanErrorTests, ARootThatCannotBeWalkedIsAStoppedScan)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path missingRoot = tempDir.Path() / "not_created";
+
+    const editor::AssetReferenceIndex index = editor::internal::BuildAssetReferenceIndex(
+        editor::AssetReferenceIndexRequest {missingRoot}, editor::internal::AssetTreeScanBudget {});
+
+    EXPECT_NE(editor::internal::FindStoppedScanError(index, missingRoot), nullptr)
+        << "nothing was read: no reference may be taken as absent";
 }
 
 TEST(AssetReferenceIndexServiceTests, OversizedJsonIsReportedInsteadOfBeingParsed)

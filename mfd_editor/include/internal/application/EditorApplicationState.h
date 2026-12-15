@@ -42,6 +42,7 @@
 #include "EditorReticleUsageHighlightService.h"
 #include "EditorUndoHistory.h"
 #include "internal/application/EditorFocusedStudio.h"
+#include "internal/application/EditorPlanReview.h"
 #include "internal/application/EditorResizeGesture.h"
 #include "mfd/io/JsonLoader.h"
 #include "mfd/model/Reticle.h"
@@ -338,7 +339,30 @@ struct PageImportPopupState
 {
     bool openRequested = false;
     std::filesystem::path sourcePageFile {};
+    /** @brief Request @ref plan answers; empty when the popup opens and after a refused import. */
+    std::optional<editor::PageImportRequest> plannedRequest {};
+    /** @brief Plan under review, kept between frames so the source tree is not scanned on each of them. */
+    editor::PageImportPlan plan {};
+    /** @brief Rescan request and "changed since the review" notice of this popup. */
+    PlanReviewState review {};
 };
+
+/**
+ * @brief Tells whether the plan reviewed in the page-import popup can be shown again as it is.
+ * @param planned Request the kept plan was built for, when there is one.
+ * @param requested Request built from the popup state on this frame.
+ * @param rescanRequested Whether a new scan was asked for (Rescan, application window focused again).
+ * @return `true` when no rescan is requested and the source file and both target folders are unchanged:
+ * the kept plan is shown again without scanning the source tree.
+ */
+[[nodiscard]] inline bool IsImportPlanCurrent(const std::optional<editor::PageImportRequest>& planned,
+                                              const editor::PageImportRequest& requested,
+                                              const bool rescanRequested)
+{
+    return !rescanRequested && planned.has_value() && planned->sourcePageFile == requested.sourcePageFile &&
+           planned->targetPageFolder == requested.targetPageFolder &&
+           planned->targetReticleLibraryFolder == requested.targetReticleLibraryFolder;
+}
 
 /** @brief Transient name entered in the page inspector, without modifying the page document. */
 struct PageNameDraftState
@@ -359,19 +383,23 @@ struct PageRenamePopupState
     std::optional<editor::RenamePageRequest> plannedRequest {};
     /** @brief Plan under review, kept between frames so the asset tree is not scanned on each of them. */
     editor::RenamePagePlan plan {};
+    /** @brief Rescan request and "changed since the review" notice of this popup. */
+    PlanReviewState review {};
 };
 
 /**
- * @brief Tells whether the plan reviewed in the page-rename popup still answers the popup fields.
+ * @brief Tells whether the plan reviewed in the page-rename popup can be shown again as it is.
  * @param planned Request the kept plan was built for, when there is one.
  * @param requested Request built from the popup fields on this frame.
- * @return `true` when the page, the new name and the scanned root are unchanged: the kept plan is shown
- * again without scanning the asset tree.
+ * @param rescanRequested Whether a new scan was asked for (Rescan, application window focused again).
+ * @return `true` when no rescan is requested and the page, the new name and the scanned root are
+ * unchanged: the kept plan is shown again without scanning the asset tree.
  */
 [[nodiscard]] inline bool IsRenamePlanCurrent(const std::optional<editor::RenamePageRequest>& planned,
-                                              const editor::RenamePageRequest& requested)
+                                              const editor::RenamePageRequest& requested,
+                                              const bool rescanRequested)
 {
-    return planned.has_value() && planned->pageIndex == requested.pageIndex &&
+    return !rescanRequested && planned.has_value() && planned->pageIndex == requested.pageIndex &&
            planned->newPageName == requested.newPageName && planned->assetsRoot == requested.assetsRoot;
 }
 
@@ -394,19 +422,23 @@ struct ReticleRenamePopupState
     std::optional<editor::RenameReticleRequest> plannedRequest {};
     /** @brief Plan under review, kept between frames so the asset tree is not scanned on each of them. */
     editor::RenameReticlePlan plan {};
+    /** @brief Rescan request and "changed since the review" notice of this popup. */
+    PlanReviewState review {};
 };
 
 /**
- * @brief Tells whether the plan reviewed in the reticle-rename popup still answers the popup fields.
+ * @brief Tells whether the plan reviewed in the reticle-rename popup can be shown again as it is.
  * @param planned Request the kept plan was built for, when there is one.
  * @param requested Request built from the popup fields on this frame.
- * @return `true` when the template, the new id, the file-move choice and the scanned root are unchanged:
- * the kept plan is shown again without scanning the asset tree.
+ * @param rescanRequested Whether a new scan was asked for (Rescan, application window focused again).
+ * @return `true` when no rescan is requested and the template, the new id, the file-move choice and the
+ * scanned root are unchanged: the kept plan is shown again without scanning the asset tree.
  */
 [[nodiscard]] inline bool IsRenamePlanCurrent(const std::optional<editor::RenameReticleRequest>& planned,
-                                              const editor::RenameReticleRequest& requested)
+                                              const editor::RenameReticleRequest& requested,
+                                              const bool rescanRequested)
 {
-    return planned.has_value() && planned->oldTemplateId == requested.oldTemplateId &&
+    return !rescanRequested && planned.has_value() && planned->oldTemplateId == requested.oldTemplateId &&
            planned->newTemplateId == requested.newTemplateId && planned->assetsRoot == requested.assetsRoot &&
            planned->renameTemplateFile == requested.renameTemplateFile;
 }
@@ -509,6 +541,39 @@ struct ReticleUsageHighlightCacheState
     std::filesystem::path assetsRoot {};
     editor::ReticleUsageHighlightResult result {};
 };
+
+/**
+ * @brief First line of the usage overlay drawn over the Page preview.
+ * @param result Highlight result of the selected template.
+ * @return How many pages use the template. When none is known and the scan was cut short, the text
+ * speaks of the scanned pages only: it must not read as "this template is unused".
+ */
+[[nodiscard]] inline std::string ReticleUsageHighlightHeadline(const editor::ReticleUsageHighlightResult& result)
+{
+    if (result.hasUsage)
+    {
+        return std::to_string(result.pages.size()) + " page" + (result.pages.size() == 1U ? "" : "s") + " use '" +
+               result.templateId + "'.";
+    }
+
+    return (result.incomplete ? "No scanned page uses '" : "No page currently uses '") + result.templateId + "'.";
+}
+
+/**
+ * @brief Warning line of the usage overlay for a scan that did not cover the whole asset tree.
+ * @param result Highlight result of the selected template.
+ * @return An empty string for a complete scan; otherwise the warning followed by the scan error, which
+ * says what stopped the scan and what to change.
+ */
+[[nodiscard]] inline std::string ReticleUsageHighlightScanNotice(const editor::ReticleUsageHighlightResult& result)
+{
+    if (!result.incomplete)
+    {
+        return {};
+    }
+
+    return "This list may be incomplete: other pages may use this template. " + result.incompleteReason + ".";
+}
 
 /** @brief Cached generated page-title reticle reused while the current authored title state stays unchanged. */
 struct PageTitlePreviewReticleCacheState
@@ -627,6 +692,21 @@ struct WorkflowState
     ReticleExtractionPopupState reticleExtractionPopup {};
     DesignExportPopupState designExportPopup {};
 };
+
+/**
+ * @brief Marks the plan kept by every review popup (page import, page rename, reticle rename) as stale.
+ * @param workflow Workflow state holding the three popups; only their rescan requests are set.
+ * @note Called when the document or the disk may have changed under a kept plan without a change of
+ * its request: the application window regains focus, a Save succeeds (a "Save or reload the current
+ * window" refusal must not stay displayed), Undo or Redo restores a snapshot. Only the popup that is
+ * open reads its flag; a popup that opens drops its plan anyway.
+ */
+inline void RequestRescanOfKeptPlans(WorkflowState& workflow) noexcept
+{
+    workflow.pageImportPopup.review.rescanRequested = true;
+    workflow.pageRenamePopup.review.rescanRequested = true;
+    workflow.reticleRenamePopup.review.rescanRequested = true;
+}
 
 /** @brief Editor clipboards and paste serials used by page and library authoring flows. */
 struct ClipboardState
