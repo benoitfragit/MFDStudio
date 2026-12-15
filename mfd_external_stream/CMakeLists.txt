@@ -4,6 +4,7 @@ add_library(mfd_external_stream STATIC
     src/StreamProducer.cpp
     src/StreamReceiver.cpp
     src/StreamBudget.cpp
+    src/StreamRecovery.cpp
     src/StreamGl.cpp
     src/StreamGlErrors.cpp
     src/StreamReadback.cpp

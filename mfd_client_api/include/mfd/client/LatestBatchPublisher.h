@@ -87,6 +87,9 @@ public:
      * @brief Queues the latest realtime batch and replaces any older pending unsent batch.
      * @param batch Batch representing the newest known external state.
      * @return `true` when the batch was accepted by the publisher.
+     * @note A batch that would exceed the 4096 widget commands queued or in flight is refused.
+     * If a failed batch is then waiting for a submission, the refusal triggers one retry of it,
+     * so the queue drains once the transport recovers. Refusals from send/error callbacks do not.
      */
     bool SubmitLatest(mfd::CommandBatch batch);
 
@@ -112,7 +115,14 @@ public:
     /**
      * @brief Blocks until the current send finishes and no immediately sendable batch remains.
      * @pre Must not be called from a send/error callback.
-     * @note A failed batch remains retained for the next submission; inspect LastError() after flushing.
+     * @note Flush waits for send attempts, not for delivery. When a send fails, its undelivered
+     * commands are kept and merged with any batch accepted meanwhile. If a batch was accepted
+     * while the failed send was in flight, the merged batch is sent again at once and Flush
+     * waits for that attempt too. Otherwise the failed batch is retained, without retry, until
+     * the next accepted submission; inspect LastError() after flushing.
+     * @note A submission made from a send/error callback is merged and kept, but does not count
+     * as accepted during the failed send: it waits for the next submission made outside the
+     * callbacks, so a callback that submits on every failure cannot cause a retry loop.
      */
     void Flush();
 

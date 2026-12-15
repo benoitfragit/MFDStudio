@@ -319,6 +319,36 @@ finished. Destruction from a worker callback is a lifetime-contract violation
 and terminates the process rather than detaching a worker using freed state.
 `Flush()` must also be called outside send/error callbacks.
 
+### Publisher failures and `Flush()`
+
+`Flush()` waits for send attempts, not for delivery: it returns once no send is in
+progress and no batch is ready to be sent. A failed send keeps its undelivered batch
+and merges it with any batch accepted in the meantime, following the same coalescing
+rules as when the worker is busy. What happens next depends on whether a
+`SubmitLatest(...)` call was accepted while the failed send was in flight:
+
+- yes: the merged batch is sent again at once, and `Flush()` waits for that attempt;
+- no: the batch is retained without retry until the next submission, so a
+  persistent transport failure costs at most one send attempt per submission,
+  never a busy loop. `Flush()` returns and `LastError()` reports the failure.
+
+The next submission may be refused, which `SubmitLatest(...)` reports with `false`.
+This happens when the pending batch has accumulated widget commands during an outage
+and the new batch would exceed the 4096 widget commands queued or in flight
+("Widget confirmation queue is full"). The refusal still triggers one retry of the
+retained batch. Once the transport has recovered and that retry has finished (for
+example after `Flush()` returns), the queue is empty and submitting the refused batch
+again is accepted. While the retry is still in flight its widget commands count as
+queued, so an immediate resubmission is refused again and does not start another retry.
+
+A `SubmitLatest(...)` call made from a send or error callback runs on the worker
+thread, inside the failed send. Its batch is merged and kept, but it does not count as
+accepted during the send: after a failure it waits, with the failed batch, for the next
+submission made outside the callbacks. A callback that submits on every failure
+therefore cannot start a retry loop, and `Flush()` still returns.
+
+After `Stop()`, a failed batch is dropped and never retried.
+
 ## Widget handles and feedback
 
 [LEVEL 1 widgets](./widgets.md) use the existing generator and command channel.

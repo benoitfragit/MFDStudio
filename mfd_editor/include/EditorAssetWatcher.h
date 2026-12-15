@@ -38,7 +38,7 @@ struct AssetScanBudget;
  * A change is reported when a timestamp or a size differs, when a watched file disappeared or reappeared,
  * or when the content fingerprint differs although the metadata is unchanged (tools that restore
  * timestamps, coarse filesystem clocks). It is the editor's responsibility to re-arm the watcher after it
- * writes those files itself, so only third-party edits surface.
+ * writes those files itself, with the revisions of what it wrote, so only third-party edits surface.
  *
  * @note Content is fingerprinted only up to @ref kMaxFingerprintedBytes per file, a bound enforced while
  * reading; larger files are compared on existence, timestamp and size only. A collection larger than one
@@ -69,12 +69,16 @@ public:
     EditorAssetWatcher& operator=(const EditorAssetWatcher&) = delete;
 
     /**
-     * @brief Replaces the tracked files; their current state becomes the new baseline.
-     * @param files Files to track. Missing or unreadable files are recorded as absent so that a later
-     * reappearance is reported as an external change.
-     * @param revisions Known revisions from the bytes loaded or written; other files are baselined by the worker.
-     * @note Returns without touching the filesystem: the worker compares the supplied revisions. Results of cycles
-     * started on the previous file set, including a change not collected yet, are discarded.
+     * @brief Replaces the tracked files.
+     * @param files Files to track, in any order and spelling: the worker normalizes them. Missing or unreadable
+     * files are recorded as absent so that a later reappearance is reported as an external change.
+     * @param revisions Known revisions from the bytes loaded or written. A file without one keeps the reference
+     * the worker already holds for it; a file watched for the first time is baselined by the worker.
+     * @note Returns without touching the filesystem. A change published but not collected yet is discarded for
+     * the files given a revision (the caller wrote or read them); for a file that keeps the worker's reference,
+     * a change the caller never collected is reported again. After @ref Clear, every file without a revision
+     * is baselined as if watched for the first time, even when this call follows before the worker has taken
+     * the Clear; a file with a revision takes that revision, as always.
      */
     void Watch(std::vector<std::filesystem::path> files, mfd::AssetFileRevisions revisions = {});
 
@@ -87,10 +91,13 @@ public:
      */
     [[nodiscard]] bool DetectExternalChange();
 
-    /** @brief Stops tracking every file and discards pending results. */
+    /** @brief Stops tracking every file, forgets their references and discards pending results. */
     void Clear() noexcept;
 
-    /** @brief Returns the number of distinct files currently tracked. */
+    /**
+     * @brief Returns the number of files currently tracked: distinct files once the worker has taken the set,
+     * the number of paths handed to @ref Watch until then.
+     */
     [[nodiscard]] std::size_t WatchedCount() const noexcept;
 
     /**

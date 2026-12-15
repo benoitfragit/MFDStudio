@@ -376,11 +376,57 @@ keeps the same timestamp and size.
 
 Periodic surveillance filesystem access happens on one background worker, never
 on the editor thread. Once per second the editor collects the outcome of the
-previous surveillance cycle and schedules the next one. Typical small projects
-detect edits within about two seconds; larger collections and slow reads may
-take longer. A cycle is bounded: at most 512 files are checked for
-timestamp/size and at most 8 MiB of content is hashed, so a very large asset
-collection is covered round-robin over several cycles instead of in one burst.
+previous surveillance cycle and schedules the next one. A cycle is bounded and
+does two things:
+
+- It checks the timestamp and size of up to 2,048 files, which costs about one
+  microsecond per file. Every file of a project of up to 2,048 files is checked
+  every second, so an ordinary edit, one that moves the timestamp or the size, is
+  shown within about two seconds. A larger collection is covered round-robin:
+  N files take `ceil(N / 2048)` cycles.
+- It reads again and compares the content of up to 64 files whose timestamp and
+  size did not change. This is what detects an edit that keeps the size and
+  restores the timestamp. These reads are paid from a byte credit of 512 KiB per
+  cycle that nothing else spends; unused credit carries over, up to 512 KiB +
+  4 MiB, so a file of the largest compared size waits at most eight cycles.
+
+New references (a file watched for the first time without a known revision, such
+as an image after opening a project, and a file whose timestamp or size just
+changed) are read from a separate allowance of 4 MiB per cycle, so they never
+delay the comparison above, however often you save and however large your images
+are. A Save does not read images again: a file that stays watched keeps its
+reference.
+
+**Guarantee.** For N compared files holding S bytes, every file is compared
+again within `ceil(N / 64) + ceil((S + 4 MiB) / 512 KiB) + 3` cycles, whatever
+the other files do and however often you save, plus one second to show the
+result. A save that lands while a cycle is running cuts that cycle short and adds
+at most one cycle. For files of about 5 KB on average this is 16 seconds for 100
+files, 39 seconds for 1,000 files and about 4.5 minutes for 10,000 files.
+
+**Typical.** When 64 files fit in 512 KiB (files under 8 KiB on average), the
+64-file budget sets the pace: an edit of the file the comparison has just passed,
+the worst position, is reported after `ceil(N / 64)` cycles. Measured: 2, 16 and
+157 cycles for 100, 1,000 and 10,000 files, that is about 3 seconds, 17 seconds
+and 2.6 minutes with the second to show the result. An edit at a random position
+takes half that on average. With larger files the byte credit sets the pace
+instead, up to the guarantee.
+
+Both sweeps keep their position when you save. Measured on a Linux test machine
+(two cores, warm cache, optimized build, median of 40 cycles), an unchanged
+project costs, per second, about 0.6 ms of background CPU time for 100 JSON files,
+1.3 ms for 1,000 and 3 ms for 10,000, and about 0.4 MiB of reads. The editor
+thread does no filesystem access for the surveillance; handing the file set over
+after a Save costs it about 0.1 ms for 100 files, 1 ms for 1,000 and 16 ms for
+10,000 (median of 5), once per load or Save: about one frame at 10,000 files.
+Slow reads, such as a network drive, delay detection without slowing the editor.
+
+These figures come from `mfd_editor_watcher_benchmark`, built with the tests and
+run with `ctest -L benchmark` (it is excluded from the CI presets) or directly as
+`mfd_editor_watcher_benchmark <examples folder> [file count...]`. It builds its
+trees from the JSON files of `examples/`, so the file sizes are those of real
+projects. Build in Release to compare with the figures above.
+
 Files above 4 MiB are compared on existence, timestamp and size only; that limit
 is enforced while reading, including for a file that grows during the read. A
 file that exists but cannot be read (another program holds it) keeps its previous
@@ -390,21 +436,32 @@ Window, Page, reticle template and widget definition baselines come from the
 actual JSON bytes parsed during an authoring load, or the verified bytes staged
 by a successful Save or global rename. Their timestamps are captured before
 reading or before promotion, respectively. No extra content read is needed to
-establish these references. The worker compares them from its first cycle,
-including same-size edits with restored timestamps within the 4 MiB limit.
-Unchanged authored JSON revisions survive a partial rename; failed operations
-do not establish a new reference and do not re-arm the surveillance. Non-authored
-resources such as existing images still take their first reference on the worker.
+establish these references, so opening or saving a project reads none of these
+files again. The worker compares their timestamp and size from its first cycle
+and their content when the content comparison reaches them, within the bound
+above: an edit made between the load or save and that moment is reported, never
+taken as the new reference. Unchanged authored JSON revisions survive a partial
+rename; failed operations do not establish a new reference and do not re-arm the
+surveillance. A file without a revision, such as an image, takes its first
+reference on the worker the first time it is watched: timestamp, size and content
+together, in cycles that run back to back right after the load, so that an edit
+cannot slip in before the reference is taken. After that, a Save, a global
+rename, a reload or opening the same project again keeps the reference the worker
+holds for every file still watched that the operation gives no new revision (an
+image, for example), so an edit made just before is still compared with the state
+from before the edit and reported. A file watched for the first time takes its
+reference as described above.
 
 One external edit is reported once. When **Files changed** appears the worker
 already watches from the reported state, and the editor drops the references it
 held, whatever you answer: **Keep editing**, or a reload that fails, is not
 followed by a second prompt for the same edit at the next Save or global rename.
-From then on the files the editor writes get fresh references, and the files a
-global rename leaves untouched take their reference again on the worker, like
-images do. A later external edit is reported as a new one. Surveillance is not a
-concurrent-writer lock: an edit may be overwritten by an explicit Save before
-its asynchronous notification is collected. On a slow or unreachable network
+From then on the files the editor writes get fresh references, and the others
+keep the reference the worker holds, which is the reported state. A later
+external edit is reported as a new one. An edit the worker has seen but whose
+**Files changed** was not shown yet when you save, or that the Save interrupted,
+is shown after the Save, unless the Save wrote that file: surveillance is not a
+concurrent-writer lock, and an explicit Save overwrites the external edit. On a slow or unreachable network
 drive detection is delayed but the editor stays responsive; closing the editor
 waits for the single file being read.
 

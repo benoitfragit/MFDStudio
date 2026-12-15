@@ -53,6 +53,9 @@ transfer their vectors by move; no generator or generated signature is changed.
 the common submit path. The copies used when collecting/merging pending deltas
 have state-preservation responsibilities. No safe measured local replacement was
 demonstrated; retry, latest-wins and merge code are unchanged.
+(Superseded in part by PR #159, finding F02: a failed send is now retried at once when a
+batch was accepted during it; see "Publisher failures and `Flush()`" in the generated API
+handbook page. Merge and latest-wins code are still unchanged.)
 
 Persistent Protobuf/output caches were not introduced: they would retain peak
 memory and need ownership/reentrancy invariants across calls. Local arenas remove

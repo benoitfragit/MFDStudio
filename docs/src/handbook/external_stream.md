@@ -87,7 +87,9 @@ the runtime still performs the final bind, so concurrent launches can still race
   instances of that template does not create two sources. Use separate authored
   stream IDs/templates for independent sources; duplicate consumers report an error.
   Leaving a page or removing a primitive releases its endpoint; returning starts
-  a new session. Hiding a primitive keeps its endpoint and last image.
+  a new session. Hiding a primitive keeps its endpoint and last image, except an
+  image that still comes from a generation replaced by a resize: that image is
+  released while another stream waits for memory (see [Diagnostics and recovery](#diagnostics-and-recovery)).
 - Pixel dimensions: 1–1920 by 1–1080. The CPU protocol uses checked, bounded
   dimensions. Shared textures have one mip level and no multisampling.
 - Resource payload budget: 128 MiB per native adapter library instance, including
@@ -192,7 +194,11 @@ travel over that transport.
 - Play consumes the most recent completed publication.
 - Pause retains the displayed image and lets the producer recycle the other
   surfaces. A pending resolution change creates a new generation while the old
-  displayed generation remains owned and counted against the memory budget.
+  displayed generation remains owned and counted against the memory budget,
+  unless that old generation alone keeps the budget from accepting the new one
+  (see [Diagnostics and recovery](#diagnostics-and-recovery)). A paused, visible
+  stream keeps both generations until it plays or is hidden, even when another
+  stream waits for that memory: that stream stays `Unavailable` meanwhile.
 - Stop removes the displayed image, draws the replacement color, and invalidates
   pending/in-progress writes through a consumption epoch. Stop followed by Play
   in the same command batch retains that invalidation. Restarting after Stop
@@ -283,7 +289,7 @@ No new status field, command, JSON format or generated client API is required.
 | Diagnostic | Behavior and action |
 |---|---|
 | WGL unavailable / opening, registration or acquisition failed | CPU fallback is selected automatically if available. Existing producers need no changes. |
-| Temporary resource budget shortage (128 MiB) | `Unavailable`, not a permanent failure. The effective generation, handles and last valid image remain intact, including when the shortage happens while a newer frame replaces the displayed one: the replacement is acquired before the displayed frame is released. Release other streams or reduce their resolution; the request retries at most once per 250 ms. Pause and Stop still work. |
+| Temporary resource budget shortage (128 MiB) | `Unavailable`, not a permanent failure. The effective generation, handles and last valid image remain intact until the recovery described below releases superseded generations, including when the shortage happens while a newer frame replaces the displayed one: the replacement is acquired before the displayed frame is released. The request retries at most once per 250 ms. When the stream's own superseded generations, or the old generation of a stream resized while hidden, block it, it recovers by itself, as described below; otherwise release other streams, reduce their resolution, or play or hide a paused stream that was resized. The diagnostic contains `retained image remains valid` while an image is shown, `superseded image released to make room, waiting for memory` after the recovery released it without success yet, and `no image is shown` otherwise (for example after Stop). Pause and Stop still work. |
 | Shared D3D11 texture creation/opening failed | Check the selected adapter, driver and legacy DXGI sharing support. CPU fallback still needs those shared surfaces. |
 | `Unsupported` / CPU fallback initialization failed | The current GL context or readback resources cannot support display; inspect the accompanying reason. Recreate the endpoint after correcting the configuration. |
 | Fatal D3D11 device loss, GL fence/upload error, WGL ownership release failure or invalid control metadata | The endpoint stops with an error. Fix the cause and recreate the endpoint/runtime; it does not retry indefinitely. |
@@ -292,9 +298,57 @@ No new status field, command, JSON format or generated client API is required.
 
 A rejected resource reservation is rolled back before any configuration is
 published. Only a fully constructed replacement updates the generation and share
-handles. A retained image still consumes budget, so freeing enough space for both
-the old and new generation may be necessary. Repeated ticks or new request serials
-do not bypass the retry delay. Native out-of-memory/device/driver errors are not
+handles. A retained image still consumes budget, so the old and new generation can
+need room at the same time: a new configuration while the old one is displayed, or
+the CPU fallback of a new generation while the previous generation is still shown.
+
+The stream recovers by itself when its own superseded resources are the only
+obstacle. A refusal counts as curable when releasing superseded resources would by
+itself cover the missing bytes, measured at the refusal.
+
+- A reconfiguration first releases a current generation that is not displayed: it
+  would be discarded on success anyway, nothing draws it and no copy reads it. This
+  happens at the first curable refusal, and the displayed image stays.
+- The displayed generation (the retained one, or the current one when it is the one
+  shown) is released only after four curable refusals of the same reservation in a
+  row (about one second). A refusal more than one second after the previous one, a
+  success, a refusal that releasing would not cure, or a different reservation (a
+  new producer request, or frames of another generation) starts a new count.
+- Before releasing a displayed generation, the stream polls the OpenGL fence of the
+  last frame that drew it, without waiting. It never releases one while a CPU copy is
+  pending. If the fence has not completed, it keeps the generation and tries again on
+  the next attempt.
+
+Each release is followed by one retry within the same throttled attempt. The
+displayed image disappears until the replacement delivers a frame, and the share
+handles of a released current generation are withdrawn until the next generation is
+published. Shorter shortages, and shortages that releasing would not cure, keep the
+image and the generation; they recover only when other memory is released. The
+measure covers the refused step only: if a new generation also needs a CPU readback
+(WGL unusable) and that second reservation does not fit either, the stream stays
+`Unavailable` without an image until memory is released, and its diagnostic says
+that the superseded image was released.
+
+A stream whose shortage its own superseded resources cannot cure is *starving*.
+Each such refusal stamps the stream's mark with its time, and a mark counts only
+for one second after its latest refusal; a waiting stream is refused again every
+250 ms, so its mark stays young. The age is checked by the streams that read the
+mark, so a starving stream that is no longer updated (its surface has no active
+page, or a hung producer holds the control mutex) stops counting one second later.
+The mark is also cleared at once by the stream's next success, when its endpoint
+fails, and when one of its updates has no reservation pending: no producer request
+is outstanding and the stream does not consume frames (it is hidden or paused). A
+visible, playing stream whose producer quit still consumes, so its mark simply ages
+out. Contention alone never marks a stream as starving. While any stream starves, every other hidden stream that
+still keeps an old generation for display after a resize (a newer generation
+exists) releases it at its next update, once the fence of its last draw has
+completed and no copy is pending. Nothing waits for the GPU. Visible streams,
+paused or not, never give their image away, and a starving stream does not release
+its own old image on its own behalf. A hidden stream that showed its current
+generation keeps it. When a stream that gave its image away becomes visible again,
+it shows the replacement color until it plays and a frame of its current generation
+has been published. Repeated ticks or new request
+serials do not bypass the retry delay. Native out-of-memory/device/driver errors are not
 misclassified as the recoverable application budget limit.
 
 ## Python demonstration
@@ -430,7 +484,17 @@ ctest --preset test-debug-win32 -R client_api_generator_tests --output-on-failur
 
 Protocol, budget and model tests do not require a GPU and remain enabled in CI.
 Budget tests cover refusal without altering existing reservations, rollback,
-release/retry and a bounded retry cadence.
+release/retry, a bounded retry cadence, the reported shortfall, and the recovery
+above: a starvation scenario, several streams with retained generations, the
+undisplayed generation released before the displayed one, a pending copy blocking
+every release, sustained pressure with nothing to release, an image kept through a
+short shortage, no release before the image is idle, the restart of the refusal
+count, the status text, the level that an incurable or partly curable shortfall
+releases, and the old generation that a hidden stream gives back to a starving one
+(four-stream scenario), never while visible, busy or unasked. They run the receiver's production reservation adapters
+against a budget model of its generations: every generation is a real budget
+reservation, only the GPU objects are modelled. The forwards from the receiver to
+that model are Windows code covered by the hardware case below.
 
 Hardware integration cases are compiled in CI but explicitly excluded from
 `test-debug-win32-ci` by their `gpu;local` labels. Both the pull-request and release
@@ -443,6 +507,11 @@ workflows use that preset. The local preset keeps all of them enabled:
   including cleanup after a partially registered generation.
 - `ExternalStreamInteropRuntimeFailure`: switches an already running direct
   generation to CPU mode without reconnecting the producer.
+- `ExternalStreamRetainedGenerationStarvation`: after a resize, the first WGL lock
+  of the new generation fails while the old one is still displayed, and the CPU
+  fallback fits only once the old generation is released. A second resize under
+  a full budget fits only once the displayed CPU generation is released. Both
+  must recover while the pressure is still held.
 - `ExternalStreamUnsupportedDisplay`: both paths fail; initialization is terminal
   and partial resources are released without repeated attempts.
 

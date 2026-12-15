@@ -12,8 +12,9 @@ How it is used:
 - A check names the finding that taught it, so the example stays findable.
 - A check that a tool now enforces is removed and replaced by a pointer to the tool.
 
-Finding identifiers refer to the two review passes of pull request #159 (December 2026). The review
-reports are not part of the repository: the [table at the end of this page](#finding-identifiers) says
+Finding identifiers refer to the two review passes of pull request #159 (December 2026), to the round-4
+findings of the maintainer on pull requests #159 and #161, and to the reviews of their corrections. The
+review reports are not part of the repository: the [table at the end of this page](#finding-identifiers) says
 in one line what each identifier was.
 
 ## Control flow and state
@@ -33,7 +34,6 @@ in one line what each identifier was.
 - **An iterative correction has an explicit iteration bound, a zero-step exit and a non-finite exit**,
   and a test on an input that never converges. Check the bound once by raising it and watching the
   run time grow. (AP-04)
-
 - **A guard written for one spelling of a hazard is checked on every branch that returns the same
   kind of value**, and tested with the neighbouring spellings. (ED-05: the scan root guarded
   `X:\main.json` but not `X:\windows\main.json`.)
@@ -67,13 +67,71 @@ in one line what each identifier was.
   a pending batch, retry after a failed send, coalescing inside one batch, bulk commands) needs a test
   with a field that is sent once, such as a flag or a text, on the retry path and on the busy-worker
   path. (AP-01)
-- **A reordering of acquire and release is reviewed against the memory budget** of the resource that
-  is now retained longer. (RS-04; that finding is still open: it was rated plausible and needs a run on
-  GPU hardware to be confirmed or fixed)
+- **A resource kept to bridge the display has a bounded release path.** When an acquire-before-release
+  order retains memory under a budget, ask: if the retained resource is the only obstacle, what makes
+  progress? Test it with a deterministic budget model: no release before N refusals, release only when
+  it covers the shortfall and the GPU no longer uses it. (RS-04, R4-F04)
+- **A credit shared by several consumers says who makes progress when another consumer spends it
+  all.** Give the consumer that waits its own pool, or reserve the credit for the item it waits on.
+  Test the waiting consumer while the others saturate the pool: frequent re-arms with a large item
+  to baseline, an item rewritten every cycle. (R4B-01: content verification stalled behind a 4 MiB
+  image re-baselined at every save)
+- **A process-wide flag set on behalf of an actor has an end for every way that actor stops acting:**
+  success, giving up, losing its input (producer gone), becoming passive (hidden, paused), failure,
+  destruction, plus a time bound. Each end gets a test with a bystander that would be harmed. (R4V-01)
+- **Every documented condition of a release rule has a mutant-killing test, including the ones that
+  "cannot happen" in the current call order:** copy pending, what is displayed, contention. (R4V-02)
+- **A time bound on a shared mark is enforced by the reader,** never only by the owner's next update: owners
+  can stop being updated. (R4V2-01)
+- **A test model computes its inputs exactly as the production call site does,** including the order
+  relative to the attempt. Otherwise the model can clear state that production keeps, and a mutant survives.
+  (R4V2-02)
+- **A "blocked until the next event" flag set after a failure checks whether that event already
+  happened during the failed operation.** Capture a generation when the work is taken and compare it on
+  failure; an unconditional `blocked = true` loses a wake-up that arrived meanwhile. (R4-F02)
 - **A delta is applied to the state it was computed against.** A patch built as "what differs from
   state A" and applied to a scene that holds state B keeps the values of B wherever A and the wanted
   state agree. Build the delta against what the target holds now, or send the complete state.
   (V2R-01)
+- **A rule that counts "events during an operation" says which threads produce events.** Work that a
+  callback does on the worker thread is part of the operation, not concurrent with it. Treating it as
+  concurrent lets a callback re-arm its own retry. Test with a callback that triggers the event on
+  every failure. (R4A-01)
+- **When a fix adds a retry condition, re-read which public calls the callbacks may make.** The header
+  forbade only `Flush()` and destruction in callbacks, so `SubmitLatest()` from a callback was a
+  supported path that no test covered. (R4A-01)
+- **A recovery that releases resources releases the cheapest sufficient level first.** List every
+  superseded level (never drawn, drawn), and check that what is visible goes last. (R4A-03)
+- **A counter of consecutive events is keyed to what it counts.** Each reset (success, a different event,
+  a different subject, a long gap) gets a test that fails when that reset alone is removed. (R4A-04)
+- **A status text is a function of the state it describes.** Test it in the state reached by the
+  failure path, for example a release followed by a failed retry. (R4A-05)
+- **Decisions are kept out of platform-only glue.** When the logic sits in `#ifdef _WIN32` code, move the
+  choices behind a small interface, keep the platform side to forwards, and mutate each choice once.
+  (R4A-06)
+- **A test hook never identifies an OS object by a handle value that can be reused.** Hook the close too.
+  (R4A-02)
+- **A refusal that only a send can clear must wake a blocked retry.** Every early `return false` in a
+  submission path is checked against the worker's wait predicate: if the condition causing the refusal
+  can only change after a send, the refusal must unblock the retry, at most one attempt per refusal.
+  (R4D-01)
+- **A flag "blocked until the next submission" is cleared by every outcome of a submission, not only by
+  acceptance.** Test each outcome (accepted, refused, made from a callback) against a persistent failure
+  and against a recovery. (R4D-01)
+- **Applying a test-hygiene rule means applying it to the whole file.** When a rule such as "an
+  always-failing transport has a runaway guard" or "a spin wait has an iteration bound" is added, grep the
+  existing tests of the file for `return false;` transports and `while`/`wait_for` polls in the same
+  change. (R4D-04)
+- **A `condition.wait_for` whose predicate reads state that no one notifies on is a poll.** Replace it with
+  a bounded spin, or with a notification from the event itself. (R4D-04: `CheckStopDuringSend` waited 1 s
+  for `!IsReady()`.)
+- **Recovery that is local to one actor is checked against holders that do not retry.** For every resource
+  that only its owner can release, ask who releases it while the owner is passive (hidden, paused,
+  disconnected). Test it with a passive holder. (R4D-02)
+- **A two-level release rule has one test per interval of the shortfall:** at most U, between U and U + D,
+  and above U + D. (R4D-03)
+- **A status text promises nothing that depends on another state.** "until memory is available" is false
+  after Stop; test the text in every state that produces it. (R4D-05)
 
 ## Editor: files, rename and Undo
 
@@ -106,6 +164,21 @@ in one line what each identifier was.
   caller: each one refuses with the reason given by the scan, or marks its own output as incomplete.
   "Not found" after a scan cut short is not "absent". (V2E-04: page import reported a missing
   template, usage highlight reported an unused one)
+- **A background cost is measured before and after, per cycle and per arm**, with the tree sizes and
+  file sizes stated. A "re-read everything" step triggered by every save is reviewed against the
+  revisions the caller already holds and the baselines the watcher already holds. (R4-F05, R4E-01)
+- **A re-arm keeps every reference it can, and never hides a change the user was not told about.** A
+  path still watched keeps the watcher's own reference when the caller has no revision for it; taking
+  the disk at the re-arm adopts an edit made meanwhile. A change the watcher adopted but did not
+  deliver (not collected yet, or seen by a cycle the re-arm discards) is reported again. Test the three
+  orders: edit then save; change detected, not collected, then save; change seen by the cycle the save
+  interrupts. Test them on both detection paths (metadata, content) and across two saves in a row, and
+  test that an explicit "forget" is honoured when the next hand-over replaces it before the worker takes
+  it, and that it is honoured once only: the next file set is watched and the next save keeps references
+  again. A flag tested only by an absence ("no report") passes when the feature stops working.
+  (R4E-01, R4V-03, R4V-04, R4V2-03)
+- **A round-robin cursor survives a re-arm of its set** when re-arms can come more often than one full
+  sweep. Test it with re-arms at a period shorter than the sweep. (R4-F05)
 
 ## User interface (ImGui)
 
@@ -133,9 +206,21 @@ in one line what each identifier was.
   tails are still honoured and only the tail under test is not read. (TD-10, V2R-05)
 - **A test that names a capacity hits N and N + 1 with exact expectations** and fails when the
   constant changes. When a limit is redesigned, re-read the tests that mention the old one. (TD-16)
+- **A per-cycle byte budget with a "first item always allowed" exception bounds
+  `max(budget, largest item)` per cycle and gives no average bound.** A credit that replaces it bounds
+  the average but needs a progress rule (see "A credit shared by several consumers"). State which
+  bound holds, and test the average over many cycles. (R4-F05, R4B-01)
+- **A documented latency separates the guarantee from the typical value.** Quote the worst case the
+  code guarantees, with its full condition, and label measured or typical figures as such. Pin the
+  typical pace in a test too, so that a halved throughput turns it red while the loose bound still
+  holds. (R4B-02, R4B-05)
 
 ## Tests
 
+- **Each mechanism a documented guarantee rests on has a test that fails when that mechanism alone is
+  removed.** List the mechanisms next to the guarantee (one cursor resume per cursor, the wait at the
+  cursor, the credit cap, the read limit, the same-cycle new reference) and mutate each once: a suite
+  that stays green under a mutation does not protect that mechanism. (R4E-02, R4E-03)
 - **A regression test fails when the fix is reverted.** Prove it once by reverting the fix or breaking
   the implementation locally, and say so in the pull request. A test that starts from the expected end
   state cannot fail: a "transactional" test starts from a state where a non-transactional
@@ -152,11 +237,19 @@ in one line what each identifier was.
 - **Tests that the hosted CI excludes are listed in the pull request with where they were run.** The
   `*-ci` test presets exclude the labels `gpu` and `local` and every `CanvasTextRenderTests` case.
   (TD-06)
+- **A test whose transport or resource always fails counts attempts and stops a runaway loop**, and
+  every `while` that waits for a state has an iteration bound. A busy-loop or never-reached-state
+  mutation must turn the test red, not hang the suite. (R4-F02, R4-F04)
 
 ## Documentation
 
+- **A figure in the user documentation can be reproduced from the repository.** Name the benchmark that
+  produced it and the build, and say whether it is a median, a maximum or a worst case, over how many
+  samples. A figure measured with a scratch program outside the repository is not documentation. (R4E-04)
 - **A commit that changes a behaviour updates every text that describes it**, including dated
-  engineering notes, which get a "superseded by" line instead of a silent contradiction. (TD-01)
+  engineering notes, which get a "superseded by" line instead of a silent contradiction. The line goes
+  on each stale statement: a banner at the top of a section does not mark the numbers in a table row
+  or a paragraph elsewhere. Grep the old numbers. (TD-01, R4B-03)
 - **A Doxygen block inserted above an existing declaration is checked for what it now attaches to.**
   (TD-12)
 - **Every public header added by a change carries `@file`, and every function `@param` and
@@ -165,14 +258,18 @@ in one line what each identifier was.
 ## Finding identifiers
 
 Prefixes: `RS` runtime and stream, `ED` editor, `AP` API LEVEL 1 pipeline, `TD` tests and documentation
-(first review pass); `V2R` and `V2E` are the second pass, on the corrections of the first.
+(first review pass); `V2R` and `V2E` are the second pass, on the corrections of the first. `R4-` marks
+the round-4 findings of the maintainer on pull requests #159 and #161; `R4A-`, `R4B-`, `R4C-`, `R4D-`
+and `R4E-` mark the findings of the independent reviews of the round-4 corrections, one letter per review
+report; `R4V-` marks the findings of the verification of the round-4 fixes, and `R4V2-` those of the
+second verification, of the fixes of the `R4V-` findings.
 
 | Identifier | Finding |
 | --- | --- |
 | RS-01 | The debug preview lost a text decoration when it was the only difference from the authored primitive |
 | RS-02 | Decoration geometry jumped by a fraction of the font size for fonts whose capital fills the glyph cell |
 | RS-03 | Underlines and strikethroughs were drawn at wrong heights beyond 16 text lines |
-| RS-04 | A stream could stay unavailable after a reconfiguration under a tight memory budget (plausible, open, needs a hardware run) |
+| RS-04 | A stream could stay unavailable forever after a reconfiguration when its own retained generation blocked the replacement (fixed in code by R4-F04; the Windows hardware run of `ExternalStreamRetainedGenerationStarvation`, labelled `gpu;local` and excluded by the CI, is pending) |
 | AP-01 | Client-side coalescing discarded a decoration change of a dynamic reticle sent once |
 | AP-03 | The contract said a non-text primitive ignores decoration flags; the runtime failed the command |
 | AP-04 | A positioned widget insert reported success although the instance was not on the drop point |
@@ -201,3 +298,34 @@ Prefixes: `RS` runtime and stream, `ED` editor, `AP` API LEVEL 1 pipeline, `TD` 
 | V2R-03 | The fix for authored text used as ImGui labels was applied to one selector and not to its siblings |
 | V2R-04 | A limit stated in the reference page was missing from the public headers and the tooltips |
 | V2R-05 | This checklist cited identifiers that resolved to nothing, and one check was worded for the first ABI tail only |
+| R4-F02 | A batch submitted during a failed send stayed pending until a third submission; `Flush()` returned without sending it |
+| R4-F04 | Same as RS-04, fixed in code with a bounded release of the idle retained generation; Windows hardware run pending |
+| R4-F05 | The asset watcher re-hashed up to 512 unchanged files every second and re-read the whole tree after every save |
+| R4B-01 | The byte credit introduced by R4-F05 was also spent by baselines: frequent saves with a large image stalled content verification |
+| R4B-02 | The handbook presented typical watcher latencies as the guarantee, with an incomplete condition |
+| R4B-03 | The dated correction record kept the old watcher budgets under a banner placed at the top of another section |
+| R4B-05 | Watcher latency tests were several times looser than the real pace, and no test re-armed files without a revision |
+| R4E-01 | Every re-arm dropped the watcher's reference of files without a revision: an image edit followed by a Save was adopted silently, and every Save re-read every image |
+| R4E-02 | No test failed when the metadata cursor restarted at each re-arm, or when the verification skipped a file it could not afford instead of waiting for it |
+| R4E-03 | No test failed when the credit cap, the read limit or the same-cycle new reference was removed |
+| R4E-04 | The handbook's watcher figures came from a program outside the repository, typical values were sample maxima, and the editor-thread cost of a Save was not stated |
+| R4E-05 | The checklist used prefixes it did not define and still described itself as covering two review passes |
+| R4V-01 | The starving count outlived the last reservation attempt: hidden streams gave their image away while no stream waited for memory |
+| R4V-02 | Three conditions of the hidden-stream yield rule survived mutation |
+| R4V-03 | No test failed when a content-only change, or a change across two saves, lost its "not delivered" mark |
+| R4V-04 | Documentation drift: after R4E-01, a stale lifecycle row and handbook sentence and a `Clear()` contract that held only in one thread order; in the stream handbook, the release rule of a hidden stream stated too narrowly and the image of a resumed stream stated wrongly; in the generated API page, a refused widget batch said to be accepted again while the woken retry was still in flight; a stray blank line in this checklist |
+| R4V2-01 | The starving mark of a stream expired only in that stream's own update, so it outlived a stream that stopped being updated |
+| R4V2-02 | No test failed any more when a successful reservation no longer ended the starving mark |
+| R4V2-03 | The forget of `Clear()` was pinned only by an absence: a watcher that forgot at every later Save, or watched nothing after `Clear()`, passed every test |
+| R4V2-04 | Wording drift in the stream recovery header, the stream handbook, the watcher `Watch()` contract after `Clear()` and the R4V-04 row of this table |
+| R4A-01 | A send or error callback that submitted on every failure turned the F02 retry into an unbounded loop; `Flush()` did not return |
+| R4A-02 | A hardware test hook identified a device by a handle value the driver can reuse |
+| R4A-03 | Stream recovery dropped the displayed generation where releasing the undisplayed one sufficed |
+| R4A-04 | The stream refusal streak was not tied to one reservation and carried into the next reconfiguration |
+| R4A-05 | The stream status still said the retained image was valid after it had been released |
+| R4A-06 | Stream recovery decisions sat in Windows-only code that no Linux test exercised |
+| R4D-01 | A submission refused by the widget limit never woke a blocked retry; after an outage nothing was sent again |
+| R4D-02 | A hidden or paused stream kept two generations after a resize and could starve another stream |
+| R4D-03 | No test pinned when the undisplayed stream generation is released first |
+| R4D-04 | Older always-failing publisher tests spun until the ctest timeout under a generation mutant |
+| R4D-05 | Stream status texts promised states that did not hold after Stop |

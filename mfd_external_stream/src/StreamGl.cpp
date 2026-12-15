@@ -44,6 +44,38 @@ BOOL WINAPI RejectRuntimeLock(HANDLE device, GLint count, HANDLE* objects)
     if (++lockCalls > 4) return FALSE;
     return testLock(device, count, objects);
 }
+OpenDevice testOpen = nullptr;
+CloseDevice testClose = nullptr;
+HANDLE firstDevice = nullptr;
+bool firstDeviceClosed = false;
+HANDLE probedObject = nullptr;
+HANDLE WINAPI RecordFirstDevice(void* device)
+{
+    const HANDLE opened = testOpen(device);
+    if (!firstDevice) firstDevice = opened;
+    return opened;
+}
+BOOL WINAPI RecordFirstDeviceClose(HANDLE device)
+{
+    // A later device may reuse the handle value: once closed, the first device matches no handle.
+    if (firstDevice && device == firstDevice) firstDeviceClosed = true;
+    return testClose(device);
+}
+HANDLE WINAPI RecordProbedObject(HANDLE device, void* object, GLuint name, GLenum type, GLenum access)
+{
+    probedObject = testRegistration(device, object, name, type, access);
+    return probedObject;
+}
+BOOL WINAPI RejectReconfiguredRuntimeLock(HANDLE device, GLint count, HANDLE* objects)
+{
+    // The first generation keeps working. Later generations pass their initialization probe (the lock
+    // that follows each registration) and fail every runtime lock, as in review finding RS-04.
+    const bool probe = count == 1 && objects[0] == probedObject;
+    probedObject = nullptr;
+    const bool first = !firstDeviceClosed && device == firstDevice;
+    if (!first && !probe) return FALSE;
+    return testLock(device, count, objects);
+}
 unsigned int completedErrorDrains = 0;
 unsigned int faultedErrorDrain = 0;
 unsigned int injectedGlError = GL_NO_ERROR;
@@ -103,6 +135,13 @@ GlInterop::GlInterop()
     if (std::strcmp(mode, "lock") == 0) lock = RejectLock;
     if (std::strcmp(mode, "runtime-lock") == 0)
     { testLock = lock; lock = RejectRuntimeLock; }
+    if (std::strcmp(mode, "reconfigure-lock") == 0)
+    {
+        testOpen = open; open = RecordFirstDevice;
+        testClose = close; close = RecordFirstDeviceClose;
+        testRegistration = registerObject; registerObject = RecordProbedObject;
+        testLock = lock; lock = RejectReconfiguredRuntimeLock;
+    }
     if (std::strcmp(mode, "unsupported") == 0)
     { extensionAvailable = false; bindBuffer = nullptr; }
 #endif
