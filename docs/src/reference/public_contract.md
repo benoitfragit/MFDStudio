@@ -173,6 +173,20 @@ multi-command batch; in non-transactional mode the earlier commands stay applied
 and the commands after the failing one are skipped. The generated API cannot
 build such a patch, because the decoration setters exist on `TextHandle` only.
 
+These rules describe each update as the runtime executes it. A batch submitted
+directly to `CommandProcessor` is executed command by command, as sent. A batch
+received over UDP goes through `UdpRuntimeBridge` first, which merges
+consecutive updates of the same reticle (same page and reticle identifiers, no
+other command between them) into one update before execution. A decoration-only
+patch on a non-text primitive that is merged with an update applying something
+else therefore does not fail: the merged update applies the other fields,
+succeeds, and the flags are not applied. Behind the bridge, the failure and the
+rollback described above happen when the update, after merging, applies nothing
+at all: for example when the decoration-only update is the only update of its
+reticle at that place in the batch, or when another command separates it from
+the neighbouring updates of the same reticle. Updates that designate primitives
+by name in one and by generated id in the other are never merged.
+
 An empty patch is not such a failure: a reticle update that carries no reticle
 field and no primitive entry applies nothing and succeeds, in both transaction
 modes. One primitive entry is enough to make the patch non-empty, even when the

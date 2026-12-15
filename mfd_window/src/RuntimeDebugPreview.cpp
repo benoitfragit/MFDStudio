@@ -169,7 +169,10 @@ PrimitivePatch BuildPrimitivePatch(const Primitive& current, const Primitive* ba
     patch.rotationDegrees = current.transform.rotationDegrees;
     patch.scale = current.transform.scale;
     patch.color = current.style.color;
+    patch.fillColor = current.style.fillColor;
+    patch.filled = current.style.filled;
     patch.thickness = current.style.thickness;
+    patch.lineStyle = current.style.lineStyle;
 
     if (const auto* textGeometry = std::get_if<TextGeometry>(&current.geometry))
     {
@@ -259,9 +262,21 @@ PrimitivePatch BuildPrimitivePatch(const Primitive& current, const Primitive* ba
     {
         patch.color.reset();
     }
+    if (SameColor(current.style.fillColor, reference.style.fillColor))
+    {
+        patch.fillColor.reset();
+    }
+    if (current.style.filled == reference.style.filled)
+    {
+        patch.filled.reset();
+    }
     if (current.style.thickness == reference.style.thickness)
     {
         patch.thickness.reset();
+    }
+    if (current.style.lineStyle == reference.style.lineStyle)
+    {
+        patch.lineStyle.reset();
     }
 
     if (const auto* textGeometry = std::get_if<TextGeometry>(&current.geometry))
@@ -393,6 +408,12 @@ ReticlePatch BuildReticlePatch(const ReticleGroup& current, const ReticleGroup& 
     patch.blinkType = current.blink.typeName;
     patch.position = current.transform.position;
     patch.rotationDegrees = current.transform.rotationDegrees;
+    // The scale is sent only where it differs: the other reticle-level fields already make the patch
+    // applied, and an authored scale is never re-validated by a patch that does not change it.
+    if (!SameVector(current.transform.scale, base.transform.scale))
+    {
+        patch.scale = current.transform.scale;
+    }
 
     if (current.overrides.color.has_value())
     {
@@ -412,7 +433,10 @@ ReticlePatch BuildReticlePatch(const ReticleGroup& current, const ReticleGroup& 
             primitivePatch.rotationDegrees.has_value() ||
             primitivePatch.scale.has_value() ||
             primitivePatch.color.has_value() ||
+            primitivePatch.fillColor.has_value() ||
+            primitivePatch.filled.has_value() ||
             primitivePatch.thickness.has_value() ||
+            primitivePatch.lineStyle.has_value() ||
             primitivePatch.text.has_value() ||
             primitivePatch.letterSpacing.has_value() ||
             !mfd::detail::IsEmptyTextDecorationPatch(primitivePatch.textDecoration) ||

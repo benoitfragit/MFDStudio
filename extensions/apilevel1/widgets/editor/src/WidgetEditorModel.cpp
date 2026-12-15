@@ -159,16 +159,25 @@ constexpr int kMaximumPlacementCorrections = 4;
 /** @brief Accepted distance per axis between the drop point and the resolved center, for coordinates up to one. */
 constexpr float kPlacementTolerance = 0.00001f;
 /**
- * @brief Accepted distance per axis between a drop point and the resolved center of the placed widget.
- * @param pagePoint Requested page-space point.
- * @param initialCenter Resolved center before the first move; it carries the magnitude of the parent origin.
- * @return The tolerance for coordinates up to one, scaled by the largest coordinate involved, so that
+ * @brief Accepted distance on one axis between a drop point and the resolved center of the placed widget.
+ * @param pageCoordinate Requested page-space coordinate on that axis.
+ * @param initialCoordinate Resolved center on that axis before the first move; it carries the magnitude
+ *        of the parent origin.
+ * @return The tolerance for coordinates up to one, scaled by the largest coordinate of that axis, so that
  *         the single-precision rounding of a far-away parent is never mistaken for a missed point.
  */
-float PlacementTolerance(const Vec2 pagePoint, const Vec2 initialCenter) noexcept
+float AxisPlacementTolerance(const float pageCoordinate, const float initialCoordinate) noexcept
 {
-    return kPlacementTolerance * std::max({1.0f, std::abs(pagePoint.x), std::abs(pagePoint.y),
-                                           std::abs(initialCenter.x), std::abs(initialCenter.y)});
+    return kPlacementTolerance * std::max({1.0f, std::abs(pageCoordinate), std::abs(initialCoordinate)});
+}
+/**
+ * @brief Accepted distance per axis between a drop point and the resolved center of the placed widget.
+ * @return One tolerance per axis. The layout is resolved axis by axis, so the rounding of a parent that is
+ *         far away on one axis shows on that axis only, and must not widen the tolerance of the other.
+ */
+Vec2 PlacementTolerance(const Vec2 pagePoint, const Vec2 initialCenter) noexcept
+{
+    return {AxisPlacementTolerance(pagePoint.x, initialCenter.x), AxisPlacementTolerance(pagePoint.y, initialCenter.y)};
 }
 /**
  * @brief Resolves the page-space center of one widget of a page copy.
@@ -195,18 +204,19 @@ bool ResolveWidgetCenter(const PageDefinition& candidate, const std::size_t widg
  *       distance.
  * @note The loop runs at most `kMaximumPlacementCorrections` corrective moves and stops earlier on a
  *       remaining distance that is not finite or on a move that changes nothing.
- * @return `true` when the resolved center is within @p tolerance of @p pagePoint on both axes; `false`
- *         with @p error set otherwise, in which case @p candidate must be discarded.
+ * @return `true` when the resolved center is within `tolerance.x` of @p pagePoint on X and within
+ *         `tolerance.y` on Y; `false` with @p error set otherwise, in which case @p candidate must be
+ *         discarded.
  */
 bool SettleWidgetCenterOnPagePoint(PageDefinition& candidate, const std::size_t widgetIndex, const Vec2 pagePoint,
-                                   const float tolerance, std::string& error)
+                                   const Vec2 tolerance, std::string& error)
 {
     for (int correction = 0; correction <= kMaximumPlacementCorrections; ++correction)
     {
         Vec2 center;
         if (!ResolveWidgetCenter(candidate, widgetIndex, center, error)) return false;
         const Vec2 remaining {pagePoint.x - center.x, pagePoint.y - center.y};
-        if (std::abs(remaining.x) <= tolerance && std::abs(remaining.y) <= tolerance) return true;
+        if (std::abs(remaining.x) <= tolerance.x && std::abs(remaining.y) <= tolerance.y) return true;
         if (correction == kMaximumPlacementCorrections || !std::isfinite(remaining.x) || !std::isfinite(remaining.y)) break;
         const WidgetInstance moved = candidate.widgets[widgetIndex];
         std::string gestureError;

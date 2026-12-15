@@ -537,6 +537,51 @@ std::optional<CommandCoalescingKey> MakeCommandCoalescingKey(const UserCommand& 
     return std::visit(CommandCoalescingKeyVisitor {}, command);
 }
 
+/** @brief Tells whether a reticle patch designates at least one primitive by name (its authored id). */
+bool DesignatesPrimitivesByName(const ReticlePatch& patch) noexcept
+{
+    return !patch.texts.empty() || !patch.letterSpacings.empty() || !patch.primitivePatches.empty();
+}
+
+/** @brief Tells whether a reticle patch designates at least one primitive by its generated transport id. */
+bool DesignatesPrimitivesByGeneratedId(const ReticlePatch& patch) noexcept
+{
+    return !patch.textsById.empty() || !patch.letterSpacingsById.empty() || !patch.primitivePatchesById.empty();
+}
+
+/** @brief Reticle patch carried by an update that MergeCoalescedCommand merges field by field, or null. */
+const ReticlePatch* FindMergedReticlePatch(const UserCommand& command) noexcept
+{
+    if (const auto* update = std::get_if<UpdateReticleCommand>(&command))
+    {
+        return &update->patch;
+    }
+    if (const auto* upsert = std::get_if<UpsertDynamicReticleCommand>(&command))
+    {
+        return &upsert->patch;
+    }
+    return nullptr;
+}
+
+/**
+ * @brief Tells whether two adjacent commands with the same coalescing key can become one command.
+ * @return `false` when one reticle patch names primitives and the other designates primitives by
+ * generated id. Both may designate the same primitive, and the processor refuses a patch that carries
+ * one primitive in both forms, so merging could turn a batch that succeeds into one that fails.
+ */
+bool CanMergeCoalescedCommand(const UserCommand& target, const UserCommand& source) noexcept
+{
+    const ReticlePatch* targetPatch = FindMergedReticlePatch(target);
+    const ReticlePatch* sourcePatch = FindMergedReticlePatch(source);
+    if (targetPatch == nullptr || sourcePatch == nullptr)
+    {
+        return true;
+    }
+
+    return !(DesignatesPrimitivesByName(*targetPatch) && DesignatesPrimitivesByGeneratedId(*sourcePatch)) &&
+           !(DesignatesPrimitivesByGeneratedId(*targetPatch) && DesignatesPrimitivesByName(*sourcePatch));
+}
+
 void MergeCoalescedCommand(UserCommand& target, const UserCommand& source)
 {
     if (const auto* sourceCommand = std::get_if<UpdateWindowDisplayCommand>(&source))
@@ -621,7 +666,8 @@ public:
         for (const UserCommand& command : batch.commands)
         {
             const std::optional<CommandCoalescingKey> key = MakeCommandCoalescingKey(command);
-            if (!key.has_value() || !previousKey.has_value() || !(*key == *previousKey))
+            if (!key.has_value() || !previousKey.has_value() || !(*key == *previousKey) ||
+                !CanMergeCoalescedCommand(commands.back(), command))
             {
                 commands.push_back(command);
                 previousKey = key;

@@ -26,7 +26,8 @@ public:
      *       point is converted to the parent-relative authored position, then the layout is resolved
      *       again and the insertion succeeds only when the instance center is on the point. "On the
      *       point" means within 0.00001 on each axis, multiplied by the largest absolute coordinate of
-     *       the point and of the center before the move when that coordinate exceeds one.
+     *       the point and of the center before the move on that axis when that coordinate exceeds one.
+     *       A far coordinate on one axis does not widen the tolerance of the other.
      * @note A target whose own position, size or scroll offset follows its content (for example a
      *       fit-content Canvas that its parent holds by an edge, a proportional chain under a
      *       fit-content ancestor, a scroll offset authored beyond the content) moves with the instance.

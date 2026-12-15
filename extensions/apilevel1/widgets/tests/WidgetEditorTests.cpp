@@ -903,6 +903,57 @@ TEST_F(WidgetFiles, PositionedInsertAtAPointTheParentKeepsOutOfReachLeavesThePag
     const auto placed = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "Fit", error);
     EXPECT_FALSE(placed.empty()) << error;
 }
+TEST_F(WidgetFiles, PositionedInsertFarAwayOnOneAxisStillRefusesAMissOnTheOtherAxis)
+{
+    const auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    const auto definition = loaded.document.pages.front().widgets[0].definition;
+    // "Fit" grows upwards as much as the instance moves up, so a drop 0.05 above `start` is never
+    // honoured on Y. The row is near the origin, then 10000 units to the right: the rounding allowed
+    // for a far X must not make the same 0.05 miss on Y acceptable.
+    for (const float panelX : {0.1f, 10000.0f})
+    {
+        SCOPED_TRACE("panel x " + std::to_string(panelX));
+        mfd::PageDefinition page = loaded.document.pages.front();
+        PlaceFitContentCanvasAtTheStartOf(page, mfd::api1::ContainerType::Linear);
+        page.containers[0].geometry.center.x = panelX;
+        const mfd::Vec2 start = CenterOfAnUnpositionedInsert(page, definition, "Fit");
+        const std::string before = AuthoredShape(page);
+        std::string error;
+        const auto id = mfd::api1::WidgetEditorModel::Insert(
+            page, definition, "../widgets/Button.json", "Fit", mfd::Vec2 {start.x, start.y + 0.05f}, error);
+        EXPECT_TRUE(id.empty()) << "accepted at " << ResolvedCenter(page, id).y << " for " << start.y + 0.05f;
+        EXPECT_NE(error.find("requested position"), std::string::npos) << error;
+        EXPECT_EQ(AuthoredShape(page), before);
+    }
+}
+TEST_F(WidgetFiles, PositionedInsertFarAwayOnOneAxisLandsOnThePointOnBothAxes)
+{
+    const auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    const auto definition = loaded.document.pages.front().widgets[0].definition;
+    // Guard of the per-axis tolerance: the far axis keeps the rounding allowance of its own magnitude,
+    // the near axis is placed within 0.00001, through a proportional chain that rounds on both axes.
+    const mfd::Vec2 offset {0.13f, -0.07f};
+    for (const float far : {100.0f, 10000.0f, 100000.0f, 990000.0f})
+    {
+        for (const bool farOnX : {true, false})
+        {
+            SCOPED_TRACE(std::string(farOnX ? "far x " : "far y ") + std::to_string(far));
+            mfd::PageDefinition page = loaded.document.pages.front();
+            page.containers[0].type = mfd::api1::ContainerType::Canvas;
+            page.containers[0].geometry = {farOnX ? mfd::Vec2 {far, 0.3f} : mfd::Vec2 {0.3f, far}, {2.0f, 1.0f}};
+            page.containers[0].layoutReferenceSize = {1.0f, 1.0f};
+            AddCanvas(page, "Scaled", "Panel", {{0.15f, -0.1f}, {0.4f, 0.3f}}, mfd::api1::ChildResizeMode::Proportional);
+            const mfd::Vec2 start = CenterOfAnUnpositionedInsert(page, definition, "Scaled");
+            const mfd::Vec2 drop {start.x + offset.x, start.y + offset.y};
+            std::string error;
+            const auto id = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "Scaled", drop, error);
+            ASSERT_FALSE(id.empty()) << error;
+            const mfd::Vec2 center = ResolvedCenter(page, id);
+            EXPECT_NEAR(center.x, drop.x, farOnX ? 0.00001f * far : 0.00001f);
+            EXPECT_NEAR(center.y, drop.y, farOnX ? 0.00001f : 0.00001f * far);
+        }
+    }
+}
 TEST_F(WidgetFiles, PositionedInsertTerminatesOnGeometriesThatNeverConverge)
 {
     const auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
