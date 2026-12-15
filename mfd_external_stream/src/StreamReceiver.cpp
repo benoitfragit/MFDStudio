@@ -1,7 +1,7 @@
 #include "mfd/stream/StreamReceiver.h"
 #include "NativeStream.h"
 #include "StreamGeneration.h"
-#include "StreamBudget.h"
+#include "StreamRecovery.h"
 #include <atomic>
 #include <stdexcept>
 #include <utility>
@@ -14,6 +14,13 @@ namespace mfd::stream
 namespace
 {
 std::atomic<std::uint32_t> instanceSequence {0};
+#if defined(_WIN32)
+/** @brief Bytes a generation holds in the stream budget; zero without a generation. */
+std::uint64_t HeldBytes(const detail::Generation* generation) noexcept
+{
+    return generation ? generation->ReservedBytes() : 0;
+}
+#endif
 } // namespace
 std::string NewStreamInstance()
 {
@@ -39,10 +46,41 @@ struct StreamReceiver::Impl
     std::uint64_t stopRevision = 0;
     std::uint32_t copyingSlot = detail::kNoSlot;
     detail::ConfigurationRetry retry;
+    detail::ReservationRecovery recovery;
     bool clearDisplay = false;
     bool invalidateEpoch = false;
     bool failed = false;
     StreamPlayback previousPlayback = StreamPlayback::Play;
+    /** @brief The receiver state seen by the portable reservation adapters; every member only forwards. */
+    class Generations final : public detail::ReceiverGenerations
+    {
+    public:
+        Generations(Impl& owner, detail::WireHeader& header) : owner_(owner), header_(header) {}
+        std::uint64_t CurrentBytes() const noexcept override { return HeldBytes(owner_.current.get()); }
+        std::uint64_t RetainedBytes() const noexcept override { return HeldBytes(owner_.retained.get()); }
+        std::uint64_t CurrentNumber() const noexcept override
+        { return owner_.current ? owner_.current->Number() : 0; }
+        bool DisplaysCurrent() const noexcept override
+        { return owner_.display && owner_.display == owner_.current.get(); }
+        bool DisplaysRetained() const noexcept override
+        { return owner_.display && owner_.display == owner_.retained.get(); }
+        bool CopyPending() const noexcept override { return owner_.copyingSlot != detail::kNoSlot; }
+        bool DrawsCompleted() override { return owner_.ReadCompleted(); }
+        void CreateNext() override
+        {
+            next_ = std::make_unique<detail::Generation>(owner_.api, owner_.device.Get(), header_.requestedWidth,
+                        header_.requestedHeight, header_.requestedFormat, header_.generation + 1);
+        }
+        void AcquireFrame(const std::uint32_t slot) override { owner_.current->Acquire(slot, owner_.device.Get()); }
+        void ReleaseDisplay() override { owner_.ReleaseDisplay(header_); }
+        void DestroyCurrent() override { owner_.current.reset(); }
+        void WithdrawSharedHandles() override { for (auto& slot : header_.slots) slot = {}; }
+        std::unique_ptr<detail::Generation> TakeNext() noexcept { return std::move(next_); }
+    private:
+        Impl& owner_;
+        detail::WireHeader& header_;
+        std::unique_ptr<detail::Generation> next_;
+    };
     ~Impl()
     {
         if (endpoint.Ready())
@@ -72,6 +110,12 @@ struct StreamReceiver::Impl
         status.hasImage = false;
         retained.reset();
         if (fence) { api.deleteFence(fence); fence = nullptr; }
+    }
+    /** @brief Lets a hidden stream give back its retained generation while another stream starves. */
+    void YieldSuperseded(detail::WireHeader& header, const bool visible)
+    {
+        Generations generations(*this, header);
+        detail::YieldSupersededGeneration(generations, recovery, visible, header.hostHeartbeat);
     }
     /** @brief Completes a successful acquisition by retiring what the new frame supersedes.
      * @param replacedSlot Slot of the current generation displayed before the acquisition, or kNoSlot.
@@ -123,18 +167,14 @@ struct StreamReceiver::Impl
         if (copyingSlot != detail::kNoSlot || !retry.Ready(header.hostHeartbeat)) return;
         if (!device) detail::CreateDevice(device, context);
         const LUID adapter = detail::AdapterOf(device.Get());
-        std::unique_ptr<detail::Generation> next;
-        try
+        Generations generations(*this, header);
+        detail::NextGenerationReservation reservation(generations, header.requestSerial);
+        if (!recovery.Attempt(reservation, retry, header.hostHeartbeat))
         {
-            next = std::make_unique<detail::Generation>(api, device.Get(), header.requestedWidth,
-                                header.requestedHeight, header.requestedFormat, header.generation + 1);
-        }
-        catch (const detail::BudgetUnavailable&)
-        {
-            retry.Defer(header.hostHeartbeat);
             header.result = static_cast<std::uint32_t>(StreamResult::Unavailable);
             return;
         }
+        std::unique_ptr<detail::Generation> next = generations.TakeNext();
         // Commit only after every allocation and adapter query has succeeded.
         if (display == current.get()) retained = std::move(current);
         current = std::move(next);
@@ -144,7 +184,6 @@ struct StreamReceiver::Impl
         for (std::size_t index = 0; index < detail::kSlotCount; ++index)
         { header.slots[index] = {}; header.slots[index].handle = current->Handle(index); }
         appliedRequest = header.requestSerial;
-        retry.Reset();
         header.result = static_cast<std::uint32_t>(StreamResult::Ok);
     }
     void Adopt(const detail::WireHeader& header, const std::uint32_t index)
@@ -177,11 +216,11 @@ struct StreamReceiver::Impl
         {
             if (!retry.Ready(header.hostHeartbeat)) return;
             const std::uint32_t replacedSlot = display == current.get() ? current->Slot() : detail::kNoSlot;
-            // Acquire before releasing: a refused reservation leaves the displayed frame and its slot untouched.
-            try { current->Acquire(latest, device.Get()); }
-            catch (const detail::BudgetUnavailable&)
-            { retry.Defer(header.hostHeartbeat); return; }
-            retry.Reset();
+            // Acquire before releasing: a refused reservation leaves the displayed frame and its slot untouched,
+            // until a persistent shortage that only the retained generation causes retires it (RS-04).
+            Generations generations(*this, header);
+            detail::FrameReservation acquisition(generations, latest);
+            if (!recovery.Attempt(acquisition, retry, header.hostHeartbeat)) return;
             RetireReplacedDisplay(header, replacedSlot);
         }
         header.slots[latest].state = static_cast<std::uint32_t>(detail::SlotState::Reading);
@@ -200,7 +239,7 @@ struct StreamReceiver::Impl
         if (retry.Deferred())
         {
             if (status.producerConnected) status.result = StreamResult::Unavailable;
-            status.diagnostic += "Temporary resource budget shortage (128 MiB); retry at most every 250 ms; retained image remains valid";
+            status.diagnostic += detail::BudgetShortageDiagnostic(status.hasImage, recovery.ImageReleasedWithoutProgress());
         }
         else status.diagnostic += status.producerConnected ?
             (status.fresh ? "Connected" : "Producer heartbeat stale; retained image remains valid") :
@@ -212,6 +251,7 @@ struct StreamReceiver::Impl
         status.diagnostic = diagnostic;
         status.result = result;
         failed = true;
+        recovery.StopWaiting();
         status.hasImage = false;
         status.fresh = false;
         detail::TryLock lock(endpoint.Mutex());
@@ -262,9 +302,12 @@ void StreamReceiver::Update(const StreamPlayback playback, const std::uint64_t s
         if (state.device) detail::CheckHr(state.device->GetDeviceRemovedReason(), "Fatal stream D3D11 device loss");
         const bool consume = visible && playback == StreamPlayback::Play && !state.clearDisplay;
         state.PollCopy(header, consume);
-        if (header.producerPid && header.requestedWidth && header.requestSerial != state.appliedRequest)
-            state.Configure(header);
+        const bool configurationPending =
+            header.producerPid && header.requestedWidth && header.requestSerial != state.appliedRequest;
+        if (configurationPending) state.Configure(header);
         if (consume && state.current) state.Consume(header);
+        state.recovery.ObserveWaiting(configurationPending || consume);
+        state.YieldSuperseded(header, visible);
         state.RefreshStatus();
     }
     catch (const detail::UnsupportedDisplay& error)

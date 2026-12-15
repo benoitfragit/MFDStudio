@@ -176,3 +176,19 @@ add_custom_target(mfd_editor_tests_run
     COMMAND $<TARGET_FILE:mfd_editor_tests>
     DEPENDS mfd_editor_tests
     USES_TERMINAL)
+
+# Measurement of the asset surveillance on real files (editor handbook, "External change detection").
+# It prints figures and is not a behaviour test: the `local` label keeps it out of the `*-ci` presets.
+add_executable(mfd_editor_watcher_benchmark
+    ${CMAKE_CURRENT_SOURCE_DIR}/EditorAssetWatcherBenchmark.cpp
+    ${MFD_ROOT_DIR}/mfd_editor/src/EditorAssetSurveillance.cpp
+    ${MFD_ROOT_DIR}/mfd_editor/src/EditorAssetWatcher.cpp)
+target_include_directories(mfd_editor_watcher_benchmark
+    PRIVATE
+        ${MFD_ROOT_DIR}/mfd_editor/include
+        ${MFD_ROOT_DIR}/mfd_api/include)
+target_compile_features(mfd_editor_watcher_benchmark PRIVATE cxx_std_17)
+mfd_enable_target_warnings(mfd_editor_watcher_benchmark)
+add_test(NAME EditorAssetWatcherBenchmark
+    COMMAND mfd_editor_watcher_benchmark "${MFD_ROOT_DIR}/examples")
+set_tests_properties(EditorAssetWatcherBenchmark PROPERTIES LABELS "benchmark;local" TIMEOUT 600 RUN_SERIAL TRUE)

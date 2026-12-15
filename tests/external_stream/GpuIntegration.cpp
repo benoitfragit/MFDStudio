@@ -308,6 +308,75 @@ void CheckFatalGlFailure(const std::string& mode)
     Require(mfd::stream::detail::ReservedStreamBytes() == initialBytes, "Failed stream leaked resources");
     std::puts("PASS: genuine OpenGL failure is terminal, named and releases its resources");
 }
+/** @brief Ticks until the receiver displays an image of the given width, within a bounded deadline. */
+void TickUntilImageWidth(mfd::stream::StreamReceiver& receiver, const std::uint32_t width)
+{
+    for (int attempt = 0; attempt < 400 && !(receiver.Status().hasImage && receiver.Width() == width); ++attempt)
+        Tick(receiver, mfd::StreamPlayback::Play, 0, true);
+}
+/** @brief Ticks until the receiver reports a budget shortage; the image displayed so far must survive it. */
+void RequireShortageKeepsImage(mfd::stream::StreamReceiver& receiver, const std::uint32_t width)
+{
+    for (int attempt = 0; attempt < 300 && receiver.Status().result != mfd::StreamResult::Unavailable; ++attempt)
+        Tick(receiver, mfd::StreamPlayback::Play, 0, true);
+    Require(receiver.Status().result == mfd::StreamResult::Unavailable, "Budget shortage was not reported");
+    Require(receiver.Status().hasImage && receiver.Width() == width, "First refusal discarded the displayed image");
+}
+/** @brief RS-04 on hardware ("reconfigure-lock" hooks): every byte the stream needs is held by its own
+ * superseded generations, and the stream must still reach its final configuration under that pressure.
+ */
+void CheckRetainedGenerationStarvation()
+{
+    using mfd::stream::detail::MemoryReservation;
+    using mfd::stream::detail::ReservedStreamBytes;
+    using mfd::stream::detail::kStreamMemoryBudget;
+    const auto initialBytes = ReservedStreamBytes();
+    {
+        const auto instance = mfd::stream::NewStreamInstance();
+        const std::wstring wideInstance(instance.begin(), instance.end());
+        mfd::stream::StreamReceiver receiver(instance, "test");
+        mfd::stream::detail::Endpoint observer;
+        auto producer = std::make_unique<Child>(wideInstance);
+        TickUntilImageWidth(receiver, 64);
+        Require(receiver.Status().diagnostic.find("Direct GPU interop") != std::string::npos,
+                "First generation is not displayed through direct interop");
+        CheckPixels(receiver);
+        observer.Open(instance, "test", false);
+        const auto firstGeneration = ReadControl(observer).generation;
+        producer.reset();
+        for (int attempt = 0; attempt < 10; ++attempt) Tick(receiver, mfd::StreamPlayback::Pause, 0, true);
+        // Phase 1 (frame acquisition): room for the new direct generation, but not for its CPU readback
+        // while the old generation stays retained for display.
+        const auto generationBytes = ReservedStreamBytes() - initialBytes;
+        const MemoryReservation readbackPressure(kStreamMemoryBudget - ReservedStreamBytes() - generationBytes);
+        producer = std::make_unique<Child>(wideInstance, 1);
+        for (int attempt = 0; attempt < 300 && ReadControl(observer).generation == firstGeneration; ++attempt)
+            Tick(receiver, mfd::StreamPlayback::Pause, 0, true);
+        Require(ReadControl(observer).generation > firstGeneration, "Resize did not create a new generation");
+        RequireShortageKeepsImage(receiver, 64);
+        TickUntilImageWidth(receiver, 32);
+        Require(receiver.Status().hasImage && receiver.Width() == 32 &&
+                receiver.Status().diagnostic.find("CPU fallback") != std::string::npos,
+                "Retained generation starved the CPU fallback of its replacement");
+        CheckPixels(receiver);
+        Require(ReservedStreamBytes() == kStreamMemoryBudget, "Recovery did not retire exactly the retained generation");
+        // Phase 2 (reconfiguration): the budget stays full; only the displayed CPU generation can make room.
+        producer.reset();
+        for (int attempt = 0; attempt < 10; ++attempt) Tick(receiver, mfd::StreamPlayback::Pause, 0, true);
+        producer = std::make_unique<Child>(wideInstance);
+        RequireShortageKeepsImage(receiver, 32);
+        TickUntilImageWidth(receiver, 64);
+        Require(receiver.Status().hasImage && receiver.Width() == 64,
+                "Displayed generation starved the reconfiguration that replaces it");
+        // A direct third generation would mean the hook mistook it for the first device, not a leak.
+        Require(receiver.Status().diagnostic.find("CPU fallback") != std::string::npos,
+                "Test hook kept a later interop device on the direct path");
+        CheckPixels(receiver);
+        Require(ReservedStreamBytes() == kStreamMemoryBudget, "Reconfiguration recovery leaked or lost reservations");
+    }
+    Require(ReservedStreamBytes() == initialBytes, "Starvation recovery leaked resources");
+    std::puts("PASS: superseded generations are retired under persistent pressure, never on the first refusal");
+}
 int Consume(const std::string& mode)
 {
     OpenTestContext();
@@ -318,9 +387,10 @@ int Consume(const std::string& mode)
     const auto initialBytes = mfd::stream::detail::ReservedStreamBytes();
     try
     {
-        if (mode == "unsupported" || InjectsGlFailure(mode))
+        if (mode == "unsupported" || mode == "reconfigure-lock" || InjectsGlFailure(mode))
         {
             if (mode == "unsupported") CheckUnsupportedDisplay();
+            else if (mode == "reconfigure-lock") CheckRetainedGenerationStarvation();
             else CheckFatalGlFailure(mode);
             Require(!childCleanupFailed, "Producer teardown deadline expired");
             SetEnvironmentVariableA("MFD_STREAM_TEST_INTEROP", nullptr);

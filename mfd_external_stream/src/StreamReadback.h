@@ -23,6 +23,8 @@ public:
      */
     bool Upload(ID3D11DeviceContext* context);
     GLuint Texture() const noexcept { return texture_.Get(); }
+    /** @brief Returns the bytes this readback holds in the stream budget. */
+    std::uint64_t ReservedBytes() const noexcept { return memory_.Bytes(); }
     /** @brief Unrelated OpenGL errors found pending before this readback's GL operations. */
     const ForeignGlErrors& ForeignErrors() const noexcept { return foreignErrors_; }
 private:

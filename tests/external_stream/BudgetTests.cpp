@@ -42,6 +42,30 @@ TEST(ExternalStreamBudget, PartialGenerationFailureReleasesItsReservations)
     EXPECT_THROW(MemoryReservation invalid(std::numeric_limits<std::uint64_t>::max()), BudgetUnavailable);
     EXPECT_EQ(ReservedStreamBytes(), initial);
 }
+TEST(ExternalStreamBudget, RefusalReportsTheBytesMissingAtTheRefusal)
+{
+    const auto initial = ReservedStreamBytes();
+    MemoryReservation pressure(kStreamMemoryBudget - initial - 1024);
+    try
+    {
+        MemoryReservation next(4096);
+        FAIL() << "Oversubscribed reservation was accepted";
+    }
+    catch (const BudgetUnavailable& refusal)
+    {
+        EXPECT_EQ(refusal.Shortfall(), 3072U);
+    }
+    try
+    {
+        MemoryReservation oversized(kStreamMemoryBudget + 1);
+        FAIL() << "Reservation larger than the budget was accepted";
+    }
+    catch (const BudgetUnavailable& refusal)
+    {
+        EXPECT_EQ(refusal.Shortfall(), std::numeric_limits<std::uint64_t>::max());
+    }
+    EXPECT_EQ(ReservedStreamBytes(), kStreamMemoryBudget - 1024);
+}
 TEST(ExternalStreamBudget, TightTicksCannotRetryAllocationsMoreThanFourTimesPerSecond)
 {
     ConfigurationRetry retry;

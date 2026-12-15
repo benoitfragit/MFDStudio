@@ -9,7 +9,14 @@ constexpr std::uint64_t kStreamMemoryBudget = 128ULL * 1024 * 1024;
 class BudgetUnavailable final : public std::runtime_error
 {
 public:
-    BudgetUnavailable();
+    /** @param shortfall Bytes the budget lacked for the refused reservation; zero when only contention refused it. */
+    explicit BudgetUnavailable(std::uint64_t shortfall);
+    /** @brief Bytes that had to be released for the refused reservation to fit, measured at the refusal.
+     * @return The missing bytes, the maximum value for a request larger than the budget, or zero for contention.
+     */
+    std::uint64_t Shortfall() const noexcept { return shortfall_; }
+private:
+    std::uint64_t shortfall_;
 };
 /** @brief Accounts for texture payloads before allocation, including staging and GL copies.
  * @note Declare before the owned resources so destruction releases the reservation last.
@@ -21,6 +28,8 @@ public:
     ~MemoryReservation();
     MemoryReservation(const MemoryReservation&) = delete;
     MemoryReservation& operator=(const MemoryReservation&) = delete;
+    /** @brief Returns the bytes this reservation holds in the shared budget. */
+    std::uint64_t Bytes() const noexcept { return bytes_; }
 private:
     std::uint64_t bytes_;
 };

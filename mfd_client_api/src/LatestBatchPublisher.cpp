@@ -16,6 +16,7 @@
 #include <condition_variable>
 #include <exception>
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <mutex>
 #include <optional>
@@ -50,7 +51,14 @@ struct LatestBatchPublisher::Impl
     bool stopRequested = false;
     bool sending = false;
     std::size_t sendingWidgetCommands = 0U;
+    // Set after a failed send when no submission arrived during it; the next accepted
+    // submission clears it. Prevents a busy retry loop on a persistent failure.
     bool retryBlocked = false;
+    // Number of accepted submissions made outside the worker thread. The worker compares it
+    // with the value captured when it took the batch to detect a submission made while that
+    // batch was being sent. A send/error callback submission is merged but not counted:
+    // otherwise a callback submitting on every failure would retry without end.
+    std::uint64_t submissionGeneration = 0U;
 };
 
 namespace
@@ -818,6 +826,7 @@ void StartWorker(ImplType& impl)
             for (;;)
             {
                 mfd::CommandBatch batch;
+                std::uint64_t sentGeneration = 0U;
 
                 {
                     std::unique_lock<std::mutex> lock(impl.mutex);
@@ -838,6 +847,7 @@ void StartWorker(ImplType& impl)
                     impl.pendingBatch.reset();
                     impl.sending = true;
                     impl.sendingWidgetCommands = CountWidgetCommands(batch.commands);
+                    sentGeneration = impl.submissionGeneration;
                 }
 
                 bool success = false;
@@ -884,7 +894,9 @@ void StartWorker(ImplType& impl)
                                     std::move(*impl.pendingBatch));
                             }
                             impl.pendingBatch = std::move(retryBatch);
-                            impl.retryBlocked = true;
+                            // A submission accepted during the send makes the merged batch
+                            // sendable once more; without one, wait for the next submission.
+                            impl.retryBlocked = impl.submissionGeneration == sentGeneration;
                         }
                         impl.lastError = std::move(error);
                     }
@@ -1027,14 +1039,26 @@ bool LatestBatchPublisher::SubmitLatest(mfd::CommandBatch batch)
             return false;
         }
 
+        const bool fromWorker = impl_->workerId == std::this_thread::get_id();
         const std::size_t queuedWidgets = impl_->pendingBatch ? CountWidgetCommands(impl_->pendingBatch->commands) : 0U;
         if (queuedWidgets + impl_->sendingWidgetCommands + CountWidgetCommands(batch.commands) > 4096U)
         {
             impl_->lastError = "Widget confirmation queue is full; retry this batch after sending resumes";
+            // Only a send can empty the queue: wake a blocked retry, at most one attempt per
+            // refusal. Callback refusals wake nothing, so they cannot loop.
+            if (impl_->retryBlocked && !fromWorker)
+            {
+                impl_->retryBlocked = false;
+                impl_->wakeCondition.notify_one();
+            }
             return false;
         }
         MergePendingBatchPreservingUndeliveredDeltas(impl_->pendingBatch, std::move(batch));
         impl_->retryBlocked = false;
+        if (!fromWorker)
+        {
+            ++impl_->submissionGeneration;
+        }
     }
 
     impl_->wakeCondition.notify_one();

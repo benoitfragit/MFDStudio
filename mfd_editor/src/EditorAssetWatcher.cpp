@@ -30,7 +30,9 @@ static_assert(EditorAssetWatcher::kMaxFingerprintedBytes == internal::kMaxFinger
  * @details The mutex guards only the mailbox fields below and is never held across a filesystem call, so
  * the owner's critical sections are a few assignments long. Each file set carries a generation number:
  * a cycle publishes its outcome only if its generation is still the current one, which discards results
- * computed for a project that has been saved, reloaded or replaced in the meantime.
+ * computed for a project that has been saved, reloaded or replaced in the meantime. The mailbox also records
+ * the last cycle whose change the owner collected, so that a rearm can report again a change of a file it
+ * keeps that the owner never saw.
  */
 class EditorAssetWatcher::Worker
 {
@@ -40,7 +42,8 @@ public:
     Worker(const Worker&) = delete;
     Worker& operator=(const Worker&) = delete;
 
-    void Rearm(std::vector<std::filesystem::path> files, mfd::AssetFileRevisions revisions);
+    /** @param forgetReferences `true` for Clear(): the references held so far are dropped, not kept. */
+    void Rearm(std::vector<std::filesystem::path> files, mfd::AssetFileRevisions revisions, bool forgetReferences);
     [[nodiscard]] bool CollectChangeAndSchedule();
     [[nodiscard]] std::size_t WatchedCount() const noexcept;
     [[nodiscard]] bool WaitUntilIdle(std::chrono::milliseconds timeout);
@@ -51,6 +54,8 @@ private:
     {
         bool changed = false;
         bool baselinePending = false;
+        /** @brief Number of the surveillance cycle; zero when the cycle failed. */
+        std::uint64_t cycle = 0;
     };
 
     void Run();
@@ -59,7 +64,8 @@ private:
     /** @brief Arms the surveillance when due, then runs one bounded cycle; a failed cycle publishes nothing. */
     [[nodiscard]] CycleOutcome RunGuardedCycle(internal::AssetFileSurveillance& surveillance,
                                                std::vector<std::filesystem::path>& files, mfd::AssetFileRevisions& revisions,
-                                               bool& rearmDue) noexcept;
+                                               bool& rearmDue, bool& forgetDue,
+                                               std::uint64_t deliveredThroughCycle) noexcept;
 
     const std::unique_ptr<internal::AssetFileProbe> probe_;
     const internal::AssetScanBudget budget_;
@@ -73,10 +79,16 @@ private:
     /** @brief Identifies the latest file set; older cycles must not publish. */
     std::uint64_t generation_ = 0;
     bool rearmPending_ = false;
+    /** @brief A Clear() was handed over since the worker last took a file set; kept across a following Watch(). */
+    bool forgetPending_ = false;
     bool scanRequested_ = false;
     bool cycleRunning_ = false;
     bool changePublished_ = false;
     bool stopping_ = false;
+    /** @brief Cycle of the latest change published in the current generation. */
+    std::uint64_t publishedThroughCycle_ = 0;
+    /** @brief Cycle of the latest change the owner collected: every change adopted up to it reached the editor. */
+    std::uint64_t deliveredThroughCycle_ = 0;
 
     /** @brief Asks the running cycle to return between two files; set and cleared under the mutex. */
     std::atomic<bool> interrupted_ {false};
@@ -103,10 +115,10 @@ EditorAssetWatcher::Worker::~Worker()
     thread_.join();
 }
 
-void EditorAssetWatcher::Worker::Rearm(std::vector<std::filesystem::path> files, mfd::AssetFileRevisions revisions)
+void EditorAssetWatcher::Worker::Rearm(std::vector<std::filesystem::path> files, mfd::AssetFileRevisions revisions,
+                                       const bool forgetReferences)
 {
-    // Pure path arithmetic: done before taking the lock, and without any filesystem access.
-    files = internal::NormalizeWatchedFiles(std::move(files));
+    // The worker normalizes the set when it takes it: the editor thread only hands it over.
     const std::size_t count = files.size();
     {
         const std::lock_guard<std::mutex> lock(mutex_);
@@ -114,6 +126,8 @@ void EditorAssetWatcher::Worker::Rearm(std::vector<std::filesystem::path> files,
         pendingRevisions_.swap(revisions);
         ++generation_;
         rearmPending_ = true;
+        // A Watch() that replaces a Clear() not taken yet must not bring the cleared references back.
+        forgetPending_ = forgetPending_ || forgetReferences;
         scanRequested_ = false;
         changePublished_ = false;
         interrupted_.store(true);
@@ -129,6 +143,10 @@ bool EditorAssetWatcher::Worker::CollectChangeAndSchedule()
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         changed = changePublished_;
+        if (changePublished_)
+        {
+            deliveredThroughCycle_ = publishedThroughCycle_;
+        }
         changePublished_ = false;
         // At most one cycle per poll and never two at once: a pending or running cycle absorbs this poll.
         if (!Busy() && watchedCount_.load() > 0U)
@@ -173,6 +191,7 @@ void EditorAssetWatcher::Worker::Run()
     mfd::AssetFileRevisions revisions;
     std::uint64_t armedGeneration = 0;
     bool rearmDue = false;
+    bool forgetDue = false;
 
     std::unique_lock<std::mutex> lock(mutex_);
     while (WaitForWork(lock))
@@ -186,20 +205,36 @@ void EditorAssetWatcher::Worker::Run()
             armedGeneration = generation_;
             rearmPending_ = false;
             rearmDue = true;
+            forgetDue = forgetDue || forgetPending_;
+            forgetPending_ = false;
         }
         scanRequested_ = false;
         interrupted_.store(false);
         cycleRunning_ = true;
+        const std::uint64_t deliveredThroughCycle = deliveredThroughCycle_;
         lock.unlock();
 
-        const CycleOutcome outcome = RunGuardedCycle(surveillance, files, revisions, rearmDue);
+        const CycleOutcome outcome =
+            RunGuardedCycle(surveillance, files, revisions, rearmDue, forgetDue, deliveredThroughCycle);
 
         lock.lock();
         cycleRunning_ = false;
         if (armedGeneration == generation_)
         {
-            changePublished_ = changePublished_ || outcome.changed;
-            // The baseline of a large collection spans several bounded cycles, run back to back.
+            if (outcome.changed)
+            {
+                changePublished_ = true;
+                publishedThroughCycle_ = outcome.cycle;
+            }
+            if (!rearmDue)
+            {
+                // Distinct files once the set has been normalized; the owner stored the count it handed over.
+                watchedCount_.store(surveillance.WatchedCount());
+            }
+            // Files watched for the first time without a revision are baselined in bounded cycles run back
+            // to back, since an edit made before a file's baseline would silently become it. Loaded and saved
+            // JSON files come with their revisions, and files still watched keep their reference: neither
+            // needs these cycles.
             scanRequested_ = scanRequested_ || outcome.baselinePending;
         }
     }
@@ -223,14 +258,23 @@ bool EditorAssetWatcher::Worker::Busy() const noexcept
 
 EditorAssetWatcher::Worker::CycleOutcome EditorAssetWatcher::Worker::RunGuardedCycle(
     internal::AssetFileSurveillance& surveillance, std::vector<std::filesystem::path>& files,
-    mfd::AssetFileRevisions& revisions, bool& rearmDue) noexcept
+    mfd::AssetFileRevisions& revisions, bool& rearmDue, bool& forgetDue,
+    const std::uint64_t deliveredThroughCycle) noexcept
 {
     CycleOutcome outcome;
     try
     {
+        if (forgetDue)
+        {
+            // Arming an empty set first leaves no reference to keep.
+            surveillance.Rearm({}, {});
+            forgetDue = false;
+        }
         if (rearmDue)
         {
-            surveillance.Rearm(std::move(files), revisions);
+            // In place, so that a failure leaves the set intact for the retry at the next cycle.
+            internal::NormalizeWatchedFilesInPlace(files);
+            surveillance.Rearm(std::move(files), revisions, deliveredThroughCycle);
             revisions.clear();
             rearmDue = false;
         }
@@ -238,6 +282,7 @@ EditorAssetWatcher::Worker::CycleOutcome EditorAssetWatcher::Worker::RunGuardedC
         const internal::AssetScanReport report = surveillance.RunCycle(budget_, interrupted_);
         outcome.changed = report.changed;
         outcome.baselinePending = surveillance.BaselinePending();
+        outcome.cycle = report.cycle;
     }
     catch (const std::exception&)
     {
@@ -263,7 +308,7 @@ EditorAssetWatcher::~EditorAssetWatcher() = default;
 
 void EditorAssetWatcher::Watch(std::vector<std::filesystem::path> files, mfd::AssetFileRevisions revisions)
 {
-    worker_->Rearm(std::move(files), std::move(revisions));
+    worker_->Rearm(std::move(files), std::move(revisions), false);
 }
 
 bool EditorAssetWatcher::DetectExternalChange()
@@ -273,7 +318,7 @@ bool EditorAssetWatcher::DetectExternalChange()
 
 void EditorAssetWatcher::Clear() noexcept
 {
-    worker_->Rearm({}, {});
+    worker_->Rearm({}, {}, true);
 }
 
 std::size_t EditorAssetWatcher::WatchedCount() const noexcept

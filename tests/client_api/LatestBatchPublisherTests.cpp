@@ -23,6 +23,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "mfd/client/LatestBatchPublisher.h"
@@ -84,6 +85,45 @@ std::size_t CountStaticReticleUpdates(const mfd::CommandBatch& batch,
 }
 
 constexpr auto kShutdownSyncTimeout = std::chrono::seconds {1};
+// Far above the attempts any correct scenario of this file needs.
+constexpr std::size_t kRunawayAttemptLimit = 16U;
+// Iteration bound of the spin waits below. Another thread's progress normally ends a wait
+// after a few iterations; a broken implementation ends it here instead of at a timeout.
+constexpr std::size_t kSpinIterationLimit = 1000000U;
+
+/**
+ * @brief Spins until Stop() has been requested on @p publisher, within kSpinIterationLimit yields.
+ * @param publisher Publisher stopped by another thread.
+ * @return `false` when the bound was reached first.
+ */
+bool WaitUntilStopRequested(const mfd::client::LatestBatchPublisher& publisher)
+{
+    for (std::size_t iteration = 0U; iteration < kSpinIterationLimit; ++iteration)
+    {
+        if (!publisher.IsReady())
+        {
+            return true;
+        }
+        std::this_thread::yield();
+    }
+    return !publisher.IsReady();
+}
+
+/**
+ * @brief Always-failing send step: counts the attempt and requests Stop() at kRunawayAttemptLimit.
+ * @param attempts Attempt counter of the test.
+ * @param publisher Publisher to stop when the retries run away.
+ * @return Always `false`.
+ */
+bool FailCountingAttemptsAndStopRunaway(std::size_t& attempts, mfd::client::LatestBatchPublisher* publisher)
+{
+    ++attempts;
+    if (attempts >= kRunawayAttemptLimit && publisher != nullptr)
+    {
+        publisher->Stop();
+    }
+    return false;
+}
 
 // New shutdown tests run in a child process: even a broken join cannot hang
 // the suite. CTest's existing per-test timeout remains the outer guard.
@@ -206,12 +246,10 @@ void CheckStopDuringSend(const ShutdownSendResult result, const bool flushConcur
         }
         condition.notify_all();
     });
+    // IsReady observes stopRequested under the publisher mutex.
+    EXPECT_TRUE(WaitUntilStopRequested(publisher));
     {
         std::unique_lock lock(mutex);
-        // IsReady observes stopRequested under the publisher mutex. The early
-        // notification is only a wakeup hint; elapsed time never proves Stop.
-        EXPECT_TRUE(condition.wait_for(lock, kShutdownSyncTimeout,
-                                       [&publisher]() { return !publisher.IsReady(); }));
         EXPECT_FALSE(stopCompleted);
         if (flushConcurrently)
         {
@@ -265,12 +303,13 @@ void CheckStopWithBlockedRetry()
 {
     PublisherShutdownDeadline deadline;
     std::size_t sendCount = 0U;
+    mfd::client::LatestBatchPublisher* guardedPublisher = nullptr;
     mfd::client::LatestBatchPublisher publisher(
-        [&sendCount](const mfd::CommandBatch&)
+        [&sendCount, &guardedPublisher](const mfd::CommandBatch&)
         {
-            ++sendCount;
-            return false;
+            return FailCountingAttemptsAndStopRunaway(sendCount, guardedPublisher);
         });
+    guardedPublisher = &publisher;
 
     EXPECT_TRUE(publisher.SubmitLatest(MakeBatch(1U)));
     publisher.Flush(); // A retained failed batch is now blocked until a submission.
@@ -341,12 +380,7 @@ void CheckReentrantAndConcurrentStop(const bool throwAfterStop)
     std::thread firstStopper([&publisher]() { publisher.Stop(); });
     std::thread secondStopper([&publisher]() { publisher.Stop(); });
     // Wait until an external stopper has requested stop, before releasing the callback.
-    const auto deadlineAt = std::chrono::steady_clock::now() + kShutdownSyncTimeout;
-    while (publisher.IsReady() && std::chrono::steady_clock::now() < deadlineAt)
-    {
-        std::this_thread::yield();
-    }
-    EXPECT_FALSE(publisher.IsReady());
+    EXPECT_TRUE(WaitUntilStopRequested(publisher));
     {
         std::lock_guard<std::mutex> lock(mutex);
         allowSelfStop = true;
@@ -378,6 +412,255 @@ void CheckSelfStopThenDestruction()
         EXPECT_TRUE(callbackStopped.load());
         EXPECT_FALSE(publisher.IsReady());
     }
+}
+
+// Guards a held send against a test that never releases it; never a timing assertion.
+constexpr auto kHeldSendGuard = std::chrono::seconds {5};
+
+enum class SendHold
+{
+    Immediate,
+    UntilReleased
+};
+
+/** @brief Scripted behaviour of one transport attempt. */
+struct SendStep
+{
+    SendHold hold = SendHold::Immediate;
+    bool succeeds = true;
+};
+
+/**
+ * @brief Transport double following a per-attempt script.
+ *
+ * An attempt can be held inside the send callback until the test releases it, so a
+ * submission can be made deterministically while a batch is in flight. Every attempt is
+ * recorded: tests count transport calls instead of measuring time. Once the runaway guard
+ * is armed, reaching the attempt limit requests Stop() from the callback, so a retry loop
+ * that never blocks ends with a failed count instead of a hang.
+ */
+class ScriptedTransport
+{
+public:
+    /**
+     * @brief Creates a transport double.
+     * @param steps Behaviour of the first attempts, in attempt order.
+     * @param laterAttemptsSucceed Result of every attempt beyond @p steps (never held).
+     */
+    ScriptedTransport(std::vector<SendStep> steps, const bool laterAttemptsSucceed)
+        : steps_(std::move(steps)), released_(steps_.size(), false), laterAttemptsSucceed_(laterAttemptsSucceed)
+    {
+    }
+
+    /**
+     * @brief Requests stop of @p publisher from the callback once @p attemptLimit attempts were made.
+     * @param publisher Publisher driven by this transport.
+     * @param attemptLimit Attempt count that proves a runaway retry loop.
+     */
+    void ArmRunawayGuard(mfd::client::LatestBatchPublisher& publisher, const std::size_t attemptLimit)
+    {
+        std::lock_guard lock(mutex_);
+        runawayPublisher_ = &publisher;
+        runawayAttemptLimit_ = attemptLimit;
+    }
+
+    /**
+     * @brief Send callback: records the batch, holds it if scripted, then reports the scripted result.
+     * @param batch Batch handed over by the publisher worker.
+     * @return The scripted transport result of this attempt.
+     */
+    bool Send(const mfd::CommandBatch& batch)
+    {
+        std::unique_lock lock(mutex_);
+        const std::size_t attempt = attempts_.size();
+        attempts_.push_back(batch);
+        const SendStep step = StepFor(attempt);
+        condition_.notify_all();
+        if (step.hold == SendHold::UntilReleased)
+        {
+            EXPECT_TRUE(condition_.wait_for(lock, kHeldSendGuard,
+                                            [this, attempt]() { return released_[attempt]; }));
+        }
+
+        mfd::client::LatestBatchPublisher* runawayPublisher =
+            attempts_.size() >= runawayAttemptLimit_ ? runawayPublisher_ : nullptr;
+        lock.unlock();
+        if (runawayPublisher != nullptr)
+        {
+            runawayPublisher->Stop();
+        }
+        return step.succeeds;
+    }
+
+    /**
+     * @brief Waits until attempt @p attempt has entered the send callback.
+     * @param attempt Zero-based attempt index.
+     * @return `false` when the attempt never started (the guard expired).
+     */
+    bool WaitUntilEntered(const std::size_t attempt)
+    {
+        std::unique_lock lock(mutex_);
+        return condition_.wait_for(lock, kHeldSendGuard, [this, attempt]() { return attempts_.size() > attempt; });
+    }
+
+    /**
+     * @brief Lets the held attempt @p attempt return its scripted result.
+     * @param attempt Zero-based index of a scripted attempt.
+     */
+    void Release(const std::size_t attempt)
+    {
+        {
+            std::lock_guard lock(mutex_);
+            released_.at(attempt) = true;
+        }
+        condition_.notify_all();
+    }
+
+    /**
+     * @brief Returns a copy of every batch handed to the transport, in attempt order.
+     * @return Recorded attempts.
+     */
+    std::vector<mfd::CommandBatch> Attempts()
+    {
+        std::lock_guard lock(mutex_);
+        return attempts_;
+    }
+
+private:
+    SendStep StepFor(const std::size_t attempt) const
+    {
+        if (attempt < steps_.size())
+        {
+            return steps_[attempt];
+        }
+        return SendStep {SendHold::Immediate, laterAttemptsSucceed_};
+    }
+
+    std::mutex mutex_;
+    std::condition_variable condition_;
+    const std::vector<SendStep> steps_;
+    std::vector<bool> released_;
+    const bool laterAttemptsSucceed_;
+    std::vector<mfd::CommandBatch> attempts_;
+    mfd::client::LatestBatchPublisher* runawayPublisher_ = nullptr;
+    std::size_t runawayAttemptLimit_ = 0U;
+};
+
+constexpr const char* kScriptedTransportError = "scripted transport failure";
+
+mfd::CommandBatch LastAttempt(ScriptedTransport& transport)
+{
+    const std::vector<mfd::CommandBatch> attempts = transport.Attempts();
+    EXPECT_FALSE(attempts.empty());
+    return attempts.empty() ? mfd::CommandBatch {} : attempts.back();
+}
+
+std::string ScriptedTransportError()
+{
+    return kScriptedTransportError;
+}
+
+mfd::CommandBatch MakeVisibilityBatch(const std::uint32_t sequence, const std::string& reticle, const bool visible)
+{
+    mfd::CommandBatch batch = MakeBatch(sequence);
+    mfd::ReticlePatch patch;
+    patch.visible = visible;
+    batch.commands.emplace_back(mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"HUD", reticle}, patch});
+    return batch;
+}
+
+// Reticle names of the static updates of `batch`, in command order: compared with the
+// submitted names, it shows that no undelivered command was lost or reordered.
+std::vector<std::string> StaticReticleNames(const mfd::CommandBatch& batch)
+{
+    std::vector<std::string> names;
+    names.reserve(batch.commands.size());
+    for (const mfd::UserCommand& command : batch.commands)
+    {
+        const auto* update = std::get_if<mfd::UpdateReticleCommand>(&command);
+        if (update != nullptr)
+        {
+            names.push_back(update->target.reticle);
+        }
+    }
+    return names;
+}
+
+// Mirrors the publisher's limit on queued plus in-flight widget commands.
+constexpr std::size_t kWidgetQueueLimit = 4096U;
+
+mfd::CommandBatch MakeWidgetBatch(const std::uint32_t sequence, const std::size_t widgetCommands)
+{
+    mfd::CommandBatch batch = MakeBatch(sequence);
+    batch.commands.reserve(widgetCommands);
+    mfd::api1::UpdateWidgetCommand widget;
+    widget.target = {"nav", "Toggle"};
+    widget.patch.checked = true;
+    for (std::size_t index = 0U; index < widgetCommands; ++index)
+    {
+        batch.commands.emplace_back(widget);
+    }
+    return batch;
+}
+
+std::size_t CountWidgetCommands(const mfd::CommandBatch& batch)
+{
+    std::size_t count = 0U;
+    for (const mfd::UserCommand& command : batch.commands)
+    {
+        if (std::holds_alternative<mfd::api1::UpdateWidgetCommand>(command))
+        {
+            ++count;
+        }
+    }
+    return count;
+}
+
+// Fills the widget queue during an outage: four accepted 1000-command batches, one failed
+// attempt each, so 4000 widget commands stay pending behind a blocked retry.
+void FillWidgetQueueDuringOutage(mfd::client::LatestBatchPublisher& publisher, ScriptedTransport& transport)
+{
+    for (std::uint32_t sequence = 1U; sequence <= 4U; ++sequence)
+    {
+        EXPECT_TRUE(publisher.SubmitLatest(MakeWidgetBatch(sequence, 1000U)));
+        publisher.Flush();
+    }
+    EXPECT_EQ(transport.Attempts().size(), 4U);
+    EXPECT_EQ(CountWidgetCommands(transport.Attempts().back()), 4000U);
+}
+
+// F02: Stop() and Flush() race with the retry that a submission made during a failed send
+// schedules. Stop must drop the retried batch, release Flush, and allow no further attempt.
+void CheckStopDuringRetryOfConcurrentSubmission()
+{
+    PublisherShutdownDeadline deadline;
+    ScriptedTransport transport({SendStep {SendHold::UntilReleased, false}, SendStep {SendHold::UntilReleased, false}},
+                                false);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); }, ScriptedTransportError);
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
+
+    EXPECT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(1U, "a", true)));
+    EXPECT_TRUE(transport.WaitUntilEntered(0U));
+    EXPECT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(2U, "b", false)));
+    transport.Release(0U);
+    EXPECT_TRUE(transport.WaitUntilEntered(1U));
+
+    std::thread flusher([&publisher]() { publisher.Flush(); });
+    std::thread stopper([&publisher]() { publisher.Stop(); });
+    EXPECT_TRUE(WaitUntilStopRequested(publisher));
+    EXPECT_FALSE(publisher.SubmitLatest(MakeVisibilityBatch(3U, "c", true)));
+    transport.Release(1U);
+    stopper.join();
+    flusher.join();
+    publisher.Flush();
+
+    const std::vector<mfd::CommandBatch> attempts = transport.Attempts();
+    ASSERT_EQ(attempts.size(), 2U);
+    EXPECT_EQ(StaticReticleNames(attempts[1]), (std::vector<std::string> {"a", "b"}));
+    // The failed retry reports its transport error after the rejected submission.
+    EXPECT_EQ(publisher.LastError(), kScriptedTransportError);
+    EXPECT_FALSE(publisher.IsReady());
 }
 
 void ExitWithShutdownTestResult()
@@ -622,8 +905,7 @@ TEST(LatestBatchPublisherTests, ConcurrentBuildersPreserveUndeliveredDeltas)
             if (publisher.SubmitLatest([&built, index]()
             {
                 ++built;
-                const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-                while (built.load() < 2U && std::chrono::steady_clock::now() < deadline)
+                for (std::size_t iteration = 0U; built.load() < 2U && iteration < kSpinIterationLimit; ++iteration)
                 {
                     std::this_thread::yield();
                 }
@@ -2104,12 +2386,10 @@ TEST(LatestBatchPublisherTests, DoesNotInvokeBatchBuilderAfterStop)
 
 TEST(LatestBatchPublisherTests, DynamicStreamControlsSurviveBulkDeltasAndRepeatedRetries)
 {
-    mfd::CommandBatch attempted;
-    mfd::client::LatestBatchPublisher publisher([&attempted](const mfd::CommandBatch& batch)
-    {
-        attempted = batch;
-        return false;
-    });
+    ScriptedTransport transport({}, false);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); });
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
     mfd::UpsertDynamicReticlesCommand bulk;
     bulk.page = "HUD";
     bulk.templateId = "camera";
@@ -2140,6 +2420,7 @@ TEST(LatestBatchPublisherTests, DynamicStreamControlsSurviveBulkDeltasAndRepeate
         ASSERT_TRUE(publisher.SubmitLatest(std::move(batch)));
         publisher.Flush();
     }
+    const mfd::CommandBatch attempted = LastAttempt(transport);
     ASSERT_EQ(attempted.commands.size(), 2U);
     const auto* controls = std::get_if<mfd::UpsertDynamicReticleCommand>(&attempted.commands.front());
     ASSERT_NE(controls, nullptr);
@@ -2155,12 +2436,10 @@ TEST(LatestBatchPublisherTests, DynamicStreamControlsSurviveBulkDeltasAndRepeate
 
 TEST(LatestBatchPublisherTests, DynamicStreamNameAndIdControlsKeepChronologicalOrder)
 {
-    mfd::CommandBatch attempted;
-    mfd::client::LatestBatchPublisher publisher([&attempted](const mfd::CommandBatch& batch)
-    {
-        attempted = batch;
-        return false;
-    });
+    ScriptedTransport transport({}, false);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); });
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
     mfd::UpsertDynamicReticleCommand update;
     update.target = {"HUD", "camera1"};
     update.templateId = "camera";
@@ -2178,6 +2457,7 @@ TEST(LatestBatchPublisherTests, DynamicStreamNameAndIdControlsKeepChronologicalO
     batch.commands.push_back(update);
     ASSERT_TRUE(publisher.SubmitLatest(std::move(batch)));
     publisher.Flush();
+    const mfd::CommandBatch attempted = LastAttempt(transport);
     ASSERT_EQ(attempted.commands.size(), 3U);
     const auto& stopped = std::get<mfd::UpsertDynamicReticleCommand>(attempted.commands[0]);
     const auto& resumed = std::get<mfd::UpsertDynamicReticleCommand>(attempted.commands[1]);
@@ -2190,12 +2470,10 @@ TEST(LatestBatchPublisherTests, DynamicStreamControlsDoNotCrossRemoveRecreateOrT
 {
     for (const bool removeBeforeRecreate : {false, true})
     {
-        mfd::CommandBatch attempted;
-        mfd::client::LatestBatchPublisher publisher([&attempted](const mfd::CommandBatch& batch)
-        {
-            attempted = batch;
-            return false;
-        });
+        ScriptedTransport transport({}, false);
+        mfd::client::LatestBatchPublisher publisher(
+            [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); });
+        transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
         mfd::UpsertDynamicReticleCommand update;
         update.target = {"HUD", "camera1"};
         update.templateId = "camera";
@@ -2214,6 +2492,7 @@ TEST(LatestBatchPublisherTests, DynamicStreamControlsDoNotCrossRemoveRecreateOrT
         batch.commands.push_back(update);
         ASSERT_TRUE(publisher.SubmitLatest(std::move(batch)));
         publisher.Flush();
+        const mfd::CommandBatch attempted = LastAttempt(transport);
         ASSERT_EQ(attempted.commands.size(), removeBeforeRecreate ? 2U : 1U);
         const auto& recreated = std::get<mfd::UpsertDynamicReticleCommand>(attempted.commands.back());
         EXPECT_TRUE(recreated.patch.primitivePatchesById.empty());
@@ -2269,14 +2548,14 @@ TEST(LatestBatchPublisherTests, RetriesFailedBatchWithNextSubmission)
  */
 TEST(LatestBatchPublisherTests, TurnsSendFailureIntoDefaultErrorWhenNoErrorCallbackIsProvided)
 {
+    ScriptedTransport transport({}, false);
     mfd::client::LatestBatchPublisher publisher(
-        [](const mfd::CommandBatch&)
-        {
-            return false;
-        });
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); });
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
 
     ASSERT_TRUE(publisher.SubmitLatest(MakeBatch(13U)));
     publisher.Flush();
+    EXPECT_EQ(transport.Attempts().size(), 1U);
 
     EXPECT_EQ(publisher.LastError(), "Unable to send the latest command batch");
 }
@@ -2286,15 +2565,18 @@ TEST(LatestBatchPublisherTests, TurnsSendFailureIntoDefaultErrorWhenNoErrorCallb
  */
 TEST(LatestBatchPublisherTests, CapturesThrownExceptionsFromSendCallback)
 {
+    ScriptedTransport transport({}, false);
     mfd::client::LatestBatchPublisher publisher(
-        [](const mfd::CommandBatch&)
+        [&transport](const mfd::CommandBatch& batch) -> bool
         {
+            transport.Send(batch); // Counts the attempt and applies the runaway guard.
             throw std::runtime_error("simulated send crash");
-            return true;
         });
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
 
     ASSERT_TRUE(publisher.SubmitLatest(MakeBatch(55U)));
     publisher.Flush();
+    EXPECT_EQ(transport.Attempts().size(), 1U);
 
     EXPECT_EQ(publisher.LastError(), "simulated send crash");
 }
@@ -2524,4 +2806,281 @@ TEST(LatestBatchPublisherTests, PreservesWidgetCommandsAfterPendingResetAndDrops
     ASSERT_NE(second, nullptr);
     EXPECT_EQ(first->patch.checked, false);
     EXPECT_EQ(second->patch.checked, true);
+}
+
+/**
+ * @brief F02: a batch submitted while a failing send is in flight is retried without a later submission.
+ */
+TEST(LatestBatchPublisherTests, FailedSendRetriesBatchSubmittedDuringItWithoutLaterSubmission)
+{
+    ScriptedTransport transport({SendStep {SendHold::UntilReleased, false}}, true);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); }, ScriptedTransportError);
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
+
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(1U, "a", true)));
+    ASSERT_TRUE(transport.WaitUntilEntered(0U));
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(2U, "b", false)));
+    transport.Release(0U);
+    publisher.Flush();
+
+    // Flush() waits for the retry: the merged batch was sendable when the failure was recorded.
+    const std::vector<mfd::CommandBatch> attempts = transport.Attempts();
+    ASSERT_EQ(attempts.size(), 2U);
+    EXPECT_EQ(attempts[1].sequence, 2U);
+    ASSERT_EQ(StaticReticleNames(attempts[1]), (std::vector<std::string> {"a", "b"}));
+    EXPECT_EQ(FindStaticReticleUpdate(attempts[1], "HUD", "a")->patch.visible, std::optional<bool> {true});
+    EXPECT_EQ(FindStaticReticleUpdate(attempts[1], "HUD", "b")->patch.visible, std::optional<bool> {false});
+    EXPECT_TRUE(publisher.LastError().empty());
+}
+
+/**
+ * @brief F02: Flush() called while the failing send is in flight returns only after the retry.
+ */
+TEST(LatestBatchPublisherTests, FlushConcurrentWithSubmissionDuringFailedSendWaitsForRetry)
+{
+    ScriptedTransport transport({SendStep {SendHold::UntilReleased, false}}, true);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); }, ScriptedTransportError);
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
+
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(1U, "a", true)));
+    ASSERT_TRUE(transport.WaitUntilEntered(0U));
+    // Flush cannot return before the held send ends, whenever this thread enters it.
+    std::thread flusher([&publisher]() { publisher.Flush(); });
+    const bool acceptedDuringSend = publisher.SubmitLatest(MakeVisibilityBatch(2U, "b", false));
+    transport.Release(0U);
+    flusher.join();
+
+    EXPECT_TRUE(acceptedDuringSend);
+    const std::vector<mfd::CommandBatch> attempts = transport.Attempts();
+    ASSERT_EQ(attempts.size(), 2U);
+    EXPECT_EQ(StaticReticleNames(attempts[1]), (std::vector<std::string> {"a", "b"}));
+    EXPECT_TRUE(publisher.LastError().empty());
+}
+
+/**
+ * @brief F02: each failed retry is retried again only when a submission arrived during it.
+ */
+TEST(LatestBatchPublisherTests, FailedRetriesKeepEveryUndeliveredCommandInSubmissionOrder)
+{
+    ScriptedTransport transport(
+        {SendStep {SendHold::UntilReleased, false}, SendStep {SendHold::UntilReleased, false}}, true);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); }, ScriptedTransportError);
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
+
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(1U, "a", true)));
+    ASSERT_TRUE(transport.WaitUntilEntered(0U));
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(2U, "b", false)));
+    transport.Release(0U);
+    ASSERT_TRUE(transport.WaitUntilEntered(1U));
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(3U, "c", true)));
+    transport.Release(1U);
+    publisher.Flush();
+
+    const std::vector<mfd::CommandBatch> attempts = transport.Attempts();
+    ASSERT_EQ(attempts.size(), 3U);
+    EXPECT_EQ(StaticReticleNames(attempts[0]), (std::vector<std::string> {"a"}));
+    EXPECT_EQ(StaticReticleNames(attempts[1]), (std::vector<std::string> {"a", "b"}));
+    EXPECT_EQ(StaticReticleNames(attempts[2]), (std::vector<std::string> {"a", "b", "c"}));
+    EXPECT_EQ(attempts[2].sequence, 3U);
+    EXPECT_TRUE(publisher.LastError().empty());
+}
+
+/**
+ * @brief F02: a persistent failure costs at most one attempt per accepted submission, never a busy loop.
+ */
+TEST(LatestBatchPublisherTests, PersistentFailureAttemptsAtMostOncePerSubmission)
+{
+    ScriptedTransport transport({SendStep {SendHold::UntilReleased, false}}, false);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); }, ScriptedTransportError);
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
+
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(1U, "a", true)));
+    ASSERT_TRUE(transport.WaitUntilEntered(0U));
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(2U, "b", false)));
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(3U, "c", true)));
+    transport.Release(0U);
+    publisher.Flush();
+    // Two submissions during the send coalesce into one retry; its failure blocks.
+    EXPECT_EQ(transport.Attempts().size(), 2U);
+    publisher.Flush();
+    EXPECT_EQ(transport.Attempts().size(), 2U);
+    EXPECT_TRUE(publisher.IsReady());
+    EXPECT_EQ(publisher.LastError(), kScriptedTransportError);
+
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(4U, "d", false)));
+    publisher.Flush();
+    publisher.Flush();
+
+    const std::vector<mfd::CommandBatch> attempts = transport.Attempts();
+    ASSERT_EQ(attempts.size(), 3U);
+    EXPECT_EQ(StaticReticleNames(attempts[1]), (std::vector<std::string> {"a", "b", "c"}));
+    EXPECT_EQ(StaticReticleNames(attempts[2]), (std::vector<std::string> {"a", "b", "c", "d"}));
+    EXPECT_TRUE(publisher.IsReady());
+    EXPECT_EQ(publisher.LastError(), kScriptedTransportError);
+}
+
+TEST(LatestBatchPublisherShutdownDeathTest, StopDuringRetryOfConcurrentSubmissionDropsIt)
+{
+    EXPECT_EXIT({ CheckStopDuringRetryOfConcurrentSubmission(); ExitWithShutdownTestResult(); },
+                testing::ExitedWithCode(EXIT_SUCCESS), "");
+}
+
+/**
+ * @brief R4A-01: a failing send callback that submits on every attempt does not start a retry loop.
+ *
+ * The callback runs on the worker thread: its submission is kept and merged, but it does not
+ * count as a batch accepted during the send, so the failure blocks until an external submission.
+ */
+TEST(LatestBatchPublisherTests, SubmissionFromFailingSendCallbackDoesNotLoopAndIsKept)
+{
+    ScriptedTransport transport({}, false);
+    mfd::client::LatestBatchPublisher* callbackPublisher = nullptr;
+    std::uint32_t callbackSequence = 100U;
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport, &callbackPublisher, &callbackSequence](const mfd::CommandBatch& batch)
+        {
+            ++callbackSequence;
+            EXPECT_TRUE(callbackPublisher->SubmitLatest(
+                MakeVisibilityBatch(callbackSequence, "cb" + std::to_string(callbackSequence), true)));
+            return transport.Send(batch);
+        },
+        ScriptedTransportError);
+    callbackPublisher = &publisher;
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
+
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(1U, "a", true)));
+    publisher.Flush();
+    EXPECT_EQ(transport.Attempts().size(), 1U);
+    EXPECT_TRUE(publisher.IsReady());
+
+    // The next external submission retries everything, the callback's submission included.
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(2U, "b", false)));
+    publisher.Flush();
+
+    const std::vector<mfd::CommandBatch> attempts = transport.Attempts();
+    ASSERT_EQ(attempts.size(), 2U);
+    EXPECT_EQ(StaticReticleNames(attempts[1]), (std::vector<std::string> {"a", "cb101", "b"}));
+    EXPECT_TRUE(publisher.IsReady());
+    EXPECT_EQ(publisher.LastError(), kScriptedTransportError);
+}
+
+/**
+ * @brief R4A-01: the error callback also runs on the worker thread; its submission does not loop either.
+ */
+TEST(LatestBatchPublisherTests, SubmissionFromErrorCallbackDoesNotLoopAndIsKept)
+{
+    ScriptedTransport transport({}, false);
+    mfd::client::LatestBatchPublisher* callbackPublisher = nullptr;
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); },
+        [&callbackPublisher]()
+        {
+            EXPECT_TRUE(callbackPublisher->SubmitLatest(MakeVisibilityBatch(50U, "fromError", true)));
+            return ScriptedTransportError();
+        });
+    callbackPublisher = &publisher;
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
+
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(1U, "a", true)));
+    publisher.Flush();
+    EXPECT_EQ(transport.Attempts().size(), 1U);
+
+    ASSERT_TRUE(publisher.SubmitLatest(MakeVisibilityBatch(2U, "b", false)));
+    publisher.Flush();
+
+    const std::vector<mfd::CommandBatch> attempts = transport.Attempts();
+    ASSERT_EQ(attempts.size(), 2U);
+    EXPECT_EQ(StaticReticleNames(attempts[1]), (std::vector<std::string> {"a", "fromError", "b"}));
+    EXPECT_TRUE(publisher.IsReady());
+}
+
+/**
+ * @brief R4D-01: a submission refused by the widget limit wakes the blocked retry, so sending resumes after an outage.
+ */
+TEST(LatestBatchPublisherTests, WidgetQueueRefusalRetriesBlockedBatchAfterTransportRecovers)
+{
+    ScriptedTransport transport({SendStep {SendHold::Immediate, false}, SendStep {SendHold::Immediate, false},
+                                 SendStep {SendHold::Immediate, false}, SendStep {SendHold::Immediate, false}},
+                                true);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); }, ScriptedTransportError);
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
+    FillWidgetQueueDuringOutage(publisher, transport);
+
+    // The transport has recovered. The refusal still wakes the retry of the 4000 pending commands.
+    // LastError() is not read here: the woken retry may already have cleared the refusal text.
+    EXPECT_FALSE(publisher.SubmitLatest(MakeWidgetBatch(5U, 200U)));
+    publisher.Flush();
+    ASSERT_EQ(transport.Attempts().size(), 5U);
+    EXPECT_EQ(CountWidgetCommands(transport.Attempts().back()), 4000U);
+    EXPECT_TRUE(publisher.LastError().empty());
+
+    // The queue is empty again: the caller's retry of the refused batch is accepted and sent.
+    ASSERT_TRUE(publisher.SubmitLatest(MakeWidgetBatch(5U, 200U)));
+    publisher.Flush();
+    const std::vector<mfd::CommandBatch> attempts = transport.Attempts();
+    ASSERT_EQ(attempts.size(), 6U);
+    EXPECT_EQ(CountWidgetCommands(attempts.back()), 200U);
+    EXPECT_EQ(attempts.back().sequence, 5U);
+}
+
+/**
+ * @brief R4D-01: during a persistent outage, a refusal costs at most one attempt and keeps the pending commands.
+ */
+TEST(LatestBatchPublisherTests, WidgetQueueRefusalDuringPersistentFailureCostsOneAttemptEach)
+{
+    ScriptedTransport transport({}, false);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); }, ScriptedTransportError);
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
+    FillWidgetQueueDuringOutage(publisher, transport);
+
+    for (std::uint32_t sequence = 5U; sequence <= 7U; ++sequence)
+    {
+        EXPECT_FALSE(publisher.SubmitLatest(MakeWidgetBatch(sequence, kWidgetQueueLimit)));
+        publisher.Flush();
+        publisher.Flush();
+    }
+
+    const std::vector<mfd::CommandBatch> attempts = transport.Attempts();
+    ASSERT_EQ(attempts.size(), 7U);
+    EXPECT_EQ(CountWidgetCommands(attempts.back()), 4000U);
+    EXPECT_EQ(attempts.back().sequence, 4U);
+    EXPECT_TRUE(publisher.IsReady());
+    EXPECT_EQ(publisher.LastError(), kScriptedTransportError);
+}
+
+/**
+ * @brief R4D-01: a send callback whose submissions are refused by the full queue cannot start a retry loop.
+ */
+TEST(LatestBatchPublisherTests, WidgetQueueRefusalFromSendCallbackDoesNotLoop)
+{
+    ScriptedTransport transport({}, false);
+    mfd::client::LatestBatchPublisher* callbackPublisher = nullptr;
+    std::size_t callbackRefusals = 0U;
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport, &callbackPublisher, &callbackRefusals](const mfd::CommandBatch& batch)
+        {
+            if (!callbackPublisher->SubmitLatest(MakeWidgetBatch(100U, kWidgetQueueLimit)))
+            {
+                ++callbackRefusals;
+            }
+            return transport.Send(batch);
+        },
+        ScriptedTransportError);
+    callbackPublisher = &publisher;
+    transport.ArmRunawayGuard(publisher, kRunawayAttemptLimit);
+    FillWidgetQueueDuringOutage(publisher, transport);
+
+    EXPECT_FALSE(publisher.SubmitLatest(MakeWidgetBatch(5U, 200U)));
+    publisher.Flush();
+
+    // One attempt for the external refusal; the callback's own refusals wake nothing.
+    EXPECT_EQ(transport.Attempts().size(), 5U);
+    EXPECT_EQ(callbackRefusals, 5U);
+    EXPECT_TRUE(publisher.IsReady());
 }

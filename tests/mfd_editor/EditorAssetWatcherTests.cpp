@@ -11,9 +11,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -22,6 +26,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <set>
 #include <string>
 #include <system_error>
@@ -174,11 +179,19 @@ public:
         holdReads_ = true;
     }
 
+    /** @brief Makes every content read wait until @ref ReleaseReads: the worker is then provably mid-sweep. */
+    void HoldContentReads()
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        holdContentReads_ = true;
+    }
+
     void ReleaseReads()
     {
         {
             const std::lock_guard<std::mutex> lock(mutex_);
             holdReads_ = false;
+            holdContentReads_ = false;
         }
         changed_.notify_all();
     }
@@ -227,9 +240,19 @@ public:
 
     [[nodiscard]] AssetFingerprint Fingerprint(const std::filesystem::path& file, const std::uintmax_t maxBytes)
     {
-        const std::lock_guard<std::mutex> lock(mutex_);
+        std::unique_lock<std::mutex> lock(mutex_);
         ++contentReads_;
+        ++contentReadsByFile_[file.generic_string()];
         callers_.insert(std::this_thread::get_id());
+        lastContentRead_ = file;
+        while (holdContentReads_)
+        {
+            ++heldReaders_;
+            changed_.notify_all();
+            changed_.wait(lock);
+            --heldReaders_;
+        }
+
         AssetFingerprint fingerprint;
         const auto found = files_.find(file.generic_string());
         if (found == files_.end() || !found->second.present || !found->second.readable)
@@ -287,6 +310,21 @@ public:
         return callers_.count(thread) != 0U;
     }
 
+    /** @brief Number of content reads of one file. */
+    [[nodiscard]] std::size_t ContentReadsOf(const std::filesystem::path& file)
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        const auto found = contentReadsByFile_.find(file.generic_string());
+        return found == contentReadsByFile_.end() ? 0U : found->second;
+    }
+
+    /** @brief File whose content was read last: the file a verification sweep has just passed. */
+    [[nodiscard]] std::filesystem::path LastContentRead()
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        return lastContentRead_;
+    }
+
 private:
     struct File
     {
@@ -305,7 +343,10 @@ private:
     std::size_t metadataReads_ = 0;
     std::size_t contentReads_ = 0;
     std::size_t heldReaders_ = 0;
+    std::map<std::string, std::size_t> contentReadsByFile_;
+    std::filesystem::path lastContentRead_;
     bool holdReads_ = false;
+    bool holdContentReads_ = false;
 };
 
 /** @brief Probe reading a FakeDisk that the test owns and outlives. */
@@ -523,10 +564,32 @@ TEST(EditorAssetWatcherTests, RewatchingAfterAnEditorSaveAdoptsTheNewContent)
     WatchAndSettle(watcher, {file});
     const std::filesystem::file_time_type baseline = std::filesystem::last_write_time(file);
 
+    // The editor hands over the revision of the bytes it wrote, as every Save does; without it the watcher
+    // keeps its own reference for a path it already watches.
+    const char* const saved = "{\"name\":\"Sonar\"}";
+    WriteFile(file, saved);
+    std::filesystem::last_write_time(file, baseline);
+    watcher.Watch({file}, {{file, mfd::MakeAssetFileRevision(saved, baseline)}});
+    Settle(watcher);
+
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherTests, RewatchingWithoutARevisionKeepsTheReferenceAndReportsTheEdit)
+{
+    ScopedTempDir temp;
+    const std::filesystem::path file = WriteFile(temp.Path() / "image.png", "{\"name\":\"Radar\"}");
+
+    editor::EditorAssetWatcher watcher;
+    WatchAndSettle(watcher, {file});
+    const std::filesystem::file_time_type baseline = std::filesystem::last_write_time(file);
+
+    // Not written by the editor (an image, for example): an edit made before the re-arm is still an edit.
     WriteFile(file, "{\"name\":\"Sonar\"}");
     std::filesystem::last_write_time(file, baseline);
     WatchAndSettle(watcher, {file});
 
+    EXPECT_TRUE(PollAfterCycle(watcher));
     EXPECT_FALSE(PollAfterCycle(watcher));
 }
 
@@ -739,29 +802,34 @@ TEST(AssetFileSurveillanceTests, LargeCollectionIsCoveredRoundRobinWithinTheCycl
     surveillance.Rearm(NormalizeWatchedFiles(WriteCollection(disk, fileCount, fileBytes)));
 
     AssetScanBudget budget;
-    budget.maxFiles = 64U;
+    budget.maxMetadataReads = 64U;
+    budget.maxFingerprintFiles = 16U;
     budget.maxFingerprintBytes = 16U * fileBytes;
     constexpr std::size_t metadataSweepCycles = 16U;    // ceil(1000 / 64)
     constexpr std::size_t fingerprintSweepCycles = 63U; // ceil(1000 / 16)
+    // Baselines have their own allowance (at least one 4 MiB file), verification its credit.
+    const std::uintmax_t cycleCap =
+        kMaxFingerprintedAssetBytes + budget.maxFingerprintBytes + kMaxFingerprintedAssetBytes;
 
+    // The files have no revision: the metadata sweep baselines 64 of them per cycle, metadata and content.
     std::size_t baselineCycles = 0;
     while (surveillance.BaselinePending() && baselineCycles < fingerprintSweepCycles)
     {
         const AssetScanReport report = surveillance.RunCycle(budget, kNeverInterrupted);
         EXPECT_FALSE(report.changed);
-        EXPECT_LE(report.metadataReads, budget.maxFiles);
-        EXPECT_LE(report.filesFingerprinted, budget.maxFiles);
-        EXPECT_LE(report.bytesFingerprinted, budget.maxFingerprintBytes);
+        EXPECT_LE(report.metadataReads, budget.maxMetadataReads);
+        EXPECT_LE(report.filesFingerprinted, budget.maxMetadataReads + budget.maxFingerprintFiles);
+        EXPECT_LE(report.bytesFingerprinted, cycleCap);
         ++baselineCycles;
     }
     EXPECT_FALSE(surveillance.BaselinePending());
-    EXPECT_EQ(baselineCycles, fingerprintSweepCycles);
+    EXPECT_EQ(baselineCycles, metadataSweepCycles);
 
     // A steady state cycle costs the same bounded work whatever the collection size.
     const std::size_t metadataBefore = disk.MetadataReads();
     const std::size_t contentBefore = disk.ContentReads();
     EXPECT_FALSE(surveillance.RunCycle(budget, kNeverInterrupted).changed);
-    EXPECT_EQ(disk.MetadataReads() - metadataBefore, budget.maxFiles);
+    EXPECT_EQ(disk.MetadataReads() - metadataBefore, budget.maxMetadataReads);
     EXPECT_EQ(disk.ContentReads() - contentBefore, 16U);
 
     // Every file is still reached: metadata within one metadata sweep, content within one content sweep.
@@ -772,7 +840,7 @@ TEST(AssetFileSurveillanceTests, LargeCollectionIsCoveredRoundRobinWithinTheCycl
     EXPECT_EQ(CountChangedCycles(surveillance, budget, fingerprintSweepCycles), 0U);
 }
 
-TEST(AssetFileSurveillanceTests, OneLargeFileIsAlwaysAllowedSoItCannotStarve)
+TEST(AssetFileSurveillanceTests, LargeFileWaitsForCreditButCannotStarve)
 {
     FakeDisk disk;
     FakeProbe probe(disk);
@@ -783,20 +851,75 @@ TEST(AssetFileSurveillanceTests, OneLargeFileIsAlwaysAllowedSoItCannotStarve)
     AssetFileSurveillance surveillance(probe);
     surveillance.Rearm(NormalizeWatchedFiles({large, small}));
 
+    // The baseline allowance covers one file of the largest size per cycle: the small file is baselined in
+    // the second cycle. Verification gets a quarter of the largest file per cycle: the large file waits up
+    // to four cycles for its credit.
     AssetScanBudget budget;
-    budget.maxFingerprintBytes = 1024U;
-    EXPECT_EQ(CompleteBaseline(surveillance, budget, 4U), 2U);
+    budget.maxFingerprintBytes = kMaxFingerprintedAssetBytes / 4U;
+    const std::uintmax_t cycleCap = budget.maxFingerprintBytes + kMaxFingerprintedAssetBytes;
+    EXPECT_EQ(CompleteBaseline(surveillance, budget, 8U), 2U);
 
     disk.WriteKeepingTimestamp(large, std::string(static_cast<std::size_t>(kMaxFingerprintedAssetBytes), 'b'));
-    disk.WriteKeepingTimestamp(small, "[]");
-    std::size_t changedCycles = 0;
-    for (int cycle = 0; cycle < 4; ++cycle)
+    std::size_t cycles = 0;
+    bool reported = false;
+    while (!reported && cycles < 6U)
     {
         const AssetScanReport report = surveillance.RunCycle(budget, kNeverInterrupted);
-        EXPECT_LE(report.bytesFingerprinted, kMaxFingerprintedAssetBytes);
-        changedCycles += report.changed ? 1U : 0U;
+        EXPECT_LE(report.bytesFingerprinted, cycleCap);
+        reported = report.changed;
+        ++cycles;
     }
-    EXPECT_EQ(changedCycles, 2U);
+    EXPECT_TRUE(reported) << "the large file starved";
+
+    disk.WriteKeepingTimestamp(small, "[]");
+    EXPECT_EQ(CountChangedCycles(surveillance, budget, 6U), 1U) << "the small file starved behind the large one";
+}
+
+TEST(AssetFileSurveillanceTests, ContentReadsAverageAtMostTheByteBudgetPerCycle)
+{
+    // Image-sized files that each exceed the per-cycle byte budget, armed as after a load.
+    FakeDisk disk;
+    FakeProbe probe(disk);
+    std::vector<std::filesystem::path> files;
+    for (std::size_t index = 0; index < 8U; ++index)
+    {
+        files.push_back(NumberedFile(index));
+        disk.Write(files.back(), std::string(3U * 1024U * 1024U, 'a'));
+    }
+    files = NormalizeWatchedFiles(std::move(files));
+    mfd::AssetFileRevisions revisions;
+    for (const std::filesystem::path& file : files)
+    {
+        revisions.emplace(file, disk.Revision(file));
+    }
+    AssetFileSurveillance surveillance(probe);
+    std::vector<std::filesystem::path> armed = files;
+    surveillance.Rearm(std::move(armed), revisions);
+
+    const AssetScanBudget budget;
+    constexpr std::size_t cycles = 60U;
+    std::uintmax_t total = 0;
+    for (std::size_t cycle = 0; cycle < cycles; ++cycle)
+    {
+        const AssetScanReport report = surveillance.RunCycle(budget, kNeverInterrupted);
+        EXPECT_FALSE(report.changed);
+        EXPECT_LE(report.bytesFingerprinted, budget.maxFingerprintBytes + kMaxFingerprintedAssetBytes);
+        total += report.bytesFingerprinted;
+    }
+
+    // The credit starts empty, so over any run of cycles no more than one budget per cycle is read.
+    EXPECT_LE(total, cycles * budget.maxFingerprintBytes);
+    EXPECT_GT(total, 0U);
+}
+
+TEST(AssetFileSurveillanceTests, DefaultBudgetIsTheDocumentedOne)
+{
+    // The handbook and EditorAssetSurveillance.h quote these numbers and the latency bound derived from them.
+    const AssetScanBudget budget;
+    EXPECT_EQ(budget.maxMetadataReads, 2048U);
+    EXPECT_EQ(budget.maxFingerprintFiles, 64U);
+    EXPECT_EQ(budget.maxFingerprintBytes, 512U * 1024U);
+    EXPECT_EQ(budget.maxBaselineBytes, kMaxFingerprintedAssetBytes);
 }
 
 TEST(AssetFileSurveillanceTests, ZeroBudgetStillMakesProgress)
@@ -806,10 +929,19 @@ TEST(AssetFileSurveillanceTests, ZeroBudgetStillMakesProgress)
     AssetFileSurveillance surveillance(probe);
     surveillance.Rearm(NormalizeWatchedFiles(WriteCollection(disk, 4U, 16U)));
 
+    // Values below one behave as one, and the baseline allowance never drops below one file of the
+    // largest size: one metadata read per cycle baselines the four files in four cycles.
     AssetScanBudget budget;
-    budget.maxFiles = 0U;
+    budget.maxMetadataReads = 0U;
+    budget.maxFingerprintFiles = 0U;
     budget.maxFingerprintBytes = 0U;
-    EXPECT_LE(CompleteBaseline(surveillance, budget, 16U), 8U);
+    budget.maxBaselineBytes = 0U;
+    EXPECT_EQ(CompleteBaseline(surveillance, budget, 16U), 4U);
+
+    // One byte of verification credit per cycle: a 16-byte file is compared every sixteen cycles, so one
+    // sweep of the four files takes 64 cycles.
+    disk.WriteKeepingTimestamp(NumberedFile(2U), std::string(16U, 'b'));
+    EXPECT_EQ(CountChangedCycles(surveillance, budget, 4U * 16U + 16U), 1U);
 }
 
 TEST(AssetFileSurveillanceTests, InterruptedCycleStopsBeforeTheNextFile)
@@ -1069,7 +1201,7 @@ TEST(EditorAssetWatcherTests, RearmingWhileTheBaselineIsPendingAdoptsOnlyTheLate
     FakeDisk disk;
     const std::vector<std::filesystem::path> files = WriteCollection(disk, 200U, 64U);
     AssetScanBudget budget;
-    budget.maxFiles = 8U;
+    budget.maxMetadataReads = 8U;
     editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), budget);
 
     // Two saves in a row: the second rearm lands while the first baseline is still being captured.
@@ -1104,9 +1236,11 @@ TEST(EditorAssetWatcherTests, ChangeNotCollectedBeforeAnEditorSaveIsDiscardedByT
     EXPECT_FALSE(watcher.DetectExternalChange());
     Settle(watcher);
 
-    // ...then the editor saves over it and re-arms: its own write must not come back as external.
+    // ...then the editor saves over it and re-arms with the revision of its write: its own write must not
+    // come back as external.
     disk.Write(file, "{\"saved\":true}");
-    WatchAndSettle(watcher, {file});
+    watcher.Watch({file}, {{file, disk.Revision(file)}});
+    Settle(watcher);
     EXPECT_FALSE(PollAfterCycle(watcher));
 }
 
@@ -1388,4 +1522,1066 @@ TEST(EditorAssetWatcherTests, DISABLED_AssetWatcherBenchmark)
     MeasureCollection(100U);
     MeasureCollection(500U);
     MeasureCollection(1000U);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Cost bounds of the surveillance on unchanged collections (F05). Scripted filesystem: 10,000 files cost
+// no disk. The real-disk CPU, byte and latency measurements are kept out of the test suite.
+// ---------------------------------------------------------------------------------------------------
+
+namespace
+{
+/** @brief Defaults documented in EditorAssetSurveillance.h and in the editor handbook. */
+constexpr std::size_t kDocumentedMetadataReads = 2048U;
+constexpr std::size_t kDocumentedFingerprintFiles = 64U;
+constexpr std::uintmax_t kDocumentedFingerprintBytes = 512U * 1024U;
+
+/** @brief Sizes of the JSON files of examples/: smallest, median, upper quartile and 90th percentile. */
+constexpr std::array<std::size_t, 4> kExampleAssetSizes {110U, 768U, 2048U, 10855U};
+
+std::size_t ExampleAssetSize(const std::size_t index)
+{
+    return kExampleAssetSizes[index % kExampleAssetSizes.size()];
+}
+
+/** @brief Fills the disk with @p count files of realistic sizes; returns them as the watcher keeps them. */
+std::vector<std::filesystem::path> WriteRealisticCollection(FakeDisk& disk, const std::size_t count)
+{
+    std::vector<std::filesystem::path> files;
+    files.reserve(count);
+    for (std::size_t index = 0; index < count; ++index)
+    {
+        files.push_back(NumberedFile(index));
+        disk.Write(files.back(), std::string(ExampleAssetSize(index), 'a'));
+    }
+
+    return NormalizeWatchedFiles(std::move(files));
+}
+
+std::uintmax_t RealisticCollectionBytes(const std::size_t count)
+{
+    std::uintmax_t bytes = 0;
+    for (std::size_t index = 0; index < count; ++index)
+    {
+        bytes += ExampleAssetSize(index);
+    }
+
+    return bytes;
+}
+
+/** @brief Revisions of every file, as an authoring load captures them. */
+mfd::AssetFileRevisions RevisionsOf(FakeDisk& disk, const std::vector<std::filesystem::path>& files)
+{
+    mfd::AssetFileRevisions revisions;
+    for (const std::filesystem::path& file : files)
+    {
+        revisions.emplace(file, disk.Revision(file));
+    }
+
+    return revisions;
+}
+
+std::size_t CeilDivide(const std::uintmax_t value, const std::uintmax_t divisor)
+{
+    return static_cast<std::size_t>((value + divisor - 1U) / divisor);
+}
+
+/** @brief Documented worst case, in cycles, for verifying again the content of every file. */
+std::size_t DocumentedVerificationBound(const std::size_t files, const std::uintmax_t bytes)
+{
+    return CeilDivide(files, kDocumentedFingerprintFiles) +
+           CeilDivide(bytes + kMaxFingerprintedAssetBytes, kDocumentedFingerprintBytes) + 3U;
+}
+
+/** @brief Runs cycles until one reports a change; returns how many ran, or `maxCycles + 1` if none did. */
+std::size_t CyclesUntilChange(AssetFileSurveillance& surveillance, const std::size_t maxCycles)
+{
+    for (std::size_t cycle = 1; cycle <= maxCycles; ++cycle)
+    {
+        if (surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed)
+        {
+            return cycle;
+        }
+    }
+
+    return maxCycles + 1U;
+}
+
+/** @brief Arms @p surveillance as after an authoring load: every file comes with its loaded revision. */
+void ArmLikeALoad(AssetFileSurveillance& surveillance, FakeDisk& disk, const std::vector<std::filesystem::path>& files)
+{
+    std::vector<std::filesystem::path> armed = files;
+    surveillance.Rearm(std::move(armed), RevisionsOf(disk, files));
+}
+
+class AssetSurveillanceCostTests : public ::testing::TestWithParam<std::size_t>
+{
+};
+} // namespace
+
+TEST_P(AssetSurveillanceCostTests, ArmingWithLoadedRevisionsNeedsOneBoundedCycle)
+{
+    const std::size_t count = GetParam();
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, count);
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    ArmLikeALoad(surveillance, disk, files);
+
+    // The loader already hashed every file: nothing is left to baseline, so no cycle runs back to back.
+    const AssetScanReport armed = surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted);
+    EXPECT_FALSE(armed.changed);
+    EXPECT_FALSE(surveillance.BaselinePending());
+    EXPECT_EQ(armed.metadataReads, (std::min)(count, kDocumentedMetadataReads));
+    EXPECT_LE(armed.filesFingerprinted, kDocumentedFingerprintFiles);
+}
+
+TEST_P(AssetSurveillanceCostTests, UnchangedCollectionCostsABoundedSteadyCycle)
+{
+    const std::size_t count = GetParam();
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, count);
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    ArmLikeALoad(surveillance, disk, files);
+
+    for (int cycle = 0; cycle < 20; ++cycle)
+    {
+        const AssetScanReport report = surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted);
+        EXPECT_FALSE(report.changed) << "cycle " << cycle;
+        EXPECT_EQ(report.metadataReads, (std::min)(count, kDocumentedMetadataReads)) << "cycle " << cycle;
+        EXPECT_EQ(report.filesFingerprinted, (std::min)(count, kDocumentedFingerprintFiles)) << "cycle " << cycle;
+        EXPECT_LE(report.bytesFingerprinted, kDocumentedFingerprintBytes) << "cycle " << cycle;
+    }
+}
+
+TEST_P(AssetSurveillanceCostTests, OrdinaryEditIsReportedWithinOneMetadataSweep)
+{
+    const std::size_t count = GetParam();
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, count);
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    ArmLikeALoad(surveillance, disk, files);
+    const std::size_t metadataSweep = CeilDivide(count, kDocumentedMetadataReads);
+
+    for (const std::size_t index : {std::size_t {0}, count / 2U, count - 1U})
+    {
+        disk.Write(files[index], "{\"edited\":true}");
+        EXPECT_LE(CyclesUntilChange(surveillance, metadataSweep), metadataSweep) << files[index];
+        EXPECT_EQ(CountChangedCycles(surveillance, AssetScanBudget {}, 2U), 0U) << files[index];
+    }
+}
+
+TEST_P(AssetSurveillanceCostTests, SameSizeEditWithRestoredTimestampIsReportedWithinTheDocumentedBound)
+{
+    const std::size_t count = GetParam();
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, count);
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    ArmLikeALoad(surveillance, disk, files);
+    const std::size_t bound = DocumentedVerificationBound(count, RealisticCollectionBytes(count));
+    EXPECT_FALSE(surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed);
+
+    // Worst case: the file the verification sweep has just passed is edited behind its back.
+    const std::filesystem::path justVerified = disk.LastContentRead();
+    ASSERT_FALSE(justVerified.empty());
+    const std::size_t size = disk.Revision(justVerified).size;
+    disk.WriteKeepingTimestamp(justVerified, std::string(static_cast<std::size_t>(size), 'b'));
+
+    const std::size_t cycles = CyclesUntilChange(surveillance, bound);
+    EXPECT_LE(cycles, bound) << "a same-size edit with a restored timestamp was not reported within the bound";
+    // These files are small: 64 of them fit in one cycle's credit, so the file budget sets the pace. One
+    // sweep after the edited file, plus the partial cycles at both ends.
+    EXPECT_LE(cycles, CeilDivide(count, kDocumentedFingerprintFiles) + 2U)
+        << "verification slower than 64 files a cycle";
+    EXPECT_EQ(CountChangedCycles(surveillance, AssetScanBudget {}, 3U), 0U);
+}
+
+TEST_P(AssetSurveillanceCostTests, RearmsBySavesDoNotRestartTheVerificationSweep)
+{
+    const std::size_t count = GetParam();
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, count);
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    mfd::AssetFileRevisions known = RevisionsOf(disk, files);
+    std::vector<std::filesystem::path> armed = files;
+    surveillance.Rearm(std::move(armed), known);
+    const std::size_t bound = DocumentedVerificationBound(count, RealisticCollectionBytes(count));
+
+    // An external tool edits the last file and restores its timestamp, while the editor keeps saving
+    // another file every eight cycles and re-arms with the revisions it holds, as a Save does. Eight
+    // cycles verify 512 files: fewer than one sweep of 1,000 or 10,000 files.
+    const std::filesystem::path& edited = files.back();
+    disk.WriteKeepingTimestamp(edited, std::string(ExampleAssetSize(count - 1U), 'b'));
+    std::size_t cycles = 0;
+    std::size_t changes = 0;
+    while (changes == 0U && cycles < bound)
+    {
+        if (cycles % 8U == 7U)
+        {
+            disk.Write(files.front(), "{\"saved\":" + std::to_string(cycles) + "}");
+            known[files.front()] = disk.Revision(files.front());
+            armed = files;
+            surveillance.Rearm(std::move(armed), known);
+        }
+        changes += surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed ? 1U : 0U;
+        ++cycles;
+    }
+
+    EXPECT_EQ(changes, 1U) << "the external edit was not reported within " << bound << " cycles of saves";
+    EXPECT_EQ(CountChangedCycles(surveillance, AssetScanBudget {}, 3U), 0U) << "the editor's saves were reported";
+}
+
+INSTANTIATE_TEST_SUITE_P(UnchangedCollections, AssetSurveillanceCostTests, ::testing::Values(100U, 1000U, 10000U));
+
+TEST(EditorAssetWatcherCostTests, ArmingALoadedProjectRunsNoBackToBackCycles)
+{
+    constexpr std::size_t count = 10000U;
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, count);
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+
+    watcher.Watch(files, RevisionsOf(disk, files));
+    Settle(watcher);
+
+    // One cycle ran for the arm, none after it: the loaded revisions need no baseline read.
+    EXPECT_EQ(disk.MetadataReads(), kDocumentedMetadataReads);
+    EXPECT_LE(disk.ContentReads(), kDocumentedFingerprintFiles);
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherCostTests, FilesWithoutRevisionsAreBaselinedOnceBeforeTheFirstPoll)
+{
+    constexpr std::size_t count = 1000U;
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, count);
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+
+    // Images and files the editor holds no revision of are baselined back to back, each read once. The
+    // cycle that completes the baseline goes on checking metadata, at most one sweep of it.
+    watcher.Watch(files);
+    Settle(watcher);
+    EXPECT_EQ(disk.ContentReads(), count);
+    EXPECT_LE(disk.MetadataReads(), 2U * count);
+
+    disk.WriteKeepingTimestamp(files[count / 2U], std::string(ExampleAssetSize(count / 2U), 'b'));
+    const std::size_t bound = DocumentedVerificationBound(count, RealisticCollectionBytes(count));
+    bool detected = false;
+    for (std::size_t poll = 0; poll < bound && !detected; ++poll)
+    {
+        detected = PollAfterCycle(watcher);
+    }
+    EXPECT_TRUE(detected) << "the baseline taken before the first poll did not include the content";
+}
+
+TEST(EditorAssetWatcherCostTests, SaveDuringAVerificationSweepIsNotReportedAndTheSweepGoesOn)
+{
+    constexpr std::size_t count = 1000U;
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, count);
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+    mfd::AssetFileRevisions known;
+    RearmLikeTheEditor(watcher, known, RevisionsOf(disk, files), files, true);
+
+    // The worker is stopped inside a content read of a scheduled cycle when the editor saves.
+    disk.HoldContentReads();
+    EXPECT_FALSE(watcher.DetectExternalChange());
+    ASSERT_TRUE(disk.WaitForHeldRead());
+    disk.Write(files.front(), "{\"saved\":true}");
+    mfd::AssetFileRevisions captured {{files.front(), disk.Revision(files.front())}};
+    std::vector<std::filesystem::path> watched = MergeWatchedAssetRevisions(known, std::move(captured), files, false);
+    watcher.Watch(std::move(watched), known);
+    disk.ReleaseReads();
+    Settle(watcher);
+
+    EXPECT_FALSE(PollAfterCycle(watcher)) << "the editor's own save surfaced as an external change";
+    disk.WriteKeepingTimestamp(files.back(), std::string(ExampleAssetSize(count - 1U), 'b'));
+    const std::size_t bound = DocumentedVerificationBound(count, RealisticCollectionBytes(count));
+    std::size_t reports = 0;
+    for (std::size_t poll = 0; poll < bound; ++poll)
+    {
+        reports += PollAfterCycle(watcher) ? 1U : 0U;
+    }
+    EXPECT_EQ(reports, 1U);
+}
+
+TEST(EditorAssetWatcherCostTests, ShutdownDuringAVerificationSweepJoinsTheWorker)
+{
+    constexpr std::size_t count = 1000U;
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, count);
+    auto watcher = std::make_unique<editor::EditorAssetWatcher>(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+    watcher->Watch(files, RevisionsOf(disk, files));
+    Settle(*watcher);
+
+    disk.HoldContentReads();
+    EXPECT_FALSE(watcher->DetectExternalChange());
+    ASSERT_TRUE(disk.WaitForHeldRead());
+    const std::size_t metadataReadsAtHold = disk.MetadataReads();
+    const std::size_t contentReadsAtHold = disk.ContentReads();
+
+    // As in DestructionRacingACycleInProgressJoinsTheWorker, the read may be released before or after the
+    // destructor raises its stop flags; both orders must end with the worker joined.
+    std::promise<void> destroyed;
+    std::future<void> destroyedResult = destroyed.get_future();
+    std::thread shutdown(DestroyWatcher, std::move(watcher), std::move(destroyed));
+    disk.ReleaseReads();
+    const std::future_status status = destroyedResult.wait_for(kWorkerDeadline);
+    shutdown.join();
+
+    ASSERT_EQ(status, std::future_status::ready) << "the watcher destructor did not return";
+    // Whichever order, the cycle in flight ends within its own budget and no cycle starts after the stop:
+    // a new cycle would read metadata first.
+    EXPECT_EQ(disk.MetadataReads(), metadataReadsAtHold) << "a cycle ran after the watcher was stopped";
+    EXPECT_LT(disk.ContentReads() - contentReadsAtHold, kDocumentedFingerprintFiles);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Progress of the content verification whatever else spends filesystem work (review R4B-01, R4B-05).
+// ---------------------------------------------------------------------------------------------------
+
+namespace
+{
+/** @brief Writes @p bytes bytes at @p file and returns it. */
+std::filesystem::path WriteSized(FakeDisk& disk, const std::filesystem::path& file, const std::size_t bytes)
+{
+    disk.Write(file, std::string(bytes, 'a'));
+    return file;
+}
+
+/** @brief Total size of @p files on the fake disk. */
+std::uintmax_t BytesOf(FakeDisk& disk, const std::vector<std::filesystem::path>& files)
+{
+    std::uintmax_t bytes = 0;
+    for (const std::filesystem::path& file : files)
+    {
+        bytes += disk.Revision(file).size;
+    }
+
+    return bytes;
+}
+
+/**
+ * @brief Re-arms as a Save does: the saved file gets its new revision, every other known revision is kept,
+ * files without a revision are baselined again. Runs the back-to-back cycles the worker runs for them.
+ * @return Number of those cycles that reported a change.
+ */
+std::size_t SaveAndRearm(AssetFileSurveillance& surveillance, FakeDisk& disk, mfd::AssetFileRevisions& known,
+                         const std::vector<std::filesystem::path>& files, const std::filesystem::path& saved,
+                         const std::size_t serial)
+{
+    disk.Write(saved, "{\"save\":" + std::to_string(serial) + "}");
+    known[saved] = disk.Revision(saved);
+    std::vector<std::filesystem::path> armed = files;
+    surveillance.Rearm(std::move(armed), known);
+    std::size_t changes = 0;
+    // The arm cycle, then the back-to-back ones while a baseline is pending (bounded by the file count).
+    for (std::size_t cycle = 0; cycle <= files.size(); ++cycle)
+    {
+        changes += surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed ? 1U : 0U;
+        if (!surveillance.BaselinePending())
+        {
+            break;
+        }
+    }
+
+    return changes;
+}
+
+/**
+ * @brief Runs poll cycles, saving every @p savePeriod of them, until a change is reported.
+ * @return The poll cycles that ran; `maxPolls + 1` when nothing was reported. Arm and back-to-back cycles
+ * are not counted: the bound is checked against the poll cycles alone, which is stricter.
+ */
+std::size_t PollsUntilChangeWhileSaving(AssetFileSurveillance& surveillance, FakeDisk& disk,
+                                        mfd::AssetFileRevisions& known, const std::vector<std::filesystem::path>& files,
+                                        const std::filesystem::path& saved, const std::size_t savePeriod,
+                                        const std::size_t maxPolls, std::size_t& reports)
+{
+    for (std::size_t poll = 1; poll <= maxPolls; ++poll)
+    {
+        if (poll % savePeriod == 0U)
+        {
+            reports += SaveAndRearm(surveillance, disk, known, files, saved, poll);
+        }
+        if (surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed)
+        {
+            ++reports;
+            return poll;
+        }
+        if (reports > 0U)
+        {
+            return poll;
+        }
+    }
+
+    return maxPolls + 1U;
+}
+} // namespace
+
+TEST(AssetVerificationProgressTests, FrequentSavesWithAnImageKeepTheVerificationSweepMoving)
+{
+    // 200 JSON files, one 4 MiB image that never has a revision, 200 more JSON files: the edited file sits
+    // behind the image, which is re-baselined at every save.
+    for (const std::size_t savePeriod : {std::size_t {2}, std::size_t {3}, std::size_t {4}})
+    {
+        FakeDisk disk;
+        std::vector<std::filesystem::path> files;
+        mfd::AssetFileRevisions known;
+        for (std::size_t index = 0; index < 200U; ++index)
+        {
+            files.push_back(WriteSized(disk, "assets/a_" + std::to_string(1000U + index) + ".json", 768U));
+            files.push_back(WriteSized(disk, "assets/z_" + std::to_string(1000U + index) + ".json", 768U));
+        }
+        for (const std::filesystem::path& file : files)
+        {
+            known.emplace(file, disk.Revision(file));
+        }
+        files.push_back(WriteSized(disk, "assets/m_image.png", static_cast<std::size_t>(kMaxFingerprintedAssetBytes)));
+        files = NormalizeWatchedFiles(std::move(files));
+        const std::size_t bound = DocumentedVerificationBound(files.size(), BytesOf(disk, files));
+
+        FakeProbe probe(disk);
+        AssetFileSurveillance surveillance(probe);
+        const std::filesystem::path& saved = files.front();
+        SaveAndRearm(surveillance, disk, known, files, saved, 0U);
+        const std::filesystem::path& edited = files.back();
+        disk.WriteKeepingTimestamp(edited, std::string(768U, 'b'));
+
+        std::size_t reports = 0;
+        const std::size_t polls =
+            PollsUntilChangeWhileSaving(surveillance, disk, known, files, saved, savePeriod, 10U * bound, reports);
+        EXPECT_LE(polls, bound) << "save every " << savePeriod << " cycles: the edit behind the image was not "
+                                << "reported within the bound of " << bound << " cycles";
+        EXPECT_EQ(reports, 1U) << "save every " << savePeriod << " cycles";
+    }
+}
+
+TEST(AssetVerificationProgressTests, RandomizedSavesNeverDelayVerificationBeyondTheBound)
+{
+    std::mt19937 random(20261215U);
+    for (int trial = 0; trial < 12; ++trial)
+    {
+        FakeDisk disk;
+        const std::size_t count = std::uniform_int_distribution<std::size_t>(20U, 400U)(random);
+        const std::size_t savePeriod = std::uniform_int_distribution<std::size_t>(1U, 6U)(random);
+        std::vector<std::filesystem::path> files;
+        std::vector<std::filesystem::path> images;
+        mfd::AssetFileRevisions known;
+        for (std::size_t index = 0; index < count; ++index)
+        {
+            const std::filesystem::path file = "assets/f_" + std::to_string(10000U + index) + ".json";
+            const bool midSized = std::uniform_int_distribution<int>(0, 4)(random) == 0;
+            const std::size_t bytes =
+                midSized ? std::uniform_int_distribution<std::size_t>(8U * 1024U, 16U * 1024U)(random)
+                         : ExampleAssetSize(index);
+            files.push_back(WriteSized(disk, file, bytes));
+            known.emplace(file, disk.Revision(file));
+        }
+        const std::size_t imageCount = std::uniform_int_distribution<std::size_t>(0U, 2U)(random);
+        for (std::size_t index = 0; index < imageCount; ++index)
+        {
+            const std::size_t bytes = std::uniform_int_distribution<std::size_t>(
+                256U * 1024U, static_cast<std::size_t>(kMaxFingerprintedAssetBytes))(random);
+            const std::size_t position = std::uniform_int_distribution<std::size_t>(10000U, 10000U + count)(random);
+            files.push_back(WriteSized(disk, "assets/f_" + std::to_string(position) + "_image.png", bytes));
+        }
+        files = NormalizeWatchedFiles(std::move(files));
+        const std::size_t bound = DocumentedVerificationBound(files.size(), BytesOf(disk, files));
+
+        FakeProbe probe(disk);
+        AssetFileSurveillance surveillance(probe);
+        const std::filesystem::path saved = "assets/f_10000.json";
+        SaveAndRearm(surveillance, disk, known, files, saved, 0U);
+        const std::size_t warmUp = std::uniform_int_distribution<std::size_t>(0U, 20U)(random);
+        for (std::size_t cycle = 0; cycle < warmUp; ++cycle)
+        {
+            ASSERT_FALSE(surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed) << "trial " << trial;
+        }
+
+        // A JSON file other than the saved one; worst case when it is the one the sweep has just passed.
+        std::filesystem::path edited = disk.LastContentRead();
+        if (edited.empty() || edited == saved || edited.extension() != ".json")
+        {
+            const std::size_t index = std::uniform_int_distribution<std::size_t>(0U, count - 2U)(random);
+            edited = "assets/f_" + std::to_string(10001U + index) + ".json";
+        }
+        const std::size_t size = static_cast<std::size_t>(disk.Revision(edited).size);
+        disk.WriteKeepingTimestamp(edited, std::string(size, 'b'));
+
+        std::size_t reports = 0;
+        const std::size_t polls =
+            PollsUntilChangeWhileSaving(surveillance, disk, known, files, saved, savePeriod, 10U * bound, reports);
+        EXPECT_LE(polls, bound) << "trial " << trial << ": " << count << " files, " << imageCount
+                                << " images, save every " << savePeriod << " cycles";
+        EXPECT_EQ(reports, 1U) << "trial " << trial;
+    }
+}
+
+TEST(AssetVerificationProgressTests, ContinuouslyRewrittenFileDoesNotStallVerification)
+{
+    for (const std::size_t liveBytes : {std::size_t {600U * 1024U}, std::size_t {1024U * 1024U}})
+    {
+        FakeDisk disk;
+        const std::filesystem::path live = WriteSized(disk, "assets/a_live.json", liveBytes);
+        const std::filesystem::path waiting = WriteSized(disk, "assets/b_large.json", 2U * 1024U * 1024U);
+        const std::filesystem::path target = WriteSized(disk, "assets/c_target.json", 768U);
+        const std::vector<std::filesystem::path> files = NormalizeWatchedFiles({live, waiting, target});
+        const std::size_t bound = DocumentedVerificationBound(files.size(), BytesOf(disk, files));
+        mfd::AssetFileRevisions known = RevisionsOf(disk, files);
+        FakeProbe probe(disk);
+        AssetFileSurveillance surveillance(probe);
+        std::vector<std::filesystem::path> armed = files;
+        surveillance.Rearm(std::move(armed), known);
+
+        // Another program rewrites one file every cycle; every cycle reports it, so progress is read on the
+        // probe: the target's content must be compared within the bound.
+        const std::size_t targetReadsBefore = disk.ContentReadsOf(target);
+        std::size_t cycles = 0;
+        while (disk.ContentReadsOf(target) == targetReadsBefore && cycles < 10U * bound)
+        {
+            disk.Write(live, std::string(liveBytes, cycles % 2U == 0U ? 'b' : 'c'));
+            EXPECT_TRUE(surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed);
+            ++cycles;
+        }
+        EXPECT_LE(cycles, bound) << liveBytes << " bytes rewritten every cycle stalled the verification";
+    }
+}
+
+TEST(AssetVerificationProgressTests, SameSizeEditIsReportedWithinTheBoundWhenTheCreditBinds)
+{
+    // 12 KiB files: 64 of them exceed one cycle's credit, so the byte budget sets the pace. Two files of
+    // the largest fingerprinted size make the sweep wait for credit.
+    FakeDisk disk;
+    std::vector<std::filesystem::path> files;
+    for (std::size_t index = 0; index < 1000U; ++index)
+    {
+        files.push_back(WriteSized(disk, NumberedFile(index), 12U * 1024U));
+    }
+    const std::size_t largest = static_cast<std::size_t>(kMaxFingerprintedAssetBytes);
+    files.push_back(WriteSized(disk, "assets/file_250_large.json", largest));
+    files.push_back(WriteSized(disk, "assets/file_750_large.json", largest));
+    files = NormalizeWatchedFiles(std::move(files));
+    const std::size_t bound = DocumentedVerificationBound(files.size(), BytesOf(disk, files));
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    ArmLikeALoad(surveillance, disk, files);
+    EXPECT_FALSE(surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed);
+
+    const std::filesystem::path justVerified = disk.LastContentRead();
+    ASSERT_FALSE(justVerified.empty());
+    disk.WriteKeepingTimestamp(justVerified, std::string(12U * 1024U, 'b'));
+    EXPECT_LE(CyclesUntilChange(surveillance, bound), bound);
+}
+
+TEST(AssetVerificationProgressTests, MetadataSweepChecksExactly2048FilesPerCycle)
+{
+    for (const std::size_t count : {std::size_t {2048}, std::size_t {2049}})
+    {
+        FakeDisk disk;
+        const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, count);
+        FakeProbe probe(disk);
+        AssetFileSurveillance surveillance(probe);
+        ArmLikeALoad(surveillance, disk, files);
+        EXPECT_EQ(surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).metadataReads, kDocumentedMetadataReads)
+            << count;
+
+        // The arm cycle checked the files 0 to 2047. The file at index 2047 is now the one the metadata sweep
+        // reaches last: every cycle covers it at 2,048 files, it waits one more cycle at 2,049.
+        disk.Write(files[2047], "{\"edited\":true}");
+        const std::size_t expected = count == 2048U ? 1U : 2U;
+        EXPECT_EQ(CyclesUntilChange(surveillance, 4U), expected) << count << " files";
+    }
+}
+
+TEST(AssetVerificationProgressTests, RearmBeforeEveryCycleStillVerifies)
+{
+    // Worst save cadence: a re-arm before every cycle, so every cycle starts with the image's baseline
+    // pending. Verification must still run in each of them.
+    FakeDisk disk;
+    std::vector<std::filesystem::path> files;
+    for (std::size_t index = 0; index < 100U; ++index)
+    {
+        files.push_back(WriteSized(disk, "assets/a_" + std::to_string(1000U + index) + ".json", 768U));
+    }
+    mfd::AssetFileRevisions known = RevisionsOf(disk, files);
+    files.push_back(WriteSized(disk, "assets/b_image.png", static_cast<std::size_t>(kMaxFingerprintedAssetBytes)));
+    files.push_back(WriteSized(disk, "assets/c_target.json", 768U));
+    known.emplace("assets/c_target.json", disk.Revision("assets/c_target.json"));
+    files = NormalizeWatchedFiles(std::move(files));
+    const std::size_t bound = DocumentedVerificationBound(files.size(), BytesOf(disk, files));
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    disk.WriteKeepingTimestamp("assets/c_target.json", std::string(768U, 'b'));
+
+    std::size_t cycles = 0;
+    bool reported = false;
+    while (!reported && cycles < 10U * bound)
+    {
+        std::vector<std::filesystem::path> armed = files;
+        surveillance.Rearm(std::move(armed), known);
+        reported = surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed;
+        ++cycles;
+    }
+    EXPECT_TRUE(reported);
+    EXPECT_LE(cycles, bound) << "a re-arm before every cycle stalled the verification";
+}
+
+// ---------------------------------------------------------------------------------------------------
+// References kept across re-arms for files without a revision (review R4E-01).
+// ---------------------------------------------------------------------------------------------------
+
+namespace
+{
+/** @brief JSON files with revisions around one image without a revision, as a project after a load. */
+std::vector<std::filesystem::path> WriteProjectWithImage(FakeDisk& disk, mfd::AssetFileRevisions& known,
+                                                         const std::size_t jsonCount,
+                                                         const std::filesystem::path& image,
+                                                         const std::size_t imageBytes)
+{
+    std::vector<std::filesystem::path> files;
+    for (std::size_t index = 0; index < jsonCount; ++index)
+    {
+        files.push_back(WriteSized(disk, "assets/page_" + std::to_string(1000U + index) + ".json", 768U));
+        known.emplace(files.back(), disk.Revision(files.back()));
+    }
+    files.push_back(WriteSized(disk, image, imageBytes));
+    return NormalizeWatchedFiles(std::move(files));
+}
+
+/** @brief A Save as the editor does it: one file written, its revision merged, every other one kept. */
+void SaveOneFile(AssetFileSurveillance& surveillance, FakeDisk& disk, mfd::AssetFileRevisions& known,
+                 const std::vector<std::filesystem::path>& files, const std::size_t serial)
+{
+    disk.Write(files.front(), "{\"save\":" + std::to_string(serial) + "}");
+    known[files.front()] = disk.Revision(files.front());
+    std::vector<std::filesystem::path> armed = files;
+    surveillance.Rearm(std::move(armed), known);
+}
+} // namespace
+
+TEST(AssetReferenceRearmTests, ImageEditFollowedBySaveIsReported)
+{
+    FakeDisk disk;
+    mfd::AssetFileRevisions known;
+    const std::filesystem::path image = "assets/zz_image.png";
+    const std::vector<std::filesystem::path> files = WriteProjectWithImage(disk, known, 300U, image, 20000U);
+    const std::size_t bound = DocumentedVerificationBound(files.size(), BytesOf(disk, files));
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    std::vector<std::filesystem::path> armed = files;
+    surveillance.Rearm(std::move(armed), known);
+    EXPECT_EQ(CountChangedCycles(surveillance, AssetScanBudget {}, 20U), 0U);
+
+    // An external tool rewrites the image with the same size and restores its timestamp; one cycle later,
+    // before the verification reaches the image, the user saves another file.
+    disk.WriteKeepingTimestamp(image, std::string(20000U, 'b'));
+    EXPECT_FALSE(surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed);
+    SaveOneFile(surveillance, disk, known, files, 1U);
+
+    EXPECT_EQ(CountChangedCycles(surveillance, AssetScanBudget {}, bound), 1U)
+        << "the save took the edited image as its new reference";
+}
+
+TEST(AssetReferenceRearmTests, JsonWithoutRevisionKeepsItsReferenceAcrossARearm)
+{
+    // After Files changed and Keep editing the editor holds no revision: a later Save hands over only the
+    // file it wrote. The watcher's own reference of every other file must survive that re-arm.
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, 50U);
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    ArmLikeALoad(surveillance, disk, files);
+    EXPECT_EQ(CountChangedCycles(surveillance, AssetScanBudget {}, 3U), 0U);
+
+    disk.WriteKeepingTimestamp(files[30], std::string(ExampleAssetSize(30U), 'b'));
+    disk.Write(files[0], "{\"save\":1}");
+    std::vector<std::filesystem::path> armed = files;
+    surveillance.Rearm(std::move(armed), {{files[0], disk.Revision(files[0])}});
+
+    EXPECT_FALSE(surveillance.BaselinePending()) << "files the watcher already knows were baselined again";
+    EXPECT_EQ(CountChangedCycles(surveillance, AssetScanBudget {}, 4U), 1U);
+}
+
+TEST(AssetReferenceRearmTests, SaveDoesNotReReadFilesWithoutRevision)
+{
+    // 40 images of 1 MiB: a Save must not read them again (the reference the watcher holds is kept).
+    FakeDisk disk;
+    mfd::AssetFileRevisions known;
+    std::vector<std::filesystem::path> files;
+    for (std::size_t index = 0; index < 10U; ++index)
+    {
+        files.push_back(WriteSized(disk, "assets/page_" + std::to_string(index) + ".json", 768U));
+        known.emplace(files.back(), disk.Revision(files.back()));
+    }
+    for (std::size_t index = 0; index < 40U; ++index)
+    {
+        files.push_back(WriteSized(disk, "assets/image_" + std::to_string(10U + index) + ".png", 1024U * 1024U));
+    }
+    files = NormalizeWatchedFiles(std::move(files));
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    std::vector<std::filesystem::path> armed = files;
+    surveillance.Rearm(std::move(armed), known);
+    CompleteBaseline(surveillance, AssetScanBudget {}, 40U);
+    EXPECT_EQ(CountChangedCycles(surveillance, AssetScanBudget {}, 5U), 0U);
+
+    SaveOneFile(surveillance, disk, known, files, 1U);
+    EXPECT_FALSE(surveillance.BaselinePending()) << "the save re-baselines the images back to back";
+    const AssetScanReport cycle = surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted);
+    EXPECT_FALSE(cycle.changed);
+    EXPECT_LE(cycle.filesFingerprinted, kDocumentedFingerprintFiles);
+    EXPECT_LE(cycle.bytesFingerprinted, kDocumentedFingerprintBytes + kMaxFingerprintedAssetBytes);
+}
+
+TEST(EditorAssetWatcherReferenceTests, ImageChangeNotCollectedBeforeASaveIsStillReported)
+{
+    FakeDisk disk;
+    const std::filesystem::path image = "assets/a_image.png";
+    const std::filesystem::path page = "assets/page.json";
+    WriteSized(disk, image, 20000U);
+    WriteSized(disk, page, 768U);
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+    mfd::AssetFileRevisions known;
+    RearmLikeTheEditor(watcher, known, {{page, disk.Revision(page)}}, {image, page}, true);
+    EXPECT_FALSE(PollAfterCycle(watcher));
+
+    // The worker detects the image edit; before the editor collects it, the user saves the page.
+    disk.Write(image, std::string(20000U, 'b'));
+    EXPECT_FALSE(watcher.DetectExternalChange());
+    Settle(watcher);
+    disk.Write(page, "{\"saved\":true}");
+    RearmLikeTheEditor(watcher, known, {{page, disk.Revision(page)}}, {image, page}, false);
+
+    EXPECT_TRUE(PollAfterCycle(watcher)) << "the image edit detected before the save was lost";
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherReferenceTests, ImageChangeAlreadyReportedIsNotReportedAgainAfterASave)
+{
+    FakeDisk disk;
+    const std::filesystem::path image = "assets/a_image.png";
+    const std::filesystem::path page = "assets/page.json";
+    WriteSized(disk, image, 20000U);
+    WriteSized(disk, page, 768U);
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+    mfd::AssetFileRevisions known;
+    RearmLikeTheEditor(watcher, known, {{page, disk.Revision(page)}}, {image, page}, true);
+
+    disk.Write(image, std::string(20000U, 'b'));
+    EXPECT_TRUE(PollAfterCycle(watcher));
+    ForgetAssetRevisionsAfterReportedChange(known);
+    disk.Write(page, "{\"saved\":true}");
+    RearmLikeTheEditor(watcher, known, {{page, disk.Revision(page)}}, {image, page}, false);
+
+    EXPECT_FALSE(PollAfterCycle(watcher)) << "a change the editor already collected was reported again";
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherReferenceTests, ChangeSeenByACycleThatTheSaveInterruptsIsReportedAfterTheSave)
+{
+    FakeDisk disk;
+    const std::filesystem::path image = "assets/a_image.png";
+    const std::filesystem::path page = "assets/page.json";
+    WriteSized(disk, image, 20000U);
+    WriteSized(disk, page, 768U);
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+    mfd::AssetFileRevisions known;
+    RearmLikeTheEditor(watcher, known, {{page, disk.Revision(page)}}, {image, page}, true);
+    EXPECT_FALSE(PollAfterCycle(watcher));
+
+    // The cycle is stopped on the image's metadata read, which will see the edit; the save re-arms
+    // meanwhile, so that cycle's result is discarded.
+    disk.Write(image, std::string(20000U, 'b'));
+    disk.HoldReads();
+    EXPECT_FALSE(watcher.DetectExternalChange());
+    ASSERT_TRUE(disk.WaitForHeldRead());
+    disk.Write(page, "{\"saved\":true}");
+    std::vector<std::filesystem::path> watched =
+        MergeWatchedAssetRevisions(known, {{page, disk.Revision(page)}}, {image, page}, false);
+    watcher.Watch(std::move(watched), known);
+    disk.ReleaseReads();
+    Settle(watcher);
+
+    EXPECT_TRUE(PollAfterCycle(watcher)) << "the edit adopted by the interrupted cycle was lost";
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Mechanisms the guarantee rests on, each pinned by a test that fails when it is removed (R4E-02, R4E-03).
+// ---------------------------------------------------------------------------------------------------
+
+TEST(AssetSweepMechanismTests, DeletionBeyondOneMetadataSweepIsReportedUnderFrequentSaves)
+{
+    // 5,000 files take three metadata cycles; a save before every cycle must not restart that sweep.
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, 5000U);
+    mfd::AssetFileRevisions known = RevisionsOf(disk, files);
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    disk.Remove(files[4000]);
+
+    const std::size_t metadataSweep = CeilDivide(files.size(), kDocumentedMetadataReads);
+    std::size_t reports = 0;
+    for (std::size_t cycle = 0; cycle < metadataSweep + 1U; ++cycle)
+    {
+        std::vector<std::filesystem::path> armed = files;
+        surveillance.Rearm(std::move(armed), known);
+        reports += surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed ? 1U : 0U;
+    }
+    EXPECT_EQ(reports, 1U) << "a deletion past file 2,048 was not seen under a save every cycle";
+}
+
+TEST(AssetSweepMechanismTests, LargeFileIsVerifiedWhileMidSizedFilesSpendTheCredit)
+{
+    FakeDisk disk;
+    std::vector<std::filesystem::path> files;
+    for (std::size_t index = 0; index < 20U; ++index)
+    {
+        files.push_back(WriteSized(disk, "assets/f_" + std::to_string(10U + index) + ".json", 400U * 1024U));
+    }
+    const std::filesystem::path large =
+        WriteSized(disk, "assets/f_19_large.json", static_cast<std::size_t>(kMaxFingerprintedAssetBytes));
+    files.push_back(large);
+    files = NormalizeWatchedFiles(std::move(files));
+    const std::size_t bound = DocumentedVerificationBound(files.size(), BytesOf(disk, files));
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    ArmLikeALoad(surveillance, disk, files);
+
+    disk.WriteKeepingTimestamp(large, std::string(static_cast<std::size_t>(kMaxFingerprintedAssetBytes), 'b'));
+    EXPECT_LE(CyclesUntilChange(surveillance, bound), bound) << "the 4 MiB file starved behind 400 KiB files";
+}
+
+TEST(AssetSweepMechanismTests, VerificationCreditNeverExceedsItsCap)
+{
+    // Four files a cycle: while the small files are swept, the unused credit would grow without a cap; the
+    // large files then let one cycle hash far more than one budget plus one largest file.
+    FakeDisk disk;
+    std::vector<std::filesystem::path> files;
+    for (std::size_t index = 0; index < 400U; ++index)
+    {
+        files.push_back(WriteSized(disk, "assets/a_" + std::to_string(1000U + index) + ".json", 1024U));
+    }
+    for (std::size_t index = 0; index < 8U; ++index)
+    {
+        files.push_back(WriteSized(disk, "assets/z_" + std::to_string(index) + ".json",
+                                   static_cast<std::size_t>(kMaxFingerprintedAssetBytes)));
+    }
+    files = NormalizeWatchedFiles(std::move(files));
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    ArmLikeALoad(surveillance, disk, files);
+
+    AssetScanBudget budget;
+    budget.maxFingerprintFiles = 4U;
+    budget.maxFingerprintBytes = 1024U * 1024U;
+    std::uintmax_t largest = 0;
+    for (int cycle = 0; cycle < 160; ++cycle)
+    {
+        largest = (std::max)(largest, surveillance.RunCycle(budget, kNeverInterrupted).bytesFingerprinted);
+    }
+    EXPECT_LE(largest, budget.maxFingerprintBytes + kMaxFingerprintedAssetBytes);
+    EXPECT_GE(largest, kMaxFingerprintedAssetBytes) << "the large files were never reached";
+}
+
+TEST(AssetSweepMechanismTests, ContentReadIsBoundedByTheRemainingCredit)
+{
+    FakeDisk disk;
+    const std::filesystem::path file = WriteSized(disk, "assets/page.json", 100U);
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    ArmLikeALoad(surveillance, disk, {file});
+
+    // A writer appends 1 MiB between the size check (100 bytes, affordable) and the read: the read may not
+    // hash more than the 512 KiB credit of this first cycle.
+    disk.GrowOnNextContentRead(file, 1024U * 1024U);
+    const AssetScanReport report = surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted);
+    EXPECT_EQ(report.filesFingerprinted, 1U);
+    EXPECT_LE(report.bytesFingerprinted, kDocumentedFingerprintBytes);
+}
+
+TEST(AssetSweepMechanismTests, NewReferenceIsTakenInTheCycleThatSeesTheMetadataChange)
+{
+    // An ordinary edit, then a same-size edit with the timestamp restored before the verification reaches
+    // the file: two edits, two reports. Without the reference taken at once, the second edit would become
+    // the reference.
+    FakeDisk disk;
+    const std::vector<std::filesystem::path> files = WriteRealisticCollection(disk, 400U);
+    FakeProbe probe(disk);
+    AssetFileSurveillance surveillance(probe);
+    ArmLikeALoad(surveillance, disk, files);
+    EXPECT_FALSE(surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed);
+    const std::filesystem::path edited = disk.LastContentRead();
+    ASSERT_FALSE(edited.empty());
+    const std::size_t size = static_cast<std::size_t>(disk.Revision(edited).size);
+
+    disk.Write(edited, std::string(size + 1U, 'b'));
+    EXPECT_TRUE(surveillance.RunCycle(AssetScanBudget {}, kNeverInterrupted).changed);
+    disk.WriteKeepingTimestamp(edited, std::string(size + 1U, 'c'));
+    const std::size_t bound = DocumentedVerificationBound(files.size(), BytesOf(disk, files));
+    EXPECT_EQ(CountChangedCycles(surveillance, AssetScanBudget {}, bound), 1U) << "the second edit was adopted";
+}
+
+TEST(EditorAssetWatcherReferenceTests, WorkerNormalizesTheFilesItIsHanded)
+{
+    // The editor thread hands the set over as it is; the worker normalizes it before arming.
+    FakeDisk disk;
+    const std::filesystem::path page = "assets/page.json";
+    WriteSized(disk, page, 768U);
+    WriteSized(disk, "assets/other.json", 768U);
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+    watcher.Watch({std::filesystem::path("assets") / "." / "page.json", "assets/sub/../page.json", page,
+                   "assets/other.json"},
+                  {{page, disk.Revision(page)}});
+    Settle(watcher);
+
+    EXPECT_EQ(watcher.WatchedCount(), 2U);
+    EXPECT_FALSE(PollAfterCycle(watcher)) << "a spelling of page.json was baselined apart from its revision";
+    disk.WriteKeepingTimestamp(page, std::string(768U, 'b'));
+    EXPECT_TRUE(PollAfterCycle(watcher));
+}
+
+TEST(AssetFileSurveillanceTests, NormalizationSortsWhenNormalizingReordersASortedList)
+{
+    // Sorted as written, out of order once normalized: the already-sorted shortcut must look at the result.
+    const std::vector<std::filesystem::path> files = NormalizeWatchedFiles(
+        {std::filesystem::path("assets") / "b" / ".." / "z.json", std::filesystem::path("assets") / "c.json",
+         std::filesystem::path("assets") / "c.json"});
+    ASSERT_EQ(files.size(), 2U);
+    EXPECT_EQ(files[0], std::filesystem::path("assets") / "c.json");
+    EXPECT_EQ(files[1], std::filesystem::path("assets") / "z.json");
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Undelivered changes on both detection paths and across several saves; Clear() (review R4V-03, R4V-04).
+// ---------------------------------------------------------------------------------------------------
+
+namespace
+{
+/** @brief An image without a revision and a page with one, armed as after a load, then one quiet poll. */
+void ArmImageAndPage(editor::EditorAssetWatcher& watcher, FakeDisk& disk, mfd::AssetFileRevisions& known,
+                     const std::filesystem::path& image, const std::filesystem::path& page)
+{
+    WriteSized(disk, image, 20000U);
+    WriteSized(disk, page, 768U);
+    RearmLikeTheEditor(watcher, known, {{page, disk.Revision(page)}}, {image, page}, true);
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+/** @brief The editor saves the page: writes it and re-arms with its revision. */
+void SavePage(editor::EditorAssetWatcher& watcher, FakeDisk& disk, mfd::AssetFileRevisions& known,
+              const std::filesystem::path& image, const std::filesystem::path& page, const std::size_t serial)
+{
+    disk.Write(page, "{\"save\":" + std::to_string(serial) + "}");
+    RearmLikeTheEditor(watcher, known, {{page, disk.Revision(page)}}, {image, page}, false);
+}
+} // namespace
+
+TEST(EditorAssetWatcherReferenceTests, ContentOnlyChangeNotCollectedBeforeASaveIsStillReported)
+{
+    // Same size, timestamp restored: only the content verification sees this edit.
+    FakeDisk disk;
+    const std::filesystem::path image = "assets/a_image.png";
+    const std::filesystem::path page = "assets/page.json";
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+    mfd::AssetFileRevisions known;
+    ArmImageAndPage(watcher, disk, known, image, page);
+
+    disk.WriteKeepingTimestamp(image, std::string(20000U, 'b'));
+    EXPECT_FALSE(watcher.DetectExternalChange());
+    Settle(watcher);
+    SavePage(watcher, disk, known, image, page, 1U);
+
+    EXPECT_TRUE(PollAfterCycle(watcher)) << "the content-only edit detected before the save was lost";
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherReferenceTests, ChangeNotCollectedSurvivesTwoSaves)
+{
+    FakeDisk disk;
+    const std::filesystem::path image = "assets/a_image.png";
+    const std::filesystem::path page = "assets/page.json";
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+    mfd::AssetFileRevisions known;
+    ArmImageAndPage(watcher, disk, known, image, page);
+
+    // Detected, not collected; then two saves before the next poll.
+    disk.Write(image, std::string(20000U, 'b'));
+    EXPECT_FALSE(watcher.DetectExternalChange());
+    Settle(watcher);
+    SavePage(watcher, disk, known, image, page, 1U);
+    SavePage(watcher, disk, known, image, page, 2U);
+
+    EXPECT_TRUE(PollAfterCycle(watcher)) << "the edit was lost by the second save";
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherReferenceTests, ClearForgetsReferencesEvenWhenTheNextWatchFollowsAtOnce)
+{
+    // Clear() then Watch() while a cycle runs: the worker takes both hand-overs at once. Clear must still
+    // forget the references, as it does when the worker takes them one at a time.
+    FakeDisk disk;
+    const std::filesystem::path image = "assets/a_image.png";
+    const std::filesystem::path page = "assets/page.json";
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+    mfd::AssetFileRevisions known;
+    ArmImageAndPage(watcher, disk, known, image, page);
+
+    disk.WriteKeepingTimestamp(image, std::string(20000U, 'b'));
+    disk.HoldReads();
+    EXPECT_FALSE(watcher.DetectExternalChange());
+    ASSERT_TRUE(disk.WaitForHeldRead());
+    watcher.Clear();
+    watcher.Watch({image, page}, {{page, disk.Revision(page)}});
+    disk.ReleaseReads();
+    Settle(watcher);
+
+    EXPECT_FALSE(PollAfterCycle(watcher)) << "Clear() followed at once by Watch() kept the old references";
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherReferenceTests, WatchAfterClearStillDetectsEdits)
+{
+    // Clear() forgets once: the next file set is watched again.
+    FakeDisk disk;
+    const std::filesystem::path image = "assets/a_image.png";
+    const std::filesystem::path page = "assets/page.json";
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+    mfd::AssetFileRevisions known;
+    ArmImageAndPage(watcher, disk, known, image, page);
+
+    watcher.Clear();
+    Settle(watcher);
+    watcher.Watch({image, page}, {{page, disk.Revision(page)}});
+    Settle(watcher);
+    EXPECT_FALSE(PollAfterCycle(watcher));
+
+    disk.Write(image, std::string(20000U, 'b'));
+    EXPECT_TRUE(PollAfterCycle(watcher)) << "nothing is watched any more after Clear()";
+    EXPECT_FALSE(PollAfterCycle(watcher));
+}
+
+TEST(EditorAssetWatcherReferenceTests, SaveAfterAClearStillKeepsReferences)
+{
+    // Clear() forgets once: a later Save keeps the references again, so an edit made just before it is
+    // still reported.
+    FakeDisk disk;
+    const std::filesystem::path image = "assets/a_image.png";
+    const std::filesystem::path page = "assets/page.json";
+    editor::EditorAssetWatcher watcher(std::make_unique<FakeProbe>(disk), AssetScanBudget {});
+    mfd::AssetFileRevisions known;
+    ArmImageAndPage(watcher, disk, known, image, page);
+    watcher.Clear();
+    known.clear();
+    RearmLikeTheEditor(watcher, known, {{page, disk.Revision(page)}}, {image, page}, true);
+    EXPECT_FALSE(PollAfterCycle(watcher));
+
+    disk.WriteKeepingTimestamp(image, std::string(20000U, 'b'));
+    SavePage(watcher, disk, known, image, page, 1U);
+    EXPECT_TRUE(PollAfterCycle(watcher)) << "the Save after a Clear() took the edited image as its reference";
+    EXPECT_FALSE(PollAfterCycle(watcher));
 }
