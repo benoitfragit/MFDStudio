@@ -111,9 +111,9 @@ struct TextDecoration
     bool boxed = false;
     /** @brief Both diagonals of the rectangle surrounding the text. */
     bool crossed = false;
-    /** @brief Line under each text line. */
+    /** @brief Line under each text line; a multi-line text gets one for its first 16 lines only. */
     bool underlined = false;
-    /** @brief Line through the middle of each text line. */
+    /** @brief Line through the middle of each text line; first 16 lines only, like `underlined`. */
     bool struckThrough = false;
 };
 

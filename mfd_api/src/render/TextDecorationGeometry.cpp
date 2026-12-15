@@ -73,6 +73,13 @@ TextLineMetrics ResolveTextLineMetrics(const Font& font, const float fontSize) n
     return IsUsableLineMetrics(metrics, fontSize) ? metrics : FallbackLineMetrics(fontSize);
 }
 
+std::size_t CountMeasuredTextLines(const std::string_view text) noexcept
+{
+    // find() yields npos without a NUL character, which substr() reads as "up to the end".
+    const std::string_view measured = text.substr(0U, text.find('\0'));
+    return 1U + static_cast<std::size_t>(std::count(measured.begin(), measured.end(), '\n'));
+}
+
 TextDecorationOutline BuildTextDecorationOutline(const Vector2 textSize,
                                                  const float fontSize,
                                                  const std::size_t lineCount,

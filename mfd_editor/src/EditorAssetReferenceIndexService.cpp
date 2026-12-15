@@ -180,6 +180,12 @@ ParsedAssetKind ClassifyDocument(const json& document)
     return ParsedAssetKind::Unknown;
 }
 
+/** @brief Root one scan walks: the requested folder, or the working directory when none is given. */
+std::filesystem::path ScannedAssetRoot(const std::filesystem::path& requestedRoot)
+{
+    return NormalizePath(requestedRoot.empty() ? std::filesystem::current_path() : requestedRoot);
+}
+
 void AddScanError(AssetReferenceIndex& index, const std::filesystem::path& file, std::string message)
 {
     index.errors.push_back(
@@ -1048,8 +1054,7 @@ AssetReferenceIndex BuildAssetReferenceIndex(const AssetReferenceIndexRequest& r
     AssetReferenceIndex index;
     AssetTreeScanMeter meter(budget);
 
-    const std::filesystem::path assetRoot = NormalizePath(request.assetsRoot.empty() ? std::filesystem::current_path()
-                                                                                     : request.assetsRoot);
+    const std::filesystem::path assetRoot = ScannedAssetRoot(request.assetsRoot);
 
     std::error_code rootError;
     if (!std::filesystem::exists(assetRoot, rootError) || !std::filesystem::is_directory(assetRoot, rootError))
@@ -1229,6 +1234,21 @@ AssetReferenceIndex BuildAssetReferenceIndex(const AssetReferenceIndexRequest& r
 
     SortIndex(index);
     return index;
+}
+
+const AssetScanError* FindStoppedScanError(const AssetReferenceIndex& index, const std::filesystem::path& assetRoot)
+{
+    // Scan errors carry normalized paths, and only an error about the walk itself names the root.
+    const std::filesystem::path scannedRoot = ScannedAssetRoot(assetRoot);
+    for (const AssetScanError& error : index.errors)
+    {
+        if (error.impact == AssetScanErrorImpact::ReferencesMayBeIncomplete && error.file == scannedRoot)
+        {
+            return &error;
+        }
+    }
+
+    return nullptr;
 }
 } // namespace internal
 } // namespace editor

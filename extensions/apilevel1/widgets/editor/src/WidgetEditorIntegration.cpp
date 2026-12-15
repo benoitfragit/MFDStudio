@@ -385,28 +385,31 @@ void EditorApplication::DrawWidgetInsertTargetSelector()
         return;
     }
 
-    if (!widgetInsertTargetContainerId_.empty() &&
-        mfd::api1::FindContainer(page->containers, widgetInsertTargetContainerId_) == nullptr)
+    const int pageIndex = documentState_.selection.pageIndex;
+    if (editor::app::ResolveWidgetInsertPlacement(widgetInsertTarget_, pageIndex, *page) !=
+        editor::app::WidgetInsertPlacement::Container)
     {
-        // The chosen container was deleted or renamed meanwhile: fall back to an explicit root target.
-        widgetInsertTargetContainerId_.clear();
+        // Chosen on another Page, or deleted or renamed meanwhile: fall back to an explicit root target.
+        widgetInsertTarget_ = {};
     }
 
-    const std::string preview =
-        widgetInsertTargetContainerId_.empty() ? std::string("Page (root)") : widgetInsertTargetContainerId_;
+    const std::string& targetId = widgetInsertTarget_.containerId;
     editor::ui::BeginInspectorField("Place in");
-    if (ImGui::BeginCombo("##widget_insert_target", preview.c_str()))
+    if (mfd::api1::internal::BeginComboWithVerbatimPreview("##widget_insert_target", targetId.empty() ? std::string_view("Page (root)")
+                                                                                 : std::string_view(targetId)))
     {
-        if (ImGui::Selectable("Page (root)", widgetInsertTargetContainerId_.empty()))
+        if (ImGui::Selectable("Page (root)", targetId.empty()))
         {
-            widgetInsertTargetContainerId_.clear();
+            widgetInsertTarget_ = {};
         }
-        for (const auto& container : page->containers)
+        // Names and ids are authored text: each row is scoped by its index and drawn verbatim.
+        for (std::size_t index = 0; index < page->containers.size(); ++index)
         {
-            const std::string label = (container.name.empty() ? container.id : container.name) + "##" + container.id;
-            if (ImGui::Selectable(label.c_str(), widgetInsertTargetContainerId_ == container.id))
+            const mfd::api1::ContainerDefinition& container = page->containers[index];
+            if (mfd::api1::internal::DrawWidgetParentChoice(
+                    index, container.name.empty() ? container.id : container.name, targetId == container.id))
             {
-                widgetInsertTargetContainerId_ = container.id;
+                widgetInsertTarget_ = {pageIndex, page->name, container.id};
             }
         }
         ImGui::EndCombo();
@@ -462,10 +465,17 @@ void EditorApplication::InsertWidgetDefinition(const std::size_t index, const st
     if (!widgetEditorHost_.EnsureLoaded(documentState_.loaded.window.sourceFile))
     { RebuildStatus(widgetEditorHost_.Diagnostic(), true); return; }
     // The target is the explicit placement intent, never the selection, which browsing the catalog changes.
-    const std::string parent = widgetInsertTargetContainerId_;
-    if (!parent.empty() && mfd::api1::FindContainer(page->containers, parent) == nullptr)
+    // An intent recorded on another Page designates nothing here: the widget then goes to this Page root.
+    const editor::app::WidgetInsertPlacement placement =
+        editor::app::ResolveWidgetInsertPlacement(widgetInsertTarget_, pageIndex, *page);
+    const std::string parent =
+        placement == editor::app::WidgetInsertPlacement::PageRoot ? std::string {} : widgetInsertTarget_.containerId;
+    if (placement != editor::app::WidgetInsertPlacement::Container)
     {
-        widgetInsertTargetContainerId_.clear();
+        widgetInsertTarget_ = {};
+    }
+    if (placement == editor::app::WidgetInsertPlacement::MissingContainer)
+    {
         RebuildStatus("Container '" + parent + "' no longer exists. Choose another target in Place in.", true);
         return;
     }

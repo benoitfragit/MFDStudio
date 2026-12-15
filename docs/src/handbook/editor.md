@@ -156,10 +156,22 @@ of the session: an older step would bring the previous name back into the open
 window only, and the next Save would then break the other windows that already
 use the new one. Both review popups say so before you confirm.
 
-The review shows the plan computed when the popup opened, or when you last
-changed the new name or the **Rename template JSON file too** option. The asset
-tree is scanned again when you confirm, so the rename always applies to the
-assets and to the document as they are at that moment.
+The review shows a plan computed when the popup opened, when you last changed
+the new name or the **Rename template JSON file too** option, when you click
+**Rescan**, when the editor window comes back to the foreground after you
+worked in another program, and after a successful Save, Undo or Redo. A refusal caused by a file on disk therefore goes away
+once that file is fixed: return to the editor, or click **Rescan**.
+
+The asset tree is scanned once more when you confirm. If the plan found then is
+not the one displayed (other files to modify or to delete, other references, a
+refusal that appeared or disappeared, or another refusal reason), nothing is
+written: the popup shows the new plan with the notice *The assets changed since
+the review. Check the plan and confirm again.* A rename is executed only when
+the plan computed at the click is the plan you reviewed.
+
+The page import review (**Import page**) follows the same rules: one scan of the
+source folder per request instead of one per frame, **Rescan**, a new scan when
+the editor window regains focus, and a comparison when you confirm.
 
 Global page and reticle renames scan one asset tree, resolved in this order:
 
@@ -169,9 +181,13 @@ Global page and reticle renames scan one asset tree, resolved in this order:
    the window folder itself when it is not named `windows`.
 
 Your own projects therefore do not need an `assets` folder. A drive or filesystem
-root is never used as the scanned tree: a window stored at the root of a drive, or
-in a `windows` folder directly below it, falls through to the next rule, and a
-rename that is left without a tree is refused. Keep such a project in a folder.
+root is never used as the scanned tree. A window stored at the root of a drive, or
+in a `windows` folder directly below it, has no authoring tree, so rule 3 does not
+apply and the rename is refused: the review names the scanned root the file lies
+outside of (the `--asset-directory` folder, or the example tree when none was
+given), or says that this root does not exist. When `--asset-directory` is itself
+a drive or filesystem root and no rule above applies, the review shows **Scanned
+assets root: (none)** and says why. Keep such a project in a folder.
 
 The scan is bounded. It enumerates at most 20,000 files and folders, reads JSON
 files of at most 16 MiB (the size limit of the loader) and at most 64 MiB of JSON
@@ -181,9 +197,22 @@ rename, because references could be missing from the review. Keep the window, it
 pages and its reticles in a dedicated folder rather than in a folder shared with
 unrelated files.
 
-A scan error blocks the rename only when it can hide a reference to the renamed
-asset: the file could not be read or one of its reference lists is malformed, and
-its content mentions the page file or the template being renamed. Invalid files
+Page import and **Highlight usages** read the same bounded scan and say so when it
+was cut short. Importing a page that uses reticle templates is refused when the
+scan of its source folder did not reach the end of the tree: the reason shown is
+the scan error and the folder, not a missing template. Put the page and its
+reticles in a dedicated folder and import again. A page that uses no reticle
+template does not depend on that scan and is not refused for it. When the scan
+was cut short, the usage panel of the Page preview adds *This list may be
+incomplete: other pages may use this template* followed by the scan error, and
+reads *No scanned page uses ...* instead of *No page currently uses ...* when it
+found none: pages of other windows may use the template without being listed, so
+do not delete it on that basis.
+
+Apart from the two bounds above, which always block, a scan error blocks the
+rename only when it can hide a reference to the renamed asset: the file could not
+be read or one of its reference lists is malformed, and its content mentions the
+page file or the template being renamed. Invalid files
 that never mention the renamed asset are listed under **Warnings** and left
 untouched. Defects that cannot hide a reference, such as an image primitive
 without a file, never block: a reticle rename lists them under **Warnings**, and a
@@ -216,6 +245,13 @@ content and the containers that own it; a matching widget is listed with the
 chain of containers that owns it, and those branches are opened while the
 filter is active. The **Widgets** list shows the same matches. Filtering never
 changes the document and is not an Undo step.
+
+Container names, container identifiers and widget identifiers are shown exactly
+as authored, including `#` characters, and every row stays selectable whatever its
+identifier contains. The **Place in** target of the widget catalogue belongs to
+the Page it was chosen on: container identifiers are unique inside one Page only,
+so on another Page the target is the Page root until you choose a container there
+(see [Widgets](widgets.md)).
 
 The branch holding the current selection stays expanded, and the first filtered
 match opens automatically so results never hide behind a collapsed page.
@@ -294,13 +330,15 @@ You can type into one text primitive and select the next without pressing Enter.
 
 For a selected **Line**, the blue **1** marks **Start** and the amber **2** marks **End**. Drag the original handles to edit the line. Toggle **Show endpoint markers** in the inspector to hide the numbers.
 
-A text primitive offers four **Decorations** toggles in **Stroke & fill**: **Box**, **Cross**, **Underline** and **Strikethrough**. They can be combined, follow the text when it moves, rotates or changes content, and are drawn with the stroke color. When a decoration is enabled and **Use stroke thickness** is off, a **Thickness** field sets the width of the decoration lines. Each toggle is one undo step and updates the page and strobe instances of the template.
+A text primitive offers four **Decorations** toggles in **Stroke & fill**: **Box**, **Cross**, **Underline** and **Strikethrough**. They can be combined, follow the text when it moves, rotates or changes content, and are drawn with the stroke color. In a multi-line text, **Underline** and **Strikethrough** are drawn for the first 16 lines only; **Box** and **Cross** always cover the whole block, as the tooltips say. When a decoration is enabled and **Use stroke thickness** is off, a **Thickness** field sets the width of the decoration lines. Each toggle is one undo step and updates the page and strobe instances of the template.
 
 Primitive IDs must be unique within a template. Press Enter or leave the ID field to commit a rename. The editor updates clipping references and the loaded page and strobe instances. In a widget working visual, **Apply edited visual** commits the corresponding binding names.
 
 Use the trash icon on a primitive’s row, press **Del** while the primitive is selected, or right-click the studio canvas and choose **Delete primitive**, to delete it. **Del** removes only that primitive; the whole template is deleted only when the template itself is selected, and the context menu shows the **Del** shortcut next to the entry it would run. If you remove the selected primitive, the inspector returns to the template. Undo restores the deleted primitive. When applying an edited widget visual, bindings to deleted primitives are removed; surviving bindings are retained.
 
 **Del** is ignored while a popup, a context menu or a modal dialog is open, and while a text field has the keyboard: it never deletes something in the document behind a dialog.
+
+The same rule holds for every shortcut that changes the document, the selection or the files. While a popup is open (a modal dialog such as a rename or import review, a menu, a context menu, a combo list or a color picker), **Ctrl+S**, **Ctrl+Z**, **Ctrl+Y**, **Ctrl+Shift+Z**, **Ctrl+X**, **Ctrl+V**, the arrow keys and the **Esc** actions of the workspace (leave fullscreen, a focused studio, a layer focus or a selection) are ignored; close the popup first. **Ctrl+C** and **F11** change neither the document nor the files and still work. A text field keeps its own **Ctrl+Z**, **Ctrl+Y**, **Ctrl+X**, **Ctrl+C** and **Ctrl+V**, inside a popup as well. While a text field outside a popup has the keyboard, **Ctrl+S** is the only workspace shortcut that still acts: it commits a pending inspector text edit and saves.
 
 Use the trash icon beside **Point N** to remove that vertex from a polyline. The remaining vertices keep their order. An open polyline ends at its last vertex. The trash icons become disabled at two vertices.
 
@@ -380,6 +418,15 @@ failure and another attempt is deferred for 30 seconds; only a successful
 replacement resets the autosave success timer. Restore and clean-exit retention
 rules are unchanged. Atomic replacement gives reader-visible consistency, not
 a guarantee against power loss.
+
+A snapshot never outlives the state it describes. A confirmed global rename
+rewrites it at once when the document has unsaved changes, so they stay
+recoverable under the new names, and removes it otherwise; it is also removed
+when that rewrite fails. Opening or reloading a window, **Discard and reload**
+included, removes it, except while the **Recover session** prompt of the previous
+session is still waiting for your answer. Without these rules, **Recover** after
+an abnormal exit would write back a page name, a template id or changes that the
+other windows of the project no longer agree with.
 
 Document Save, recovery-bundle restoration, and global page/reticle renames
 share the same transactional writer. They stage and verify every changed file

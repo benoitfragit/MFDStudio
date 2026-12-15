@@ -10,6 +10,7 @@
  */
 
 #include "EditorReticleUsageHighlightService.h"
+#include "internal/EditorAssetScanConsumers.h"
 
 #include <chrono>
 #include <filesystem>
@@ -211,6 +212,39 @@ TEST(ReticleUsageHighlightServiceTests, BuildHighlightReturnsNoPagesWhenTemplate
     EXPECT_FALSE(result.hasUsage);
     EXPECT_TRUE(result.pages.empty());
     EXPECT_EQ(result.totalReferenceCount, 0U);
+}
+
+TEST(ReticleUsageHighlightServiceTests, ScanCutShortMarksTheUsageListAsIncomplete)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetsRoot = tempDir.Path() / "assets";
+    const std::filesystem::path radarFile = assetsRoot / "pages" / "radar.json";
+    const std::filesystem::path cockpitFile = assetsRoot / "pages" / "cockpit.json";
+    // Cockpit belongs to another window: only the scan of the asset tree can find its usage.
+    WritePageJson(radarFile, "Radar", {{"other", "other_template"}});
+    WritePageJson(cockpitFile, "Cockpit", {{"track", "track_box"}});
+
+    mfd::LoadedWindowConfiguration loaded;
+    editor::EditorFileLayout files;
+    AddPage(loaded, files, radarFile, "Radar", {{"other", "other_template"}});
+    const editor::ReticleUsageHighlightRequest request {"track_box", assetsRoot};
+
+    // A budget of no entry stops the scan before any file, whatever order the directory is listed in.
+    editor::internal::AssetTreeScanBudget stoppedAtOnce;
+    stoppedAtOnce.maxEntries = 0U;
+    const editor::ReticleUsageHighlightResult cutShort =
+        editor::internal::BuildReticleUsageHighlight(loaded, files, request, stoppedAtOnce);
+
+    EXPECT_FALSE(cutShort.hasUsage) << "the fixture must hide the only usage from the scan";
+    EXPECT_TRUE(cutShort.incomplete) << "'no usage' after a scan cut short is not 'unused'";
+    EXPECT_EQ(cutShort.incompleteReason, editor::internal::StoppedScanMessage(stoppedAtOnce));
+
+    const editor::ReticleUsageHighlightResult complete = editor::internal::BuildReticleUsageHighlight(
+        loaded, files, request, editor::internal::AssetTreeScanBudget {});
+    EXPECT_FALSE(complete.incomplete);
+    EXPECT_TRUE(complete.incompleteReason.empty());
+    ASSERT_EQ(complete.pages.size(), 1U);
+    EXPECT_EQ(complete.pages.front().pageName, "Cockpit");
 }
 
 TEST(ReticleUsageHighlightServiceTests, BuildHighlightScansExecLikeAnyOtherFolder)

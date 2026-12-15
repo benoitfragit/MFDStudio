@@ -27,13 +27,22 @@ marked *(amended)*.
   (`ForgetAssetRevisionsAfterReportedChange`), so **Keep editing** followed by a
   global rename no longer reports the same edit twice. A successful global rename
   now also clears the Undo history (`EditorApplication::FinishGlobalRename`).
+- The second review pass of PR #159 closed what that pass left open or opened:
+  `FinishGlobalRename` also rewrites or removes the crash-recovery snapshot, and
+  a successful load removes it (`EditorRecoverySnapshotPolicy.h`); the plan kept
+  by a review popup is computed again on **Rescan** and when the editor window
+  regains focus, and a confirmation executes only the plan that was displayed
+  (`EditorPlanReview.h`), for the page import review as well; shortcuts that
+  change the document or the files are ignored while a popup is open
+  (`EditorShortcutGate.h`); page import and usage highlight report a scan cut
+  short (`internal::FindStoppedScanError`).
 
 ## Finding-to-correction matrix
 
 | Finding | Confirmed cause and correction | Regression coverage |
 | --- | --- | --- |
 | F02 (P2) | `EditorAssetWatcher::DetectExternalChange` ran `ReadState` → `FingerprintContent` for every watched file up to 4 MiB on the editor thread at each poll, and `Watch` did the same on every load/save. The 4 MiB bound was a size check before opening; the read loop itself was unbounded. Surveillance now lives in `internal::AssetFileSurveillance`, a thread-free state machine run in bounded cycles (512 metadata reads, 8 MiB hashed, one whole file always allowed) by one persistent worker owned by `EditorAssetWatcher`. The editor thread only swaps a file list or reads a flag under a mutex that is never held across I/O. Results carry a generation number and are dropped when the file set changed meanwhile. The fingerprint bound is enforced in the read loop. | `EditorAssetWatcherTests.cpp`: the 12 existing tests keep their assertions and now run through the worker; 13 scripted-filesystem cycle tests (unchanged files, same timestamp and size, deletion/reappearance, unreadable files, growth past the limit, 1,000-file budget, starvation, zero budget, interruption) and 8 worker tests (no filesystem call on the owner thread, coalesced polls, stale result rejection, rearm during baseline, rearm after an uncollected change, clear, shutdown idle and mid-read). |
-| F02-b (P2, found during this work) | Global page and reticle renames rewrite, move and delete watched files through `CommitAssetFiles` without re-arming the watcher, so the editor's own rename was reported as an external change at the next poll, and a failed save could do the same after its rollback. *(amended)* `ExecutePageRenamePlan` and `ExecuteReticleRenamePlan` re-arm the watcher through `FinishGlobalRename` with the revisions of the files they committed, and only when `Execute` succeeded. A failed rename and the failure branch of `SaveAll` keep the previous revisions and do not re-arm: a failed transaction cannot establish a trusted baseline. | *(amended)* No unit harness exists for `EditorApplication`. The rearm semantics are covered by `ChangeNotCollectedBeforeAnEditorSaveIsDiscardedByTheRearm` and `RearmingWhileTheBaselineIsPendingAdoptsOnlyTheLatestFileSet`; the revision bookkeeping by `WatchedAssetRevisionsTests.*` (5 tests) and `ChangeKeptByTheUserIsNotReportedAgainByAPartialRearm`; the editor's own write by `SuccessfulWriteRevisionDoesNotReportTheEditorsOwnWrite`. The rename call sites still need the manual check below. |
+| F02-b (P2, found during this work) | Global page and reticle renames rewrite, move and delete watched files through `CommitAssetFiles` without re-arming the watcher, so the editor's own rename was reported as an external change at the next poll, and a failed save could do the same after its rollback. *(amended)* `ExecutePageRenamePlan` and `ExecuteReticleRenamePlan` re-arm the watcher through `FinishGlobalRename` with the revisions of the files they committed, and only when `Execute` succeeded. A failed rename and the failure branch of `SaveAll` keep the previous revisions and do not re-arm: a failed transaction cannot establish a trusted baseline. | *(amended)* No unit harness exists for `EditorApplication`. The rearm semantics are covered by `ChangeNotCollectedBeforeAnEditorSaveIsDiscardedByTheRearm` and `RearmingWhileTheBaselineIsPendingAdoptsOnlyTheLatestFileSet`; the revision bookkeeping by `WatchedAssetRevisionsTests.*` (5 tests) and `WorkerReportsAKeptChangeOnceWhenRevisionsAreForgottenBeforeAPartialRearm` (which drives the helpers itself, in the editor's order); the editor's own write by `SuccessfulWriteRevisionDoesNotReportTheEditorsOwnWrite`. The rename call sites still need the manual check below. |
 | R03 (P1) | `CheckGl` called `glGetError` once before and once after CPU fallback texture creation and each upload. Any flag left by earlier, unrelated OpenGL calls on the shared context made the "before" check throw; `EnableCpu`/`Update` then turned it into a terminal `Fail`. A single read after the operation also left further flags pending for the next upload. `GlErrorBoundary` now drains pending flags (bounded to 16 reads) when the operation starts and records them as foreign in the status diagnostic; only flags raised inside the boundary fail the stream. `GL_CONTEXT_LOST` or a queue that does not drain throws `GlContextUnusable`, reported as a fatal error rather than `Unsupported`. State restoration now happens inside the boundary. Budget, retry, D3D11/WGL ownership and fence logic are untouched. | `GlErrorBoundaryTests.cpp`, injected errors, no GPU: foreign error then valid operation, several pending errors, genuine initialization failure, genuine upload failure after foreign errors, accumulation across uploads, persistent error before/after with exactly 16 reads, context loss before/during, clean-context cost of one read per side, diagnostic note. `GpuIntegration.cpp`, real hardware only: `gl-foreign-error` runs the complete existing CPU scenario (pixels, pixel-store restoration, budget refusal with displayed frame preserved, budget recovery, reconfiguration) with real `GL_INVALID_ENUM`/`GL_INVALID_VALUE` raised before every update; `gl-init-error`, `gl-upload-error`, `gl-context-lost` inject one error into the stream's own operation on the real pipeline. |
 
 ## Watcher lifecycle and concurrency invariants
@@ -41,7 +50,7 @@ marked *(amended)*.
 | Event | What happens | Why no stale or false notification |
 | --- | --- | --- |
 | Open, reload, recovery, import *(amended)* | `LoadWindowConfiguration` → `RearmAssetWatcher(revisions, true)` → `Watch` | New generation; older results are dropped at publication. The revisions captured by the loader replace the known ones and are the baselines of the authored JSON, compared from the first cycle. Only files without a revision (images) take their baseline on the worker. |
-| Save, global rename, success *(amended)* | Writes complete on the editor thread, then `RearmAssetWatcher(revisions, false)` → `Watch` | The committed revisions are merged into the known ones; files the operation did not write keep theirs. A cycle that observed the files mid-write belongs to the previous generation. A change published but not collected is cleared by `Watch` and, for a file the operation did not write, detected again from its kept revision. |
+| Save, global rename, success *(amended)* | Writes complete on the editor thread, then `RearmAssetWatcher(revisions, false)` → `Watch` | The committed revisions are merged into the known ones; files the operation did not write keep theirs. A cycle that observed the files mid-write belongs to the previous generation. A change published but not collected is cleared by `Watch` and, for a file the operation did not write, detected again from its kept revision when the editor still holds one. It holds none for files that never get one (images), nor for any JSON after a reported change (see "External change collected" and the remaining risks): such a file takes its baseline from the disk at the re-arm. |
 | Save, global rename, failure *(amended)* | No re-arm; the known revisions are kept | A failed transaction cannot establish a trusted baseline. The worker keeps comparing the disk with the revisions of the last load or successful write. |
 | External change collected *(amended)* | Prompt raised; the editor drops the revisions it held | The reported file was re-baselined by the worker when it was detected. The dropped revisions cannot be handed back by a later partial re-arm, so one edit is reported once. |
 | Reload prompt answered *(amended)* | Reload re-arms with the loader's revisions; Keep editing does nothing more | After Keep editing, the files written later get their committed revisions; the others take their baseline on the worker at the next re-arm. |
@@ -146,6 +155,80 @@ project on a slow or disconnected network share and confirm the editor stays
 responsive. *(amended)* Also: after such an external edit choose **Keep editing**,
 rename another page globally, and confirm that no second prompt follows; after a
 global rename confirm that **Ctrl+Z** reports an empty history.
+
+### Call sites no unit test reaches *(added by the second review pass)*
+
+`EditorApplication` has no unit harness. The decisions below live in pure
+helpers with unit tests; that the application calls them is checked by hand.
+Each line names the call a revert of which no test would notice.
+
+1. **History dropped after a rename** (`DiscardHistoryAfterGlobalRename` in
+   `FinishGlobalRename`, called by `ExecutePageRenamePlan` and
+   `ExecuteReticleRenamePlan`): rename a page, then a reticle template; after
+   each, **Ctrl+Z** and **Ctrl+Y** report an empty history.
+2. **Recovery snapshot after a rename** (`ApplyRecoverySnapshotAction` in
+   `FinishGlobalRename`): in a project where two windows share one page, edit
+   the open window, wait 30 seconds for the autosave (the file
+   `.editor_recovery.json` appears in the `--asset-directory` folder, or in
+   `examples/demo/assets` without that option; the project must lie below that
+   folder to be recoverable), rename the shared page globally, kill the editor
+   process at once, restart, choose **Recover**:
+   both windows load and show the new name. Repeat with a clean document
+   (**Discard and reload** before the rename): after the kill no **Recover
+   session** prompt appears.
+3. **Recovery snapshot after a load** (`ApplyRecoverySnapshotAction` in
+   `LoadWindowConfiguration`): edit, wait for the autosave, choose **Discard
+   and reload**, kill the editor, restart: no **Recover session** prompt. Then
+   kill a session with a pending autosave, restart, and drop a window JSON on
+   the editor while the prompt is shown: the prompt stays and **Recover** still
+   restores the previous session.
+4. **Revisions forgotten when a change is reported**
+   (`ForgetAssetRevisionsAfterReportedChange` in `ReportExternalAssetChange`):
+   the **Keep editing** check above.
+5. **Review popups** (`ReviewedPageRenamePlan` / `ConfirmPageRename`,
+   `ReviewedReticleRenamePlan` / `ConfirmReticleRename`,
+   `ReviewedPageImportPlan` / `ConfirmPageImport`, `DrawRescanButton`,
+   `RescanReviewsWhenFocusReturns`): open a rename review that is refused
+   because of a broken JSON, fix the file in another program and return to the
+   editor: the refusal is gone without retyping the name; break it again and
+   click **Rescan**: the refusal is back. With an executable plan displayed,
+   let a delayed script add a window that references the page while the editor
+   window keeps the focus, then confirm: nothing is written, the popup lists
+   the new window and shows *The assets changed since the review*; confirm
+   again: the rename is applied. Same for **Import page** with a target file
+   created by the script.
+6. **Shortcuts under a popup** (`IsShortcutAllowed` in `HandleShortcuts`): with
+   a rename review open and no text field active, press **Ctrl+Z**, **Ctrl+Y**,
+   **Ctrl+V**, **Ctrl+X**, **Ctrl+S**, **Del** and the arrow keys: the document
+   behind the popup, the status bar and the files do not change. Click the
+   **New name** field: **Ctrl+Z**, **Ctrl+C**, **Ctrl+V** edit the field. Repeat
+   the first part with a menu and with a combo list open.
+7. **Truncated scan** (`ReticleUsageHighlightScanNotice` in
+   `DrawReticleUsageHighlightPlaceholder`, and the import refusal shown by
+   `DrawPageImportPopup`): start the editor with `--asset-directory` on a
+   folder of more than 20,000 entries, select a library reticle with
+   **Highlight usages** on: the panel says the list may be incomplete. Import a
+   page with one reticle from such a folder: the review refuses and gives the
+   scan budget as the reason.
+8. **Glyph-stroke branch** (`FindGlyphStrokeFlag` in
+   `DrawLibraryPrimitiveInspector`): a time primitive shows one **Thickness**
+   control, a text primitive the glyph-stroke controls and the decorations, a
+   line the generic **Thickness** field.
+9. **Delete routing** (the `switch` on `ResolveLibraryDeleteTarget` in
+   `DeleteSelection`): in Reticle Studio, **Del** on a selected primitive
+   removes that primitive only; with the template selected it removes the
+   template.
+10. **Place in** (`ResolveWidgetInsertPlacement` in
+    `DrawWidgetInsertTargetSelector` and `InsertWidgetDefinition`): on two Pages
+    holding a container of the same id, select that container on the first
+    Page, switch to the second: **Place in** reads **Page (root)** and a
+    definition dragged onto the Page goes to the root.
+11. **Authored text in rows** (`AuthoredRowScope`, `AuthoredTreeNode`,
+    `AuthoredSelectable` in `DrawContainerTreeNode`; `DrawWidgetParentChoice`
+    and the verbatim preview in `DrawWidgetInsertTargetSelector`): with
+    containers `Left###Panel` and `Right###Panel` and one named `Zone##A`, each
+    row of the sidebar tree and of **Place in** shows its whole text, is
+    selected by its own click, and its context menu and row icons act on it.
 
 ## Remaining risks
 

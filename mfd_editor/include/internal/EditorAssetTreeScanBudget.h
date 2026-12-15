@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 
 #include "EditorAssetReferenceIndexService.h"
@@ -126,4 +127,18 @@ private:
  */
 [[nodiscard]] AssetReferenceIndex BuildAssetReferenceIndex(const AssetReferenceIndexRequest& request,
                                                            const AssetTreeScanBudget& budget);
+
+/**
+ * @brief Finds the error telling that a scan did not cover its whole asset tree.
+ * @param index Result of the scan.
+ * @param assetRoot Root the scan was asked to walk, as given in the scan request.
+ * @return The first error recorded on the root itself (scan budget reached, root missing, folder that
+ * could not be enumerated), or `nullptr` when the walk reached the end of the tree. An error on one
+ * file, such as a JSON above the per-file budget, is not a stopped scan: the walk went on.
+ * @note Every consumer that reads the index as the complete list of references must ask this first: a
+ * reference missing from a stopped scan is not a reference that does not exist. The returned pointer
+ * refers into @p index.
+ */
+[[nodiscard]] const AssetScanError* FindStoppedScanError(const AssetReferenceIndex& index,
+                                                         const std::filesystem::path& assetRoot);
 } // namespace editor::internal

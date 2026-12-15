@@ -497,11 +497,13 @@ public:
     /**
      * @brief Draws or removes the line under each text line.
      * @param underlined `true` to underline the text.
+     * @note A multi-line text is underlined on its first 16 lines only.
      */
     void SetUnderlined(bool underlined);
     /**
      * @brief Draws or removes the line through the middle of each text line.
      * @param struckThrough `true` to strike the text through.
+     * @note A multi-line text is struck through on its first 16 lines only.
      */
     void SetStruckThrough(bool struckThrough);
     /**

@@ -52,6 +52,14 @@ struct ReticleUsageHighlightResult
     std::size_t totalReferenceCount = 0U;
     /** @brief Indicates whether the selected template is used at least once. */
     bool hasUsage = false;
+    /**
+     * @brief Indicates that the scan of @ref assetsRoot stopped before the end of the asset tree.
+     * @note Pages the scan did not reach may use the template without being listed: @ref hasUsage set
+     * to `false` then does not mean that the template is unused.
+     */
+    bool incomplete = false;
+    /** @brief Scan error explaining why the result is incomplete; empty otherwise. */
+    std::string incompleteReason {};
 };
 
 /**
@@ -77,12 +85,11 @@ public:
      * @param files Current authored file layout tracked by the editor.
      * @param request Selected template id plus asset-root scan options.
      * @return Structured highlight information ready for the page tree and preview overlays.
+     * @note The asset tree is scanned within the bounds of `AssetReferenceIndexService::BuildIndex`; a
+     * scan cut short is reported through `ReticleUsageHighlightResult::incomplete`.
      */
     [[nodiscard]] ReticleUsageHighlightResult BuildHighlight(const mfd::LoadedWindowConfiguration& loaded,
                                                              const EditorFileLayout& files,
                                                              const ReticleUsageHighlightRequest& request) const;
-
-private:
-    AssetReferenceIndexService referenceIndexService_ {};
 };
 } // namespace editor

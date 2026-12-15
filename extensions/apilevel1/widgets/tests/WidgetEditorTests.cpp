@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <ostream>
 #include <string>
 #include <vector>
 namespace
@@ -640,22 +641,30 @@ TEST_F(WidgetFiles, InsertFollowsEachParentLayoutKind)
 namespace
 {
 /**
- * @brief Makes "Panel" place one fit-content Canvas named "Fit" at the start of its row or cell.
- * @note "Fit" grows around its content and "Panel" keeps its start edge fixed, so "Fit" moves whenever
- *       a child moves inside it: the parent geometry depends on the child being placed.
+ * @brief Makes "Panel" a container of @p panelType that places one fit-content Canvas named "Fit".
+ * @param alignment Cross-axis alignment of a Linear "Panel" and alignment of "Fit" in its Grid cell,
+ *        on both axes. A Canvas or Overlay "Panel" does not use it.
+ * @note "Fit" grows around its content. Wherever "Panel" holds it by an edge and not by its center,
+ *       "Fit" moves when a child moves inside it: the parent geometry depends on the child being placed.
  */
-void PlaceFitContentCanvasAtTheStartOf(mfd::PageDefinition& page, const mfd::api1::ContainerType panelType)
+void PlaceFitContentCanvasIn(mfd::PageDefinition& page, const mfd::api1::ContainerType panelType,
+                             const mfd::api1::ContainerAlignment alignment)
 {
     page.containers[0].type = panelType;
     page.containers[0].orientation = mfd::api1::LinearOrientation::Horizontal;
-    page.containers[0].alignment = mfd::api1::ContainerAlignment::Start;
+    page.containers[0].alignment = alignment;
     page.containers[0].geometry = {{0.1f, 0.05f}, {2.0f, 1.0f}};
     page.containers[0].layoutReferenceSize = page.containers[0].geometry.size;
     AddCanvas(page, "Fit", "Panel", {{0.0f, 0.0f}, {0.4f, 0.3f}}, mfd::api1::ChildResizeMode::Fixed);
     mfd::api1::FindContainer(page.containers, "Fit")->sizeMode = mfd::api1::ContainerSizeMode::FitContent;
     mfd::api1::ContainerChildPlacement& edge = page.containers[0].children.back();
-    edge.horizontalAlignment = mfd::api1::ContainerAlignment::Start;
-    edge.verticalAlignment = mfd::api1::ContainerAlignment::Start;
+    edge.horizontalAlignment = alignment;
+    edge.verticalAlignment = alignment;
+}
+/** @brief Makes "Panel" place the fit-content Canvas "Fit" at the start of its row or cell. */
+void PlaceFitContentCanvasAtTheStartOf(mfd::PageDefinition& page, const mfd::api1::ContainerType panelType)
+{
+    PlaceFitContentCanvasIn(page, panelType, mfd::api1::ContainerAlignment::Start);
 }
 /** @brief Center a new instance of @p definition gets inside @p parent before any drop point is applied. */
 mfd::Vec2 CenterOfAnUnpositionedInsert(mfd::PageDefinition page,
@@ -702,6 +711,152 @@ TEST_F(WidgetFiles, PositionedInsertUnderAParentThatFollowsItsContentLandsOnTheP
             SCOPED_TRACE("panel type " + std::to_string(static_cast<int>(panelType)) + ", offset " +
                          std::to_string(offset.x) + "," + std::to_string(offset.y));
             ExpectOnThePointOrRefused(page, before, id, drop, error);
+        }
+    }
+}
+namespace
+{
+/** @brief One cell of the handbook table "drop into a fit-content Canvas". */
+struct FitContentDropCase
+{
+    const char* name;
+    mfd::api1::ContainerType panelType;
+    mfd::api1::ContainerAlignment alignment;
+    /** @brief True when "Fit" already holds content larger than any drop of the test. */
+    bool alreadyLarger;
+    bool placed;
+};
+void PrintTo(const FitContentDropCase& dropCase, std::ostream* out) { *out << dropCase.name; }
+std::string FitContentDropCaseName(const testing::TestParamInfo<FitContentDropCase>& info) { return info.param.name; }
+/**
+ * @brief Drops one instance into "Fit" at @p offset from the center of an unpositioned insert.
+ * @param placed Expected outcome: on the drop point, or refused with the page left as it was.
+ */
+void ExpectFitContentDrop(const mfd::PageDefinition& authored, const mfd::Vec2 offset, const bool placed)
+{
+    SCOPED_TRACE("offset " + std::to_string(offset.x) + "," + std::to_string(offset.y));
+    const auto definition = authored.widgets[0].definition;
+    const mfd::Vec2 start = CenterOfAnUnpositionedInsert(authored, definition, "Fit");
+    const mfd::Vec2 drop {start.x + offset.x, start.y + offset.y};
+    mfd::PageDefinition page = authored;
+    const std::string before = AuthoredShape(page);
+    std::string error;
+    const auto id = mfd::api1::WidgetEditorModel::Insert(page, definition, "../widgets/Button.json", "Fit", drop, error);
+    if (!placed)
+    {
+        EXPECT_TRUE(id.empty());
+        EXPECT_NE(error.find("requested position"), std::string::npos) << error;
+        EXPECT_EQ(AuthoredShape(page), before);
+        return;
+    }
+    ASSERT_FALSE(id.empty()) << error;
+    const mfd::Vec2 center = ResolvedCenter(page, id);
+    EXPECT_NEAR(center.x, drop.x, 0.00001f);
+    EXPECT_NEAR(center.y, drop.y, 0.00001f);
+}
+/** @brief Runs one test for every parent and content of the handbook table. */
+class FitContentCanvasDrops : public WidgetFiles, public testing::WithParamInterface<FitContentDropCase>
+{
+};
+using PanelType = mfd::api1::ContainerType;
+using PanelAlignment = mfd::api1::ContainerAlignment;
+}
+TEST_P(FitContentCanvasDrops, DropThatMovesTheWidgetOnBothAxesIsPlacedOrRefusedAsTheHandbookSays)
+{
+    const FitContentDropCase& dropCase = GetParam();
+    auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& authored = loaded.document.pages.front();
+    PlaceFitContentCanvasIn(authored, dropCase.panelType, dropCase.alignment);
+    // The widget is 0.3 x 0.12 and no drop is farther than 0.15 from the Canvas center on either axis:
+    // this child keeps the content of "Fit" larger than the dropped widget wherever it lands.
+    if (dropCase.alreadyLarger) AddCanvas(authored, "Filler", "Fit", {{0.0f, 0.0f}, {1.2f, 0.9f}}, mfd::api1::ChildResizeMode::Fixed);
+    for (const mfd::Vec2 offset : {mfd::Vec2 {0.1f, 0.05f}, mfd::Vec2 {-0.1f, 0.05f}, mfd::Vec2 {0.1f, -0.05f},
+                                   mfd::Vec2 {-0.1f, -0.05f}, mfd::Vec2 {0.03f, 0.14f}, mfd::Vec2 {-0.14f, -0.03f}})
+        ExpectFitContentDrop(authored, offset, dropCase.placed);
+}
+INSTANTIATE_TEST_SUITE_P(
+    EveryParentAndContent, FitContentCanvasDrops,
+    testing::Values(
+        FitContentDropCase {"LinearStartEmptyCanvasRefused", PanelType::Linear, PanelAlignment::Start, false, false},
+        FitContentDropCase {"LinearStartLargerCanvasPlaced", PanelType::Linear, PanelAlignment::Start, true, true},
+        FitContentDropCase {"LinearCenterEmptyCanvasRefused", PanelType::Linear, PanelAlignment::Center, false, false},
+        FitContentDropCase {"LinearCenterLargerCanvasPlaced", PanelType::Linear, PanelAlignment::Center, true, true},
+        FitContentDropCase {"LinearEndEmptyCanvasRefused", PanelType::Linear, PanelAlignment::End, false, false},
+        FitContentDropCase {"LinearEndLargerCanvasPlaced", PanelType::Linear, PanelAlignment::End, true, true},
+        FitContentDropCase {"LinearStretchEmptyCanvasRefused", PanelType::Linear, PanelAlignment::Stretch, false, false},
+        FitContentDropCase {"LinearStretchLargerCanvasPlaced", PanelType::Linear, PanelAlignment::Stretch, true, true},
+        FitContentDropCase {"GridStartEmptyCanvasRefused", PanelType::Grid, PanelAlignment::Start, false, false},
+        FitContentDropCase {"GridStartLargerCanvasPlaced", PanelType::Grid, PanelAlignment::Start, true, true},
+        FitContentDropCase {"GridEndEmptyCanvasRefused", PanelType::Grid, PanelAlignment::End, false, false},
+        FitContentDropCase {"GridEndLargerCanvasPlaced", PanelType::Grid, PanelAlignment::End, true, true},
+        FitContentDropCase {"GridCenterEmptyCanvasPlaced", PanelType::Grid, PanelAlignment::Center, false, true},
+        FitContentDropCase {"GridCenterLargerCanvasPlaced", PanelType::Grid, PanelAlignment::Center, true, true},
+        FitContentDropCase {"GridStretchEmptyCanvasPlaced", PanelType::Grid, PanelAlignment::Stretch, false, true},
+        FitContentDropCase {"GridStretchLargerCanvasPlaced", PanelType::Grid, PanelAlignment::Stretch, true, true},
+        FitContentDropCase {"CanvasEmptyCanvasPlaced", PanelType::Canvas, PanelAlignment::Center, false, true},
+        FitContentDropCase {"CanvasLargerCanvasPlaced", PanelType::Canvas, PanelAlignment::Center, true, true},
+        FitContentDropCase {"OverlayEmptyCanvasPlaced", PanelType::Overlay, PanelAlignment::Center, false, true},
+        FitContentDropCase {"OverlayLargerCanvasPlaced", PanelType::Overlay, PanelAlignment::Center, true, true}),
+    FitContentDropCaseName);
+TEST_F(WidgetFiles, DropIntoAFitContentCanvasIsPlacedAlongACenteredAxisAndRefusedAlongAnAnchoredOne)
+{
+    // The rule of the table holds for each axis on its own. A Linear row anchors "Fit" by its start
+    // along the row whatever its alignment; Center decides the other axis only.
+    auto linear = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& linearPage = linear.document.pages.front();
+    PlaceFitContentCanvasIn(linearPage, PanelType::Linear, PanelAlignment::Center);
+    ExpectFitContentDrop(linearPage, {0.0f, 0.1f}, true);
+    ExpectFitContentDrop(linearPage, {0.0f, -0.1f}, true);
+    ExpectFitContentDrop(linearPage, {0.1f, 0.0f}, false);
+    ExpectFitContentDrop(linearPage, {-0.1f, 0.0f}, false);
+
+    // Stretch fixes the size of "Fit" across the row, which holds it in place on that axis too.
+    auto stretched = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& stretchedPage = stretched.document.pages.front();
+    PlaceFitContentCanvasIn(stretchedPage, PanelType::Linear, PanelAlignment::Stretch);
+    ExpectFitContentDrop(stretchedPage, {0.0f, 0.1f}, true);
+    ExpectFitContentDrop(stretchedPage, {0.1f, 0.0f}, false);
+
+    // A Grid cell aligns each axis separately: Start horizontally, Center vertically.
+    auto grid = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& gridPage = grid.document.pages.front();
+    PlaceFitContentCanvasIn(gridPage, PanelType::Grid, PanelAlignment::Start);
+    gridPage.containers[0].children.back().verticalAlignment = PanelAlignment::Center;
+    ExpectFitContentDrop(gridPage, {0.0f, 0.1f}, true);
+    ExpectFitContentDrop(gridPage, {0.0f, -0.1f}, true);
+    ExpectFitContentDrop(gridPage, {0.1f, 0.0f}, false);
+    ExpectFitContentDrop(gridPage, {-0.1f, 0.0f}, false);
+}
+TEST_F(WidgetFiles, DropIntoAnEmptyFitContentCanvasIsPlacedWhenItsMinimumSizeAlreadyHoldsTheWidget)
+{
+    // "The dropped widget would set the Canvas extents" is about the current bounds of the Canvas,
+    // not about its content: an empty Canvas kept large by its minimum size does not move either.
+    auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+    auto& page = loaded.document.pages.front();
+    PlaceFitContentCanvasIn(page, PanelType::Linear, PanelAlignment::Start);
+    mfd::api1::FindContainer(page.containers, "Fit")->minimumSize = {1.2f, 0.9f};
+    for (const mfd::Vec2 offset : {mfd::Vec2 {0.1f, 0.05f}, mfd::Vec2 {-0.14f, -0.03f}})
+        ExpectFitContentDrop(page, offset, true);
+}
+TEST_F(WidgetFiles, PositionedInsertThatSucceedsClearsAnErrorLeftByAnEarlierCall)
+{
+    const mfd::Vec2 drop {0.31f, -0.17f};
+    for (const auto type : {mfd::api1::ContainerType::Canvas, mfd::api1::ContainerType::Overlay,
+                            mfd::api1::ContainerType::Linear, mfd::api1::ContainerType::Grid})
+    {
+        for (const char* parent : {"", "Panel"})
+        {
+            SCOPED_TRACE("type " + std::to_string(static_cast<int>(type)) + ", parent '" + parent + "'");
+            auto loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(source / "windows/window.json");
+            auto& page = loaded.document.pages.front();
+            page.containers[0].type = type;
+            page.containers[0].geometry = {{0.2f, 0.1f}, {1.0f, 0.8f}};
+            page.containers[0].layoutReferenceSize = page.containers[0].geometry.size;
+            std::string error = "left by an earlier call";
+            const auto id = mfd::api1::WidgetEditorModel::Insert(
+                page, page.widgets[0].definition, "../widgets/Button.json", parent, drop, error);
+            ASSERT_FALSE(id.empty()) << error;
+            EXPECT_EQ(error, "");
         }
     }
 }
@@ -882,6 +1037,65 @@ TEST(WidgetEditorAbi, ParentIsPickedFromContainersAndLegacyHostsKeepTextEntry)
     EXPECT_TRUE(legacy.Drew("Grid row"));
     EXPECT_TRUE(legacy.openedSections.empty());
 }
+TEST(WidgetEditorAbi, UiTableShorterThanItsFirstVersionIsRejectedWithoutCallingAnything)
+{
+    // One byte short of the table the first hosts shipped: no callback may be read, so none is called,
+    // although every callback of the table records its call and one button would report an edit.
+    RecordingWidgetUi ui;
+    ui.pressedButton = "Override text locally";
+    auto table = ui.Table();
+    table.struct_size = offsetof(MfdWidgetEditorUiV1, begin_section) - 1U;
+    auto draft = InstanceDraft("Panel", 0);
+    const auto untouched = draft;
+    EXPECT_EQ(DrawWidgetInspector(table, draft), 0U);
+    EXPECT_TRUE(ui.labels.empty());
+    EXPECT_TRUE(ui.openedSections.empty());
+    EXPECT_TRUE(ui.collapsedSections.empty());
+    EXPECT_EQ(FirstDraftDifference(untouched, draft), "");
+
+    // Control: one byte more is the first table layout, which draws and reports the pressed button.
+    table.struct_size = offsetof(MfdWidgetEditorUiV1, begin_section);
+    EXPECT_EQ(DrawWidgetInspector(table, draft) & 1U, 1U);
+    EXPECT_FALSE(ui.labels.empty());
+}
+TEST(WidgetEditorAbi, UiTableThatEndsBeforeTheParentPickerUsesSectionsAndNeverCallsThePicker)
+{
+    // A host built with sections but before the parent picker passes a table that ends where
+    // `parent_picker` now starts. The pointer behind it is not part of that table: it is a callback
+    // that records the label "Parent", which proves the editor never calls it.
+    RecordingWidgetUi ui;
+    auto table = ui.Table();
+    table.struct_size = offsetof(MfdWidgetEditorUiV1, parent_picker);
+    auto draft = InstanceDraft("Panel", 0);
+    DrawWidgetInspector(table, draft);
+    EXPECT_NE(std::find(ui.openedSections.begin(), ui.openedSections.end(), "api1_widget_instance"),
+              ui.openedSections.end()) << "the section callback is used";
+    EXPECT_FALSE(ui.Drew("Instance")) << "a section caption is not drawn as plain text";
+    EXPECT_TRUE(ui.Drew("Parent (empty = root)"));
+    EXPECT_FALSE(ui.Drew("Parent"));
+
+    // A table that stops inside the picker pointer does not have a picker either.
+    RecordingWidgetUi truncated;
+    auto truncatedTable = truncated.Table();
+    truncatedTable.struct_size = sizeof(MfdWidgetEditorUiV1) - 1U;
+    auto truncatedDraft = InstanceDraft("Panel", 0);
+    DrawWidgetInspector(truncatedTable, truncatedDraft);
+    EXPECT_FALSE(truncated.openedSections.empty());
+    EXPECT_TRUE(truncated.Drew("Parent (empty = root)"));
+    EXPECT_FALSE(truncated.Drew("Parent"));
+
+    // One byte below the picker tail is not a rejected table: it is the layout before sections.
+    RecordingWidgetUi previous;
+    auto previousTable = previous.Table();
+    previousTable.struct_size = offsetof(MfdWidgetEditorUiV1, parent_picker) - 1U;
+    auto previousDraft = InstanceDraft("Panel", 0);
+    DrawWidgetInspector(previousTable, previousDraft);
+    EXPECT_TRUE(previous.openedSections.empty());
+    EXPECT_TRUE(previous.collapsedSections.empty());
+    EXPECT_TRUE(previous.Drew("Instance")) << "the section caption is drawn as plain text";
+    EXPECT_TRUE(previous.Drew("Parent (empty = root)"));
+    EXPECT_FALSE(previous.Drew("Parent"));
+}
 TEST(WidgetEditorAbi, DraftBuiltBeforeTheParentTypeTailIsReadAsAnUnknownParentType)
 {
     // A host built before `parent_type` existed passes a draft that ends where the field now starts.
@@ -1012,7 +1226,7 @@ TEST(WidgetEditorDraftPlacement, RootWidgetNeverKeepsThePlacementOfTheWidgetInsp
 }
 namespace
 {
-/** @brief Headless ImGui frames drawing the container rows of the widget parent picker. */
+/** @brief Headless ImGui frames drawing the container rows and the closed preview of the widget parent picker. */
 class WidgetParentChoiceRows : public testing::Test
 {
 protected:
@@ -1072,9 +1286,50 @@ protected:
         return pickedOnPress < choices_.size() ? pickedOnPress : pickedOnRelease;
     }
 
+    /**
+     * @brief Draws one frame holding a closed picker combo of a fixed width that previews @p preview.
+     * @return Number of vertices of the frame; every drawn glyph adds four.
+     */
+    int DrawClosedPicker(const std::string& preview)
+    {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(400.0f, 300.0f));
+        ImGui::Begin("Parent picker");
+        ImGui::LogToClipboard();
+        ImGui::SetNextItemWidth(kPickerWidth);
+        if (mfd::api1::internal::BeginComboWithVerbatimPreview("##value", preview)) ImGui::EndCombo();
+        pickerMin_ = ImGui::GetItemRectMin();
+        pickerMax_ = ImGui::GetItemRectMax();
+        ImGui::LogFinish();
+        ImGui::End();
+        ImGui::Render();
+        return ImGui::GetDrawData()->TotalVtxCount;
+    }
+
+    /** @brief Vertices of the last frame that lie on the picker row, right of its preview area. */
+    int CountRowVerticesRightOfThePreview() const
+    {
+        // The arrow button takes one frame height at the right end of the combo.
+        const float previewRight = pickerMax_.x - (pickerMax_.y - pickerMin_.y);
+        int count = 0;
+        for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists)
+        {
+            for (const ImDrawVert& vertex : list->VtxBuffer)
+            {
+                const bool onTheRow = vertex.pos.y > pickerMin_.y && vertex.pos.y < pickerMax_.y;
+                if (onTheRow && vertex.pos.x > previewRight + 0.5f) ++count;
+            }
+        }
+        return count;
+    }
+
+    static constexpr float kPickerWidth = 120.0f;
     std::vector<std::string> choices_;
     std::vector<ImVec2> rowOrigins_;
     std::string renderedText_;
+    ImVec2 pickerMin_ {};
+    ImVec2 pickerMax_ {};
     ImGuiContext* context_ = nullptr;
 };
 }
@@ -1092,4 +1347,32 @@ TEST_F(WidgetParentChoiceRows, ContainerIdIsShownWholeEvenAfterADoubleHash)
     DrawRows();
     EXPECT_NE(renderedText_.find("Zone##A"), std::string::npos) << renderedText_;
     EXPECT_NE(renderedText_.find("Zone##B"), std::string::npos) << renderedText_;
+}
+TEST_F(WidgetParentChoiceRows, ClosedPickerShowsTheContainerIdWholeEvenAfterADoubleHash)
+{
+    // As the preview argument of ImGui::BeginCombo the id would read "Zone": four glyphs instead of seven.
+    DrawClosedPicker("");  // The first frame of a window draws less window chrome than the following ones.
+    const int emptyFrame = DrawClosedPicker("");
+    const int idFrame = DrawClosedPicker("Zone##A");
+    EXPECT_NE(renderedText_.find("Zone##A"), std::string::npos) << renderedText_;
+    EXPECT_EQ(idFrame - emptyFrame, 4 * 7) << "one quad for each of the seven characters of the id";
+    EXPECT_FLOAT_EQ(pickerMax_.x - pickerMin_.x, kPickerWidth) << "the combo itself is still the last item";
+
+    const int tripleHashFrame = DrawClosedPicker("Left###Panel");
+    EXPECT_NE(renderedText_.find("Left###Panel"), std::string::npos) << renderedText_;
+    EXPECT_EQ(tripleHashFrame - emptyFrame, 4 * 12);
+}
+TEST_F(WidgetParentChoiceRows, ClosedPickerClipsALongContainerIdToItsPreviewArea)
+{
+    DrawClosedPicker("");  // The first frame of a window draws less window chrome than the following ones.
+    const int emptyFrame = DrawClosedPicker("");
+    const int arrowVertices = CountRowVerticesRightOfThePreview();
+    ASSERT_GT(arrowVertices, 0) << "the arrow button is the only thing drawn right of the preview area";
+
+    // 64 wide glyphs need several times the width of the combo.
+    const std::string longId(64U, 'W');
+    const int longFrame = DrawClosedPicker(longId);
+    EXPECT_GT(longFrame - emptyFrame, 0) << "the start of the id is drawn";
+    EXPECT_LT(longFrame - emptyFrame, 4 * 64) << "the glyphs beyond the preview area are not drawn";
+    EXPECT_EQ(CountRowVerticesRightOfThePreview(), arrowVertices) << "nothing of the id leaves the preview area";
 }

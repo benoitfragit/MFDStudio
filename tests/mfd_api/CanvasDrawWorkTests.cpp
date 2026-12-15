@@ -17,6 +17,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -68,6 +69,32 @@ mfd::ReticleGroup MakeTextBudgetReticle(const mfd::PrimitiveType type)
     {
         primitive.geometry = mfd::TimeGeometry {"T", true, 0.20f, 0.0f};
     }
+    reticle.primitives.push_back(std::move(primitive));
+    AppendBudgetWitness(reticle);
+    return reticle;
+}
+
+/** @brief Bytes of a two-line text followed by a NUL character and two more line breaks. */
+std::string_view TextPayloadWithEmbeddedNul() noexcept
+{
+    return std::string_view("AB\nCD\0\n\n", 8U);
+}
+
+/** @brief Underlined text primitive whose payload continues behind a NUL character. */
+mfd::ReticleGroup MakeUnderlinedEmbeddedNulBudgetReticle()
+{
+    mfd::ReticleGroup reticle;
+    reticle.id = "embedded_nul_budget";
+
+    mfd::TextGeometry geometry {std::string(TextPayloadWithEmbeddedNul()), 0.20f, 0.0f};
+    geometry.decoration.underlined = true;
+
+    mfd::Primitive primitive;
+    primitive.id = "underlined_text";
+    primitive.type = mfd::PrimitiveType::Text;
+    primitive.transform.position = {-0.45f, 0.0f};
+    primitive.style.color = Green();
+    primitive.geometry = std::move(geometry);
     reticle.primitives.push_back(std::move(primitive));
     AppendBudgetWitness(reticle);
     return reticle;
@@ -314,6 +341,23 @@ TEST_F(CanvasDrawWorkRenderTests, TextAndTimeConsumeTheirTextBudget)
         MakeTextBudgetReticle(mfd::PrimitiveType::Text), mfd::detail::EstimateTextDrawWorkUnits("A")));
     ExpectOnlyBudgetedPrimitiveRendered(RenderWithBudget(
         MakeTextBudgetReticle(mfd::PrimitiveType::Time), mfd::detail::EstimateTextDrawWorkUnits("T")));
+}
+
+TEST_F(CanvasDrawWorkRenderTests, UnderlinesOfAPayloadWithAnEmbeddedNulConsumeOneUnitPerDrawnLine)
+{
+    const mfd::ReticleGroup reticle = MakeUnderlinedEmbeddedNulBudgetReticle();
+    // The renderer draws "AB" and "CD": two lines, whatever follows the NUL character.
+    const std::size_t drawnLines = 2U;
+    const std::size_t completeWorkUnits = mfd::detail::EstimateTextDrawWorkUnits(TextPayloadWithEmbeddedNul()) +
+                                          drawnLines + mfd::detail::EstimateTextDrawWorkUnits("W");
+
+    const mfd::Rgba32Framebuffer complete = RenderWithBudget(reticle, completeWorkUnits);
+    EXPECT_GT(CountDominantPixels(complete, true, true), 4U);
+    EXPECT_GT(CountDominantPixels(complete, false, false), 4U)
+        << "an underline for a line break behind the NUL would take the budget of the witness";
+
+    // One unit less: both underlines are drawn, so the witness no longer fits.
+    ExpectOnlyBudgetedPrimitiveRendered(RenderWithBudget(reticle, completeWorkUnits - 1U));
 }
 
 TEST_F(CanvasDrawWorkRenderTests, FastCircleAndRingConsumeEquivalentTessellationBudget)

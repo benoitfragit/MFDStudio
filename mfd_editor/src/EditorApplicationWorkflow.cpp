@@ -59,8 +59,7 @@ using editor::ui::ShowItemTooltip;
  */
 void DrawRenameBlockingReason(const std::string& error, const std::filesystem::path& assetsRoot)
 {
-    const std::string scannedRoot =
-        "Scanned assets root: " + (assetsRoot.empty() ? std::string("(none)") : assetsRoot.string());
+    const std::string scannedRoot = editor::app::DescribeScannedAssetsRoot(assetsRoot);
     ImGui::Spacing();
     DisabledTextWrapped(scannedRoot.c_str());
     if (error.empty())
@@ -74,6 +73,34 @@ void DrawRenameBlockingReason(const std::string& error, const std::filesystem::p
 /** @brief Shown by both global rename reviews: the rename is committed to disk and drops the history. */
 constexpr const char* kGlobalRenameUndoNotice =
     "A global rename cannot be undone with Ctrl+Z, and it clears the Undo history.";
+
+/**
+ * @brief Tells, inside the popup, that the displayed plan replaced the one the user confirmed.
+ * @note The status bar carries the same text, but a modal popup dims it.
+ */
+void DrawReviewChangedNotice(const editor::app::PlanReviewState& review)
+{
+    if (!review.changedSinceReview)
+    {
+        return;
+    }
+
+    ImGui::Spacing();
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.78f, 0.38f, 1.0f));
+    ImGui::TextWrapped("%s", editor::app::kReviewedPlanChangedMessage);
+    ImGui::PopStyleColor();
+}
+
+/**
+ * @brief Draws the Rescan button shared by the review popups.
+ * @return `true` when the user asks for the asset tree to be scanned again.
+ */
+bool DrawRescanButton()
+{
+    const bool clicked = ImGui::Button("Rescan");
+    ShowItemTooltip("Scan the assets again and rebuild this plan, for example after fixing a file in another program.");
+    return clicked;
+}
 
 /** @brief Lists non-blocking rename warnings, wrapped so file paths stay readable. */
 void DrawRenameWarnings(const std::vector<std::string>& warnings)
@@ -167,6 +194,8 @@ void EditorApplication::OpenPageImportPopup(std::filesystem::path sourcePageFile
 
     workflowState_.pageImportPopup.sourcePageFile = std::move(sourcePageFile);
     workflowState_.pageImportPopup.openRequested = true;
+    workflowState_.pageImportPopup.plannedRequest.reset();
+    workflowState_.pageImportPopup.review = {};
 }
 
 void EditorApplication::OpenPageRenamePopup(const int pageIndex)
@@ -192,6 +221,7 @@ void EditorApplication::OpenPageRenamePopup(const int pageIndex)
     workflowState_.pageRenamePopup.pageIndex = pageIndex;
     workflowState_.pageRenamePopup.openRequested = true;
     workflowState_.pageRenamePopup.plannedRequest.reset();
+    workflowState_.pageRenamePopup.review = {};
     CopyTextBuffer(workflowState_.pageRenamePopup.newName,
                    useInspectorDraft ? std::string_view(nameDraft.newName.data()) : std::string_view(page.name));
 }
@@ -244,6 +274,7 @@ void EditorApplication::OpenReticleRenamePopup(std::string templateId)
     workflowState_.reticleRenamePopup.openRequested = true;
     workflowState_.reticleRenamePopup.renameTemplateFile = true;
     workflowState_.reticleRenamePopup.plannedRequest.reset();
+    workflowState_.reticleRenamePopup.review = {};
     CopyTextBuffer(workflowState_.reticleRenamePopup.newName,
                    useInspectorDraft ? std::string_view(nameDraft.newId.data()) : std::string_view(currentTemplateId));
 }
@@ -524,7 +555,47 @@ void EditorApplication::FinishGlobalRename(mfd::AssetFileRevisions revisions)
     editor::app::DiscardHistoryAfterGlobalRename(documentState_.history);
     // Same reset as a load: the next inspector gesture must record a step in the emptied history.
     lastContainerInspectorGesture_ = 0U;
+    // The snapshot on disk was serialized before the rename, like the history: recovering it after an
+    // abnormal exit would write the replaced names back.
+    ApplyRecoverySnapshotAction(
+        editor::app::ResolveRecoverySnapshotAfterGlobalRename(workflowState_.documentDirty));
     RearmAssetWatcher(std::move(revisions), false);
+}
+
+const editor::PageImportPlan& EditorApplication::ReviewedPageImportPlan(const editor::PageImportRequest& request)
+{
+    editor::app::PageImportPopupState& popup = workflowState_.pageImportPopup;
+    if (!editor::app::IsImportPlanCurrent(popup.plannedRequest, request, popup.review.rescanRequested))
+    {
+        popup.plan = services_.pageImport.BuildPlan(documentState_.loaded, documentState_.files, request);
+        popup.plannedRequest = request;
+        popup.review = {};
+    }
+
+    return popup.plan;
+}
+
+bool EditorApplication::ConfirmPageImport(const editor::PageImportRequest& request)
+{
+    // The reviewed plan can be older than the source files: plan again, and stage only what was reviewed.
+    editor::app::PageImportPopupState& popup = workflowState_.pageImportPopup;
+    editor::PageImportPlan fresh = services_.pageImport.BuildPlan(documentState_.loaded, documentState_.files, request);
+    const editor::app::ReviewConfirmation confirmation = editor::app::ResolveReviewConfirmation(
+        editor::app::IsImportPlanCurrent(popup.plannedRequest, request, false),
+        editor::app::IsSameReviewedPlan(popup.plan, fresh));
+    popup.plan = std::move(fresh);
+    if (confirmation == editor::app::ReviewConfirmation::ReviewAgain)
+    {
+        popup.plannedRequest = request;
+        popup.review.rescanRequested = false;
+        popup.review.changedSinceReview = true;
+        RebuildStatus(editor::app::kReviewedPlanChangedMessage, true);
+        return false;
+    }
+
+    // After a refused import the next frame plans again instead of showing a plan that just failed.
+    popup.plannedRequest.reset();
+    return ExecutePageImportPlan(popup.plan);
 }
 
 bool EditorApplication::ExecutePageRenamePlan(const editor::RenamePagePlan& plan)
@@ -625,10 +696,11 @@ bool EditorApplication::ExecuteReticleRenamePlan(const editor::RenameReticlePlan
 const editor::RenamePagePlan& EditorApplication::ReviewedPageRenamePlan(const editor::RenamePageRequest& request)
 {
     editor::app::PageRenamePopupState& popup = workflowState_.pageRenamePopup;
-    if (!editor::app::IsRenamePlanCurrent(popup.plannedRequest, request))
+    if (!editor::app::IsRenamePlanCurrent(popup.plannedRequest, request, popup.review.rescanRequested))
     {
         popup.plan = services_.pageRename.BuildPlan(documentState_.loaded, documentState_.files, request);
         popup.plannedRequest = request;
+        popup.review = {};
     }
 
     return popup.plan;
@@ -636,9 +708,23 @@ const editor::RenamePagePlan& EditorApplication::ReviewedPageRenamePlan(const ed
 
 bool EditorApplication::ConfirmPageRename(const editor::RenamePageRequest& request)
 {
-    // The reviewed plan can be older than the assets and the document: plan again on what is confirmed.
+    // The reviewed plan can be older than the assets: plan again, and write only what was reviewed.
     editor::app::PageRenamePopupState& popup = workflowState_.pageRenamePopup;
-    popup.plan = services_.pageRename.BuildPlan(documentState_.loaded, documentState_.files, request);
+    editor::RenamePagePlan fresh = services_.pageRename.BuildPlan(documentState_.loaded, documentState_.files, request);
+    const editor::app::ReviewConfirmation confirmation = editor::app::ResolveReviewConfirmation(
+        editor::app::IsRenamePlanCurrent(popup.plannedRequest, request, false),
+        editor::app::IsSameReviewedPlan(popup.plan, fresh));
+    popup.plan = std::move(fresh);
+    if (confirmation == editor::app::ReviewConfirmation::ReviewAgain)
+    {
+        popup.plannedRequest = request;
+        popup.review.rescanRequested = false;
+        popup.review.changedSinceReview = true;
+        RebuildStatus(editor::app::kReviewedPlanChangedMessage, true);
+        return false;
+    }
+
+    // After a refused rename the next frame plans again instead of showing a plan that just failed.
     popup.plannedRequest.reset();
     return ExecutePageRenamePlan(popup.plan);
 }
@@ -647,10 +733,11 @@ const editor::RenameReticlePlan& EditorApplication::ReviewedReticleRenamePlan(
     const editor::RenameReticleRequest& request)
 {
     editor::app::ReticleRenamePopupState& popup = workflowState_.reticleRenamePopup;
-    if (!editor::app::IsRenamePlanCurrent(popup.plannedRequest, request))
+    if (!editor::app::IsRenamePlanCurrent(popup.plannedRequest, request, popup.review.rescanRequested))
     {
         popup.plan = services_.reticleRename.BuildPlan(documentState_.loaded, documentState_.files, request);
         popup.plannedRequest = request;
+        popup.review = {};
     }
 
     return popup.plan;
@@ -658,9 +745,24 @@ const editor::RenameReticlePlan& EditorApplication::ReviewedReticleRenamePlan(
 
 bool EditorApplication::ConfirmReticleRename(const editor::RenameReticleRequest& request)
 {
-    // The reviewed plan can be older than the assets and the document: plan again on what is confirmed.
+    // The reviewed plan can be older than the assets: plan again, and write only what was reviewed.
     editor::app::ReticleRenamePopupState& popup = workflowState_.reticleRenamePopup;
-    popup.plan = services_.reticleRename.BuildPlan(documentState_.loaded, documentState_.files, request);
+    editor::RenameReticlePlan fresh =
+        services_.reticleRename.BuildPlan(documentState_.loaded, documentState_.files, request);
+    const editor::app::ReviewConfirmation confirmation = editor::app::ResolveReviewConfirmation(
+        editor::app::IsRenamePlanCurrent(popup.plannedRequest, request, false),
+        editor::app::IsSameReviewedPlan(popup.plan, fresh));
+    popup.plan = std::move(fresh);
+    if (confirmation == editor::app::ReviewConfirmation::ReviewAgain)
+    {
+        popup.plannedRequest = request;
+        popup.review.rescanRequested = false;
+        popup.review.changedSinceReview = true;
+        RebuildStatus(editor::app::kReviewedPlanChangedMessage, true);
+        return false;
+    }
+
+    // After a refused rename the next frame plans again instead of showing a plan that just failed.
     popup.plannedRequest.reset();
     return ExecuteReticleRenamePlan(popup.plan);
 }
@@ -1011,8 +1113,8 @@ void EditorApplication::DrawPageImportPopup()
         return;
     }
 
-    const editor::PageImportPlan plan =
-        services_.pageImport.BuildPlan(documentState_.loaded, documentState_.files, BuildPageImportRequest(workflowState_.pageImportPopup.sourcePageFile));
+    const editor::PageImportRequest request = BuildPageImportRequest(workflowState_.pageImportPopup.sourcePageFile);
+    const editor::PageImportPlan& plan = ReviewedPageImportPlan(request);
 
     DrawInspectorHeading("Import page asset");
     ImGui::TextWrapped("Review the staged page and reticle-template import before it is added to the current window.");
@@ -1079,12 +1181,13 @@ void EditorApplication::DrawPageImportPopup()
         ImGui::Spacing();
         editor::ui::ErrorTextWrapped(plan.error.c_str());
     }
+    DrawReviewChangedNotice(workflowState_.pageImportPopup.review);
 
     ImGui::Spacing();
     ImGui::BeginDisabled(!plan.canExecute);
     if (AccentButton("Import page"))
     {
-        if (ExecutePageImportPlan(plan))
+        if (ConfirmPageImport(request))
         {
             workflowState_.pageImportPopup = {};
             ImGui::CloseCurrentPopup();
@@ -1100,6 +1203,12 @@ void EditorApplication::DrawPageImportPopup()
     {
         workflowState_.pageImportPopup = {};
         ImGui::CloseCurrentPopup();
+    }
+
+    ImGui::SameLine();
+    if (DrawRescanButton())
+    {
+        workflowState_.pageImportPopup.review.rescanRequested = true;
     }
 
     ImGui::EndPopup();
@@ -1190,6 +1299,7 @@ void EditorApplication::DrawPageRenamePopup()
     ImGui::TextColored(ImVec4(0.95f, 0.78f, 0.38f, 1.0f), "%s", kGlobalRenameUndoNotice);
 
     DrawRenameBlockingReason(plan.error, plan.assetsRoot);
+    DrawReviewChangedNotice(workflowState_.pageRenamePopup.review);
 
     ImGui::Spacing();
     ImGui::BeginDisabled(!plan.canExecute);
@@ -1220,6 +1330,12 @@ void EditorApplication::DrawPageRenamePopup()
         "popup_page_rename_cancel",
         "Close the rename popup",
         "This discovery step only inspects the safe page-rename workflow. Close it without executing the rename.");
+
+    ImGui::SameLine();
+    if (DrawRescanButton())
+    {
+        workflowState_.pageRenamePopup.review.rescanRequested = true;
+    }
 
     ImGui::EndPopup();
 }
@@ -1345,6 +1461,7 @@ void EditorApplication::DrawReticleRenamePopup()
     DisabledTextWrapped("After a successful rename, regenerate the generated client API if this template is exposed there.");
 
     DrawRenameBlockingReason(plan.error, plan.assetsRoot);
+    DrawReviewChangedNotice(workflowState_.reticleRenamePopup.review);
 
     ImGui::Spacing();
     ImGui::BeginDisabled(!plan.canExecute);
@@ -1375,6 +1492,12 @@ void EditorApplication::DrawReticleRenamePopup()
         "popup_reticle_rename_cancel",
         "Close the rename popup",
         "This discovery step only inspects the safe reticle-rename workflow. Close it without executing the rename.");
+
+    ImGui::SameLine();
+    if (DrawRescanButton())
+    {
+        workflowState_.reticleRenamePopup.review.rescanRequested = true;
+    }
 
     ImGui::EndPopup();
 }

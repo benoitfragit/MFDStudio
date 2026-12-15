@@ -57,6 +57,7 @@
 #include "internal/application/EditorApplicationAuthoringSupport.h"
 #include "internal/application/EditorFocusedStudio.h"
 #include "internal/application/EditorLineEndpointMarkers.h"
+#include "internal/application/EditorShortcutGate.h"
 #include "mfd/model/Types.h"
 #include "mfd/ipc/UdpLimits.h"
 #include "mfd/model/RuntimeBudgets.h"
@@ -1793,6 +1794,7 @@ int EditorApplication::Run()
             imguiBegun = true;
             if (pendingWidgetTextAction_ && widgetEditorHost_.LeavingTextField()) FinishWidgetTextEdit();
             FinishInspectorStringOnBlur();
+            RescanReviewsWhenFocusReturns();
             HandleShortcuts();
             DrawMenuBar();
             DrawRootLayout();
@@ -1902,6 +1904,8 @@ bool EditorApplication::LoadWindowConfiguration(const std::filesystem::path& pat
         documentState_.windowFile = path;
         workflowState_.documentDirty = false;
         autosave_.Reset();
+        // Container ids are page-local and this is another document: no placement intent survives it.
+        widgetInsertTarget_ = {};
         RearmAssetWatcher(std::move(revisions), true);
         recentWindows_.Remember(path);
         recentWindows_.Save(documentState_.assetPaths.DefaultAssetPath(kRecentWindowsFileName));
@@ -1914,6 +1918,10 @@ bool EditorApplication::LoadWindowConfiguration(const std::filesystem::path& pat
         {
             layoutState_.pagePreviewViewOptions.showProblemsPanel = true;
         }
+        // Last, once the load cannot fail any more: a snapshot written before it holds changes the user
+        // discarded or files replaced since, and must not be offered after an abnormal exit.
+        ApplyRecoverySnapshotAction(
+            editor::app::ResolveRecoverySnapshotAfterLoad(workflowState_.recoveryPromptPending));
         return true;
     }
     catch (const std::exception& exception)
@@ -1946,6 +1954,8 @@ bool EditorApplication::SaveAll()
     autosave_.Reset();
     RearmAssetWatcher(std::move(revisions), false);
     ClearRecoverySnapshot();
+    // The disk now holds the document: a kept "Save or reload first" refusal is stale.
+    editor::app::RequestRescanOfKeptPlans(workflowState_);
     RebuildStatus("Window, pages and library saved.", false);
     return true;
 }
@@ -1974,6 +1984,24 @@ void EditorApplication::ClearRecoverySnapshot()
 {
     std::error_code removeError;
     std::filesystem::remove(documentState_.assetPaths.DefaultAssetPath(kRecoveryFileName), removeError);
+}
+
+void EditorApplication::ApplyRecoverySnapshotAction(editor::app::RecoverySnapshotAction action)
+{
+    if (action == editor::app::RecoverySnapshotAction::Rewrite)
+    {
+        const bool written = WriteRecoverySnapshot();
+        if (written)
+        {
+            autosave_.MarkAutosaved();
+        }
+        action = editor::app::ResolveRecoverySnapshotAfterRewrite(written);
+    }
+
+    if (action == editor::app::RecoverySnapshotAction::Clear)
+    {
+        ClearRecoverySnapshot();
+    }
 }
 
 void EditorApplication::RecoverPreviousSession()
@@ -2061,6 +2089,16 @@ void EditorApplication::ReportExternalAssetChange()
     workflowState_.externalReloadPromptPending = true;
 }
 
+void EditorApplication::RescanReviewsWhenFocusReturns()
+{
+    const bool focused = IsWindowFocused();
+    if (editor::app::ApplicationRegainedFocus(applicationWindowFocused_, focused))
+    {
+        editor::app::RequestRescanOfKeptPlans(workflowState_);
+    }
+    applicationWindowFocused_ = focused;
+}
+
 void EditorApplication::Undo()
 {
     if (!documentState_.history.CanUndo())
@@ -2144,6 +2182,8 @@ void EditorApplication::RestoreSnapshot(UndoSnapshot snapshot)
     InvalidateReticleUsageHighlightCache();
     InvalidateLayerPreviewThumbnails();
     workflowState_.documentDirty = true;
+    // Plans kept by the review popups were built on the document that was just replaced.
+    editor::app::RequestRescanOfKeptPlans(workflowState_);
 }
 
 void EditorApplication::PushUndoSnapshot()
@@ -2215,20 +2255,31 @@ void EditorApplication::HandleShortcuts()
 {
     HandleDroppedFiles();
 
+    using editor::app::EditorShortcut;
+    using editor::app::IsShortcutAllowed;
+
     const ImGuiIO& io = ImGui::GetIO();
+    // A text field or an open popup owns the keyboard: the tested gate says which shortcut may still
+    // act. It is read before any chord is evaluated, through ImGui or through raylib, so nothing edits
+    // the document behind a dialog and the text field of a popup keeps its own editing keys.
+    const editor::app::ShortcutContext shortcutContext {
+        io.WantTextInput,
+        ImGui::IsPopupOpen(static_cast<const char*>(nullptr), ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)};
     const bool hasSelectedLibraryPrimitive =
         documentState_.selection.kind == SelectionKind::LibraryPrimitive && SelectedLibraryPrimitive() != nullptr;
     const bool hasFocusedLibraryReticle =
         (documentState_.selection.kind == SelectionKind::LibraryReticle || documentState_.selection.kind == SelectionKind::LibraryPrimitive) &&
         SelectedLibraryReticle() != nullptr;
 
-    if (!io.WantTextInput && CanToggleFullscreenPagePreview() && ImGui::IsKeyPressed(ImGuiKey_F11))
+    if (IsShortcutAllowed(EditorShortcut::ToggleFullscreenPreview, shortcutContext) &&
+        CanToggleFullscreenPagePreview() && ImGui::IsKeyPressed(ImGuiKey_F11))
     {
         ToggleFullscreenPagePreview();
     }
 
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverActive) ||
-        IsRaylibControlChordPressed({KEY_S}))
+    if (IsShortcutAllowed(EditorShortcut::Save, shortcutContext) &&
+        (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverActive) ||
+         IsRaylibControlChordPressed({KEY_S})))
     {
         const bool saveSucceeded = SaveAll();
         if (editor::detail::ShouldAdvanceTutorialOnSuccessfulSave(
@@ -2240,24 +2291,26 @@ void EditorApplication::HandleShortcuts()
         }
     }
 
-    if (!io.WantTextInput)
+    const bool undoShortcutTriggered =
+        IsShortcutAllowed(EditorShortcut::Undo, shortcutContext) &&
+        (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverActive) ||
+         IsRaylibControlChordPressed({KEY_Z, KEY_W}));
+    const bool redoShortcutTriggered =
+        IsShortcutAllowed(EditorShortcut::Redo, shortcutContext) &&
+        (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverActive) ||
+         ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverActive) ||
+         IsRaylibControlChordPressed({KEY_Y}));
+    if (redoShortcutTriggered)
     {
-        const bool undoShortcutTriggered =
-            ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverActive) ||
-            IsRaylibControlChordPressed({KEY_Z, KEY_W});
-        const bool redoShortcutTriggered =
-            ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverActive) ||
-            ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_RouteOverActive) ||
-            IsRaylibControlChordPressed({KEY_Y});
-        if (redoShortcutTriggered)
-        {
-            Redo();
-        }
-        else if (undoShortcutTriggered)
-        {
-            Undo();
-        }
+        Redo();
+    }
+    else if (undoShortcutTriggered)
+    {
+        Undo();
+    }
 
+    if (IsShortcutAllowed(EditorShortcut::NudgeSelection, shortcutContext))
+    {
         const float nudgeStep = layoutState_.pagePreviewViewOptions.snapToGrid
                                     ? SharedGridStepLogical(layoutState_.pagePreviewViewOptions)
                                     : (io.KeyShift ? 0.05f : 0.01f);
@@ -2273,7 +2326,7 @@ void EditorApplication::HandleShortcuts()
         }
     }
 
-    if (!io.WantTextInput &&
+    if (IsShortcutAllowed(EditorShortcut::Copy, shortcutContext) &&
         (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_C, ImGuiInputFlags_RouteGlobal) ||
          IsRaylibControlChordPressed({KEY_C})))
     {
@@ -2291,14 +2344,14 @@ void EditorApplication::HandleShortcuts()
         }
     }
 
-    if (!io.WantTextInput &&
+    if (IsShortcutAllowed(EditorShortcut::Cut, shortcutContext) &&
         (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_X, ImGuiInputFlags_RouteGlobal) ||
          IsRaylibControlChordPressed({KEY_X})))
     {
         CutSelectedPageReticles();
     }
 
-    if (!io.WantTextInput &&
+    if (IsShortcutAllowed(EditorShortcut::Paste, shortcutContext) &&
         (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_V, ImGuiInputFlags_RouteGlobal) ||
          IsRaylibControlChordPressed({KEY_V})))
     {
@@ -2316,17 +2369,12 @@ void EditorApplication::HandleShortcuts()
         }
     }
 
-    // A popup or modal owns the keyboard: Delete must never edit the document behind it.
-    if (!io.WantTextInput &&
-        !ImGui::IsPopupOpen(static_cast<const char*>(nullptr), ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
-        ImGui::IsKeyPressed(ImGuiKey_Delete))
+    if (IsShortcutAllowed(EditorShortcut::DeleteSelection, shortcutContext) && ImGui::IsKeyPressed(ImGuiKey_Delete))
     {
         DeleteSelection();
     }
 
-    if (!io.WantTextInput &&
-        !ImGui::IsPopupOpen((const char*)nullptr, ImGuiPopupFlags_AnyPopupId) &&
-        ImGui::IsKeyPressed(ImGuiKey_Escape))
+    if (IsShortcutAllowed(EditorShortcut::LeaveMode, shortcutContext) && ImGui::IsKeyPressed(ImGuiKey_Escape))
     {
         if (services_.fullscreenPreview.IsActive())
         {
@@ -5916,15 +5964,17 @@ void EditorApplication::DrawReticleUsageHighlightPlaceholder(const ViewportState
     }
 
     const bool noUsage = !usageHighlight->hasUsage;
-    const std::string header = noUsage
-                                   ? "No page currently uses '" + usageHighlight->templateId + "'."
-                                   : std::to_string(usageHighlight->pages.size()) + " page" +
-                                         (usageHighlight->pages.size() == 1U ? "" : "s") +
-                                         " use '" + usageHighlight->templateId + "'.";
+    const std::string header = editor::app::ReticleUsageHighlightHeadline(*usageHighlight);
+    // Empty unless the asset scan was cut short: the list is then a lower bound and the panel says so.
+    const std::string scanNotice = editor::app::ReticleUsageHighlightScanNotice(*usageHighlight);
     const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
     const std::size_t shownPages = std::min<std::size_t>(4U, usageHighlight->pages.size());
     const float panelWidth = 320.0f;
-    const float panelHeight = 42.0f + lineHeight * static_cast<float>(shownPages) + (shownPages > 0U ? 6.0f : 0.0f);
+    const float noticeWrapWidth = panelWidth - 24.0f;
+    const float listHeight = 42.0f + lineHeight * static_cast<float>(shownPages) + (shownPages > 0U ? 6.0f : 0.0f);
+    const float noticeHeight =
+        scanNotice.empty() ? 0.0f : ImGui::CalcTextSize(scanNotice.c_str(), nullptr, false, noticeWrapWidth).y + 8.0f;
+    const float panelHeight = listHeight + noticeHeight;
     const ImVec2 panelMin(viewport.origin.x + 12.0f, viewport.origin.y + viewport.size.y - panelHeight - 12.0f);
     const ImVec2 panelMax(panelMin.x + panelWidth, panelMin.y + panelHeight);
     drawList->AddRectFilled(panelMin, panelMax, IM_COL32(33, 49, 59, 220), 6.0f);
@@ -5946,6 +5996,17 @@ void EditorApplication::DrawReticleUsageHighlightPlaceholder(const ViewportState
     {
         const std::string more = "+" + std::to_string(usageHighlight->pages.size() - shownPages) + " more";
         drawList->AddText(ImVec2(panelMin.x + 12.0f, currentY), IM_COL32(170, 186, 198, 255), more.c_str());
+    }
+
+    if (!scanNotice.empty())
+    {
+        drawList->AddText(ImGui::GetFont(),
+                          ImGui::GetFontSize(),
+                          ImVec2(panelMin.x + 12.0f, panelMin.y + listHeight),
+                          IM_COL32(255, 196, 120, 255),
+                          scanNotice.c_str(),
+                          nullptr,
+                          noticeWrapWidth);
     }
 }
 
@@ -8078,7 +8139,7 @@ void EditorApplication::SelectContainer(const int pageIndex, std::string contain
                                   documentState_.selection.pageIndex != pageIndex ||
                                   documentState_.selection.containerId != containerId;
     // Choosing a container is an explicit placement intent for the widget catalog; browsing definitions is not.
-    widgetInsertTargetContainerId_ = containerId;
+    widgetInsertTarget_ = {pageIndex, page.name, containerId};
     documentState_.selection.kind = SelectionKind::Container;
     documentState_.selection.pageIndex = pageIndex;
     documentState_.selection.containerId = std::move(containerId);

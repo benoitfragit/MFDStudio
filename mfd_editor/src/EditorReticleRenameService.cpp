@@ -1140,7 +1140,8 @@ bool ReticleRenameService::Execute(const RenameReticlePlan& plan,
                 // leaving them on the old template id, so refuse before anything is written.
                 throw std::runtime_error(
                     "The references to reticle template '" + plan.oldReticleName +
-                    "' planned for this file could not be rewritten; reopen the rename to rescan the assets: " +
+                    "' planned for this file could not be rewritten and nothing was written. The rename review "
+                    "shows a new plan: check it, or use Rescan, then confirm again: " +
                     normalizedFile.string());
             }
 

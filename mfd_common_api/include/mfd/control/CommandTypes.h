@@ -85,8 +85,9 @@ struct DynamicReticleHandle
  * decoration never resets the others.
  * @note Only `text` primitives take decorations; a `time` primitive does not. On any other
  * primitive the flags are not applied and never count as an applied change: the other fields of
- * the same patch still apply, but a reticle update whose patch applies nothing at all is a failed
- * command, which rolls back its transactional batch.
+ * the same patch still apply, but a reticle update whose patch is not empty and applies nothing at
+ * all is a failed command, which rolls back its transactional batch. A patch is empty when it
+ * carries no reticle field and no primitive entry: such an update applies nothing and succeeds.
  */
 struct TextDecorationPatch
 {
@@ -94,9 +95,9 @@ struct TextDecorationPatch
     std::optional<bool> boxed;
     /** @brief Optional diagonals of the rectangle surrounding the text. */
     std::optional<bool> crossed;
-    /** @brief Optional line under each text line. */
+    /** @brief Optional line under each text line; a multi-line text gets one for its first 16 lines only. */
     std::optional<bool> underlined;
-    /** @brief Optional line through the middle of each text line. */
+    /** @brief Optional line through the middle of each text line; first 16 lines only, like `underlined`. */
     std::optional<bool> struckThrough;
 };
 

@@ -12,12 +12,18 @@
 #include "internal/application/EditorApplicationInternal.h"
 #include "internal/application/EditorApplicationState.h"
 #include "internal/application/EditorApplicationAuthoringSupport.h"
+#include "internal/application/EditorAuthoredRow.h"
 #include "internal/application/EditorContainerCreation.h"
+#include "internal/application/EditorPlanReview.h"
+#include "internal/application/EditorRecoverySnapshotPolicy.h"
+#include "internal/application/EditorShortcutGate.h"
+#include "internal/application/EditorWidgetInsertTarget.h"
 
 #include "EditorUndoHistory.h"
 
 #include <gtest/gtest.h>
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -660,7 +666,10 @@ TEST(EditorApplicationInternalTests, UndoRestoresWidgetVisualTargetAndDeferredRe
     EXPECT_TRUE(next->widgetVisual.renames.empty());
 }
 
-TEST(EditorApplicationInternalTests, GlobalRenameLeavesNoUndoAndNoRedoStepBehind)
+// What this test proves: DiscardHistoryAfterGlobalRename empties both stacks. It calls the helper
+// itself, so it is not evidence that EditorApplication::FinishGlobalRename calls it after a committed
+// rename: that is a manual check of docs/targeted-corrections-2026-12-14.md.
+TEST(EditorApplicationInternalTests, DiscardHistoryAfterGlobalRenameEmptiesTheUndoAndRedoStacks)
 {
     editor::UndoHistory<editor::app::UndoSnapshot> history;
     editor::app::UndoSnapshot beforeEdit;
@@ -686,9 +695,9 @@ TEST(EditorApplicationInternalTests, PageRenamePlanIsKeptUntilTheReviewedRequest
     using editor::app::IsRenamePlanCurrent;
     const editor::RenamePageRequest reviewed {2, "Tactical", "project/assets"};
 
-    EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenamePageRequest> {}, reviewed))
+    EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenamePageRequest> {}, reviewed, false))
         << "a popup that just opened has no plan yet";
-    EXPECT_TRUE(IsRenamePlanCurrent(std::optional<editor::RenamePageRequest> {reviewed}, reviewed))
+    EXPECT_TRUE(IsRenamePlanCurrent(std::optional<editor::RenamePageRequest> {reviewed}, reviewed, false))
         << "an unchanged request must not scan the asset tree again";
 
     editor::RenamePageRequest otherPage = reviewed;
@@ -699,7 +708,7 @@ TEST(EditorApplicationInternalTests, PageRenamePlanIsKeptUntilTheReviewedRequest
     otherRoot.assetsRoot = "project";
     for (const editor::RenamePageRequest& changed : {otherPage, otherName, otherRoot})
     {
-        EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenamePageRequest> {reviewed}, changed));
+        EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenamePageRequest> {reviewed}, changed, false));
     }
 }
 
@@ -708,8 +717,8 @@ TEST(EditorApplicationInternalTests, ReticleRenamePlanIsKeptUntilTheReviewedRequ
     using editor::app::IsRenamePlanCurrent;
     const editor::RenameReticleRequest reviewed {"track_box", "threat_box", "project/assets", true};
 
-    EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenameReticleRequest> {}, reviewed));
-    EXPECT_TRUE(IsRenamePlanCurrent(std::optional<editor::RenameReticleRequest> {reviewed}, reviewed));
+    EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenameReticleRequest> {}, reviewed, false));
+    EXPECT_TRUE(IsRenamePlanCurrent(std::optional<editor::RenameReticleRequest> {reviewed}, reviewed, false));
 
     editor::RenameReticleRequest otherTemplate = reviewed;
     otherTemplate.oldTemplateId = "cursor";
@@ -721,8 +730,409 @@ TEST(EditorApplicationInternalTests, ReticleRenamePlanIsKeptUntilTheReviewedRequ
     logicalOnly.renameTemplateFile = false;
     for (const editor::RenameReticleRequest& changed : {otherTemplate, otherName, otherRoot, logicalOnly})
     {
-        EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenameReticleRequest> {reviewed}, changed));
+        EXPECT_FALSE(IsRenamePlanCurrent(std::optional<editor::RenameReticleRequest> {reviewed}, changed, false));
     }
+}
+
+TEST(EditorApplicationInternalTests, PageImportPlanIsKeptUntilTheReviewedRequestChanges)
+{
+    using editor::app::IsImportPlanCurrent;
+    const editor::PageImportRequest reviewed {"download/pages/radar.json", "project/pages", "project/reticles"};
+
+    EXPECT_FALSE(IsImportPlanCurrent(std::optional<editor::PageImportRequest> {}, reviewed, false))
+        << "a popup that just opened has no plan yet";
+    EXPECT_TRUE(IsImportPlanCurrent(std::optional<editor::PageImportRequest> {reviewed}, reviewed, false))
+        << "an unchanged request must not scan the source tree again on every frame";
+
+    editor::PageImportRequest otherSource = reviewed;
+    otherSource.sourcePageFile = "download/pages/map.json";
+    editor::PageImportRequest otherPageFolder = reviewed;
+    otherPageFolder.targetPageFolder = "project/other_pages";
+    editor::PageImportRequest otherLibrary = reviewed;
+    otherLibrary.targetReticleLibraryFolder = "project/other_reticles";
+    for (const editor::PageImportRequest& changed : {otherSource, otherPageFolder, otherLibrary})
+    {
+        EXPECT_FALSE(IsImportPlanCurrent(std::optional<editor::PageImportRequest> {reviewed}, changed, false));
+    }
+}
+
+TEST(EditorApplicationInternalTests, RescanRequestMakesEveryKeptPlanStaleAlthoughTheRequestIsUnchanged)
+{
+    // A refusal caused by a file on disk must go away once that file is fixed: the request is the
+    // same, so only the rescan input (Rescan button, application window focused again) can say so.
+    const editor::RenamePageRequest page {2, "Tactical", "project/assets"};
+    const editor::RenameReticleRequest reticle {"track_box", "threat_box", "project/assets", true};
+    const editor::PageImportRequest import {"download/pages/radar.json", "project/pages", "project/reticles"};
+
+    EXPECT_FALSE(editor::app::IsRenamePlanCurrent(std::optional<editor::RenamePageRequest> {page}, page, true));
+    EXPECT_FALSE(
+        editor::app::IsRenamePlanCurrent(std::optional<editor::RenameReticleRequest> {reticle}, reticle, true));
+    EXPECT_FALSE(editor::app::IsImportPlanCurrent(std::optional<editor::PageImportRequest> {import}, import, true));
+}
+
+TEST(EditorApplicationInternalTests, SaveUndoRedoAndFocusMakeTheKeptPlanOfEveryReviewStale)
+{
+    // A page rename refused with "Save or reload the current window first" keeps the same request after
+    // the Save: only this request for a rescan can make the popup plan again.
+    const editor::RenamePageRequest page {2, "Tactical", "project/assets"};
+    const editor::RenameReticleRequest reticle {"track_box", "threat_box", "project/assets", true};
+    const editor::PageImportRequest import {"download/pages/radar.json", "project/pages", "project/reticles"};
+    editor::app::WorkflowState workflow;
+    workflow.pageRenamePopup.plannedRequest = page;
+    workflow.reticleRenamePopup.plannedRequest = reticle;
+    workflow.pageImportPopup.plannedRequest = import;
+    ASSERT_TRUE(editor::app::IsRenamePlanCurrent(workflow.pageRenamePopup.plannedRequest, page,
+                                                 workflow.pageRenamePopup.review.rescanRequested));
+
+    editor::app::RequestRescanOfKeptPlans(workflow);
+
+    EXPECT_FALSE(editor::app::IsRenamePlanCurrent(workflow.pageRenamePopup.plannedRequest, page,
+                                                  workflow.pageRenamePopup.review.rescanRequested));
+    EXPECT_FALSE(editor::app::IsRenamePlanCurrent(workflow.reticleRenamePopup.plannedRequest, reticle,
+                                                  workflow.reticleRenamePopup.review.rescanRequested));
+    EXPECT_FALSE(editor::app::IsImportPlanCurrent(workflow.pageImportPopup.plannedRequest, import,
+                                                  workflow.pageImportPopup.review.rescanRequested));
+}
+
+TEST(EditorApplicationInternalTests, KeptPlansAreRescannedOnlyOnTheFrameTheApplicationRegainsFocus)
+{
+    using editor::app::ApplicationRegainedFocus;
+
+    EXPECT_TRUE(ApplicationRegainedFocus(false, true)) << "the user comes back from another program";
+    EXPECT_FALSE(ApplicationRegainedFocus(true, true)) << "a focused window must not scan on every frame";
+    EXPECT_FALSE(ApplicationRegainedFocus(true, false));
+    EXPECT_FALSE(ApplicationRegainedFocus(false, false));
+}
+
+namespace
+{
+editor::RenamePagePlan ReviewedPageRenamePlanFixture()
+{
+    editor::RenamePagePlan plan;
+    plan.canExecute = true;
+    plan.pageIndex = 0;
+    plan.oldPageName = "Main";
+    plan.newPageName = "Home";
+    plan.pageFile = "project/pages/main.json";
+    plan.assetsRoot = "project";
+    plan.references = {{"project/windows/current.json", "project/pages/main.json", true}};
+    plan.filesToModify = {"project/pages/main.json", "project/windows/current.json"};
+    return plan;
+}
+
+editor::RenameReticlePlan ReviewedReticleRenamePlanFixture()
+{
+    editor::RenameReticlePlan plan;
+    plan.canExecute = true;
+    plan.oldReticleName = "track_box";
+    plan.newReticleName = "threat_box";
+    plan.currentTemplateFile = "project/reticles/track_box.json";
+    plan.targetTemplateFile = "project/reticles/threat_box.json";
+    plan.renameTemplateFile = true;
+    plan.assetsRoot = "project";
+    plan.references = {
+        {editor::ReticleReferenceKind::PageReticleTemplate, "project/pages/radar.json", "Radar", "target_1"}};
+    plan.filesToModify = {"project/pages/radar.json", "project/reticles/threat_box.json"};
+    plan.filesToDelete = {"project/reticles/track_box.json"};
+    return plan;
+}
+
+editor::PageImportPlan ReviewedPageImportPlanFixture()
+{
+    editor::PageImportPlan plan;
+    plan.canExecute = true;
+    plan.sourcePageFile = "download/pages/radar.json";
+    plan.sourcePageName = "Radar";
+    plan.targetPageName = "Radar";
+    plan.targetPageFile = "project/pages/radar.json";
+    plan.pageDisposition = editor::ImportDisposition::CopyNew;
+    plan.reticles.push_back({"track_box", "track_box", "download/reticles/track_box.json",
+                             "project/reticles/track_box.json", editor::ImportDisposition::CopyNew});
+    return plan;
+}
+} // namespace
+
+TEST(EditorApplicationInternalTests, PageRenameConfirmationExecutesOnlyThePlanThatWasReviewed)
+{
+    using editor::app::IsSameReviewedPlan;
+    const editor::RenamePagePlan reviewed = ReviewedPageRenamePlanFixture();
+
+    EXPECT_TRUE(IsSameReviewedPlan(reviewed, ReviewedPageRenamePlanFixture()));
+
+    // A second window referencing the page appeared on disk after the review.
+    editor::RenamePagePlan oneMoreFile = reviewed;
+    oneMoreFile.filesToModify.push_back("project/windows/other.json");
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, oneMoreFile)) << "a file the review never listed would be rewritten";
+
+    editor::RenamePagePlan oneMoreReference = reviewed;
+    oneMoreReference.references.push_back({"project/windows/other.json", "project/pages/main.json", false});
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, oneMoreReference));
+
+    editor::RenamePagePlan otherDefaultPage = reviewed;
+    otherDefaultPage.references.front().updatesDefaultPage = false;
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, otherDefaultPage));
+
+    editor::RenamePagePlan refusalAppeared = reviewed;
+    refusalAppeared.canExecute = false;
+    refusalAppeared.error = "Fix this file first because it mentions 'main.json'.";
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, refusalAppeared));
+    EXPECT_FALSE(IsSameReviewedPlan(refusalAppeared, reviewed))
+        << "a refusal that disappeared is a plan the user has not seen as executable yet";
+
+    // A refused plan lists whatever was found before the refusal: only the refusal is compared.
+    editor::RenamePagePlan sameRefusalOtherLists = refusalAppeared;
+    sameRefusalOtherLists.references.clear();
+    sameRefusalOtherLists.filesToModify.clear();
+    EXPECT_TRUE(IsSameReviewedPlan(refusalAppeared, sameRefusalOtherLists));
+    editor::RenamePagePlan otherRefusal = refusalAppeared;
+    otherRefusal.error = "The scanned assets root does not exist.";
+    EXPECT_FALSE(IsSameReviewedPlan(refusalAppeared, otherRefusal));
+}
+
+TEST(EditorApplicationInternalTests, ReticleRenameConfirmationExecutesOnlyThePlanThatWasReviewed)
+{
+    using editor::app::IsSameReviewedPlan;
+    const editor::RenameReticlePlan reviewed = ReviewedReticleRenamePlanFixture();
+
+    EXPECT_TRUE(IsSameReviewedPlan(reviewed, ReviewedReticleRenamePlanFixture()));
+
+    editor::RenameReticlePlan oneMoreFile = reviewed;
+    oneMoreFile.filesToModify.push_back("project/widgets/gauge.json");
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, oneMoreFile));
+
+    editor::RenameReticlePlan oneMoreReference = reviewed;
+    oneMoreReference.references.push_back(
+        {editor::ReticleReferenceKind::PageStrobeTemplate, "project/pages/map.json", "Map", "strobe_1"});
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, oneMoreReference));
+
+    editor::RenameReticlePlan otherOwner = reviewed;
+    otherOwner.references.front().ownerReticleId = "target_2";
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, otherOwner));
+
+    editor::RenameReticlePlan nothingDeleted = reviewed;
+    nothingDeleted.filesToDelete.clear();
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, nothingDeleted)) << "the files to delete are part of the review";
+
+    editor::RenameReticlePlan refusalAppeared = reviewed;
+    refusalAppeared.canExecute = false;
+    refusalAppeared.error = "Refusing the rename because another reticle template already uses id 'threat_box'.";
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, refusalAppeared));
+    EXPECT_FALSE(IsSameReviewedPlan(refusalAppeared, reviewed));
+}
+
+TEST(EditorApplicationInternalTests, PageImportConfirmationStagesOnlyThePlanThatWasReviewed)
+{
+    using editor::app::IsSameReviewedPlan;
+    const editor::PageImportPlan reviewed = ReviewedPageImportPlanFixture();
+
+    EXPECT_TRUE(IsSameReviewedPlan(reviewed, ReviewedPageImportPlanFixture()));
+
+    // The target file appeared on disk after the review: the page would be staged under another name.
+    editor::PageImportPlan renamedCopy = reviewed;
+    renamedCopy.targetPageFile = "project/pages/radar_2.json";
+    renamedCopy.pageDisposition = editor::ImportDisposition::RenameCopy;
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, renamedCopy));
+
+    editor::PageImportPlan otherName = reviewed;
+    otherName.targetPageName = "Radar_2";
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, otherName));
+
+    editor::PageImportPlan oneMoreTemplate = reviewed;
+    oneMoreTemplate.reticles.push_back({"cursor", "cursor", "download/reticles/cursor.json",
+                                        "project/reticles/cursor.json", editor::ImportDisposition::CopyNew});
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, oneMoreTemplate));
+
+    editor::PageImportPlan keptTemplate = reviewed;
+    keptTemplate.reticles.front().disposition = editor::ImportDisposition::KeepExisting;
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, keptTemplate));
+
+    editor::PageImportPlan otherWidgetSource = reviewed;
+    otherWidgetSource.widgetSourceSnapshot.emplace("download/widgets/gauge.json", "{}");
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, otherWidgetSource));
+
+    editor::PageImportPlan refusalAppeared = reviewed;
+    refusalAppeared.canExecute = false;
+    refusalAppeared.error = "The selected page JSON file does not exist.";
+    EXPECT_FALSE(IsSameReviewedPlan(reviewed, refusalAppeared));
+    EXPECT_FALSE(IsSameReviewedPlan(refusalAppeared, reviewed));
+}
+
+TEST(EditorApplicationInternalTests, ConfirmationAsksForANewReviewUnlessThePlanIsTheOneDisplayed)
+{
+    using editor::app::ResolveReviewConfirmation;
+    using editor::app::ReviewConfirmation;
+
+    EXPECT_EQ(ResolveReviewConfirmation(true, true), ReviewConfirmation::Execute);
+    EXPECT_EQ(ResolveReviewConfirmation(true, false), ReviewConfirmation::ReviewAgain)
+        << "the assets changed since the review: nothing may be written before the user sees the new plan";
+    EXPECT_EQ(ResolveReviewConfirmation(false, true), ReviewConfirmation::ReviewAgain)
+        << "the displayed plan answers another request than the confirmed one";
+    EXPECT_EQ(ResolveReviewConfirmation(false, false), ReviewConfirmation::ReviewAgain);
+}
+
+TEST(EditorApplicationInternalTests, RenameReviewSaysWhyNoAssetsRootIsScanned)
+{
+    using editor::app::DescribeScannedAssetsRoot;
+
+    EXPECT_EQ(DescribeScannedAssetsRoot("project/assets"),
+              "Scanned assets root: " + std::filesystem::path("project/assets").string());
+    const std::string none = DescribeScannedAssetsRoot({});
+    EXPECT_NE(none.find("(none)"), std::string::npos) << none;
+    EXPECT_NE(none.find("filesystem root"), std::string::npos) << "the reason must be stated: " << none;
+    EXPECT_NE(none.find("--asset-directory"), std::string::npos) << "the remedy must be stated: " << none;
+}
+
+TEST(EditorApplicationInternalTests, GlobalRenameRewritesTheRecoverySnapshotOfADirtyDocumentAndClearsItOtherwise)
+{
+    using editor::app::RecoverySnapshotAction;
+    using editor::app::ResolveRecoverySnapshotAfterGlobalRename;
+    using editor::app::ResolveRecoverySnapshotAfterRewrite;
+
+    // The snapshot on disk carries the replaced names: it never survives a committed rename as it is.
+    EXPECT_EQ(ResolveRecoverySnapshotAfterGlobalRename(true), RecoverySnapshotAction::Rewrite)
+        << "unsaved changes must stay recoverable, under the new names";
+    EXPECT_EQ(ResolveRecoverySnapshotAfterGlobalRename(false), RecoverySnapshotAction::Clear)
+        << "a clean document has nothing to recover, and a stale snapshot would restore the old names";
+
+    EXPECT_EQ(ResolveRecoverySnapshotAfterRewrite(true), RecoverySnapshotAction::Keep);
+    EXPECT_EQ(ResolveRecoverySnapshotAfterRewrite(false), RecoverySnapshotAction::Clear)
+        << "the file left on disk by a failed rewrite is the pre-rename snapshot";
+}
+
+TEST(EditorApplicationInternalTests, LoadClearsTheRecoverySnapshotExceptWhileTheRecoveryPromptIsPending)
+{
+    using editor::app::RecoverySnapshotAction;
+    using editor::app::ResolveRecoverySnapshotAfterLoad;
+
+    EXPECT_EQ(ResolveRecoverySnapshotAfterLoad(false), RecoverySnapshotAction::Clear)
+        << "after Discard and reload the snapshot holds the discarded changes";
+    EXPECT_EQ(ResolveRecoverySnapshotAfterLoad(true), RecoverySnapshotAction::Keep)
+        << "the snapshot of the previous session is still waiting for Recover or Discard";
+}
+
+TEST(EditorApplicationInternalTests, ShortcutsThatChangeTheDocumentOrTheFilesAreIgnoredWhileAPopupIsOpen)
+{
+    using editor::app::EditorShortcut;
+    using editor::app::IsShortcutAllowed;
+    const editor::app::ShortcutContext idle {false, false};
+    const editor::app::ShortcutContext underPopup {false, true};
+
+    for (const EditorShortcut shortcut :
+         {EditorShortcut::Save, EditorShortcut::Undo, EditorShortcut::Redo, EditorShortcut::NudgeSelection,
+          EditorShortcut::Cut, EditorShortcut::Paste, EditorShortcut::DeleteSelection, EditorShortcut::LeaveMode})
+    {
+        EXPECT_TRUE(IsShortcutAllowed(shortcut, idle)) << static_cast<int>(shortcut);
+        EXPECT_FALSE(IsShortcutAllowed(shortcut, underPopup))
+            << "shortcut " << static_cast<int>(shortcut) << " would act on the document behind the popup";
+    }
+
+    // Neither changes the document nor the files: a popup does not block them.
+    EXPECT_TRUE(IsShortcutAllowed(EditorShortcut::Copy, underPopup));
+    EXPECT_TRUE(IsShortcutAllowed(EditorShortcut::ToggleFullscreenPreview, underPopup));
+}
+
+TEST(EditorApplicationInternalTests, TextFieldKeepsItsEditingKeysAndOnlySaveStillActs)
+{
+    using editor::app::EditorShortcut;
+    using editor::app::IsShortcutAllowed;
+    const editor::app::ShortcutContext typing {true, false};
+    const editor::app::ShortcutContext typingInPopup {true, true};
+
+    for (const EditorShortcut shortcut :
+         {EditorShortcut::ToggleFullscreenPreview, EditorShortcut::Undo, EditorShortcut::Redo,
+          EditorShortcut::NudgeSelection, EditorShortcut::Copy, EditorShortcut::Cut, EditorShortcut::Paste,
+          EditorShortcut::DeleteSelection, EditorShortcut::LeaveMode})
+    {
+        EXPECT_FALSE(IsShortcutAllowed(shortcut, typing)) << static_cast<int>(shortcut);
+        EXPECT_FALSE(IsShortcutAllowed(shortcut, typingInPopup)) << static_cast<int>(shortcut);
+    }
+
+    EXPECT_TRUE(IsShortcutAllowed(EditorShortcut::Save, typing)) << "Ctrl+S commits the field being edited";
+    EXPECT_FALSE(IsShortcutAllowed(EditorShortcut::Save, typingInPopup))
+        << "typing a new name in a rename review must not save the document behind it";
+}
+
+namespace
+{
+mfd::PageDefinition PageWithContainers(const std::string& name, const std::vector<std::string>& containerIds)
+{
+    mfd::PageDefinition page;
+    page.name = name;
+    for (const std::string& id : containerIds)
+    {
+        mfd::api1::ContainerDefinition container;
+        container.id = id;
+        page.containers.push_back(container);
+    }
+    return page;
+}
+} // namespace
+
+TEST(EditorApplicationInternalTests, PlaceInTargetNeverDesignatesTheSameContainerIdOnAnotherPage)
+{
+    using editor::app::ResolveWidgetInsertPlacement;
+    using editor::app::WidgetInsertPlacement;
+    const mfd::PageDefinition radar = PageWithContainers("Radar", {"Zone", "Footer"});
+    const mfd::PageDefinition map = PageWithContainers("Map", {"Zone"});
+    const editor::app::WidgetInsertTarget chosenOnRadar {0, "Radar", "Zone"};
+
+    EXPECT_EQ(ResolveWidgetInsertPlacement(chosenOnRadar, 0, radar), WidgetInsertPlacement::Container);
+    EXPECT_EQ(ResolveWidgetInsertPlacement(chosenOnRadar, 1, map), WidgetInsertPlacement::PageRoot)
+        << "container ids are page-local: 'Zone' of Map was never chosen";
+    // Radar was removed from the window and Map took its index.
+    EXPECT_EQ(ResolveWidgetInsertPlacement(chosenOnRadar, 0, map), WidgetInsertPlacement::PageRoot)
+        << "a Page that inherited the index is another Page";
+    EXPECT_EQ(ResolveWidgetInsertPlacement({}, 0, radar), WidgetInsertPlacement::PageRoot);
+}
+
+TEST(EditorApplicationInternalTests, PlaceInTargetReportsAContainerDeletedOnItsOwnPage)
+{
+    using editor::app::ResolveWidgetInsertPlacement;
+    using editor::app::WidgetInsertPlacement;
+    const mfd::PageDefinition radar = PageWithContainers("Radar", {"Footer"});
+
+    EXPECT_EQ(ResolveWidgetInsertPlacement({0, "Radar", "Zone"}, 0, radar), WidgetInsertPlacement::MissingContainer);
+}
+
+TEST(EditorApplicationInternalTests, AuthoredRowIdDependsOnTheWholeIdentifier)
+{
+    using editor::app::AuthoredRowId;
+
+    // As ImGui string ids these pairs are one item each: the hash restarts at "###".
+    EXPECT_NE(AuthoredRowId("Left###Panel"), AuthoredRowId("Right###Panel"));
+    EXPECT_NE(AuthoredRowId("Zone##A"), AuthoredRowId("Zone##B"));
+    EXPECT_NE(AuthoredRowId("###"), AuthoredRowId(""));
+    EXPECT_EQ(AuthoredRowId("Left###Panel"), AuthoredRowId(std::string("Left###Panel")))
+        << "the same container keeps its row, and its open state, from one frame to the next";
+    EXPECT_GE(AuthoredRowId("\xff\xfe###"), 0);
+}
+
+TEST(EditorApplicationInternalTests, UsageOverlayNeverReadsAsUnusedWhenTheScanWasCutShort)
+{
+    using editor::app::ReticleUsageHighlightHeadline;
+    using editor::app::ReticleUsageHighlightScanNotice;
+
+    editor::ReticleUsageHighlightResult complete;
+    complete.templateId = "track_box";
+    EXPECT_EQ(ReticleUsageHighlightHeadline(complete), "No page currently uses 'track_box'.");
+    EXPECT_TRUE(ReticleUsageHighlightScanNotice(complete).empty());
+
+    editor::ReticleUsageHighlightResult cutShort = complete;
+    cutShort.incomplete = true;
+    cutShort.incompleteReason = "The asset scan stopped at its budget";
+    EXPECT_EQ(ReticleUsageHighlightHeadline(cutShort), "No scanned page uses 'track_box'.")
+        << "pages the scan did not reach may use the template";
+    EXPECT_EQ(ReticleUsageHighlightScanNotice(cutShort),
+              "This list may be incomplete: other pages may use this template. "
+              "The asset scan stopped at its budget.");
+
+    editor::ReticleUsageHighlightResult used = cutShort;
+    used.hasUsage = true;
+    used.pages.resize(2U);
+    EXPECT_EQ(ReticleUsageHighlightHeadline(used), "2 pages use 'track_box'.");
+    EXPECT_FALSE(ReticleUsageHighlightScanNotice(used).empty()) << "two known pages are a lower bound";
+    used.pages.resize(1U);
+    EXPECT_EQ(ReticleUsageHighlightHeadline(used), "1 page use 'track_box'.");
 }
 
 TEST(EditorApplicationInternalTests, ApplyingEditedWidgetVisualDropsBindingsToDeletedPrimitives)

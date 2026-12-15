@@ -12,6 +12,8 @@
 
 #include <cstdint>
 #include <optional>
+#include <ostream>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -308,8 +310,8 @@ const mfd::TimeGeometry* FindTimeGeometry(const mfd::ReticleGroup& reticle, cons
     return std::get_if<mfd::TimeGeometry>(&primitive->geometry);
 }
 
-/** @brief Live scene whose Radar page also holds the text reticle "Label" with primitive "caption". */
-mfd::SceneRegistry MakeSceneWithTextReticle(const mfd::TextDecoration authoredDecoration)
+/** @brief Document whose Radar page also holds the text reticle "Label" with primitive "caption". */
+mfd::MfdDocument MakeDocumentWithTextReticle(const mfd::TextDecoration authoredDecoration)
 {
     mfd::MfdDocument document = MakeRuntimeDebugDocument();
     for (mfd::PageDefinition& page : document.pages)
@@ -321,10 +323,61 @@ mfd::SceneRegistry MakeSceneWithTextReticle(const mfd::TextDecoration authoredDe
         }
     }
 
+    return document;
+}
+
+/** @brief Live scene whose Radar page also holds the text reticle "Label" with primitive "caption". */
+mfd::SceneRegistry MakeSceneWithTextReticle(const mfd::TextDecoration authoredDecoration)
+{
     mfd::SceneRegistry scene;
-    scene.LoadDocument(document);
+    scene.LoadDocument(MakeDocumentWithTextReticle(authoredDecoration));
     scene.SetActivePage("Radar");
     return scene;
+}
+
+/**
+ * @brief Same scene with a transport map: page Radar is 11, reticle "Label" 21 and its "caption" 31.
+ * @note Commands received over UDP designate their target by these generated ids only.
+ */
+mfd::SceneRegistry MakeSceneWithTextReticleAndGeneratedIds()
+{
+    mfd::GeneratedTransportMap map;
+    map.mappingHash = "runtime_debug_map";
+    map.pages.push_back({11U, "Radar", mfd::NormalizePageName("Radar"), false, true});
+    map.pages.push_back({12U, "Nav", mfd::NormalizePageName("Nav"), false, false});
+    map.reticles.push_back({21U, 11U, "Label", mfd::NormalizePageName("Label"), "static"});
+    map.primitives.push_back({31U,
+                              mfd::TransportPrimitiveOwnerKind::Reticle,
+                              21U,
+                              "caption",
+                              mfd::NormalizePageName("caption"),
+                              "text",
+                              true});
+
+    mfd::SceneRegistry scene;
+    scene.LoadDocument(MakeDocumentWithTextReticle(mfd::TextDecoration {}), std::move(map));
+    scene.SetActivePage("Radar");
+    return scene;
+}
+
+/** @brief Client update of "Label" as the UDP transport delivers it: generated ids, no name. */
+mfd::CommandBatch MakeLabelUpdateByGeneratedIds()
+{
+    mfd::PrimitivePatch captionPatch;
+    captionPatch.text = std::string {"LIVE"};
+    captionPatch.textDecoration.boxed = true;
+
+    mfd::UpdateReticleCommand update;
+    update.target.pageId = 11U;
+    update.target.reticleId = 21U;
+    update.patch.color = mfd::ColorRgba {1, 2, 3, 255};
+    update.patch.thickness = 0.01f;
+    update.patch.primitivePatchesById.emplace(31U, captionPatch);
+
+    mfd::CommandBatch batch;
+    batch.mappingHash = "runtime_debug_map";
+    batch.commands.push_back(std::move(update));
+    return batch;
 }
 
 /** @brief Returns the decorations of "caption" in reticle "Label", or nothing when it is missing. */
@@ -335,6 +388,312 @@ std::optional<mfd::TextDecoration> FindLabelDecoration(const mfd::SceneRegistry&
     const mfd::TextGeometry* text = caption == nullptr ? nullptr : std::get_if<mfd::TextGeometry>(&caption->geometry);
     return text == nullptr ? std::nullopt : std::optional<mfd::TextDecoration> {text->decoration};
 }
+
+/** @brief Returns the text geometry of "caption" in reticle "Label", or null when it is missing. */
+const mfd::TextGeometry* FindLabelText(const mfd::SceneRegistry& scene)
+{
+    const mfd::ReticleGroup* label = FindReticle(scene, "Radar", "Label");
+    const mfd::Primitive* caption = label == nullptr ? nullptr : mfd::FindPrimitive(*label, "caption");
+    return caption == nullptr ? nullptr : std::get_if<mfd::TextGeometry>(&caption->geometry);
+}
+
+/** @brief Applies one client patch to "caption" of the live reticle "Label". */
+bool PatchLiveCaption(mfd::SceneRegistry& liveScene, const mfd::PrimitivePatch& captionPatch)
+{
+    mfd::ReticlePatch patch;
+    patch.primitivePatches.emplace("caption", captionPatch);
+    return liveScene.ApplyReticlePatch("Radar", "Label", patch);
+}
+
+/**
+ * @brief Freezes one static Radar reticle: the draft is a copy of what the preview shows now.
+ * @return The bypass, or null (with a test failure) when the preview does not hold the reticle.
+ */
+mfd::window::debug::ReticleBypassState* BypassRadarReticle(mfd::window::debug::RuntimeDebugState& state,
+                                                           const mfd::window::debug::RuntimeDebugPreview& preview,
+                                                           const std::string& reticleId)
+{
+    const mfd::ReticleGroup* shown = FindReticle(preview.Scene(), "Radar", reticleId);
+    if (shown == nullptr)
+    {
+        ADD_FAILURE() << "the preview has no reticle " << reticleId;
+        return nullptr;
+    }
+
+    return &state.EnsureReticleBypass(
+        mfd::window::debug::ReticleKey {"Radar", reticleId, mfd::window::debug::ReticleKind::Static}, *shown);
+}
+
+/** @brief Text geometry of "caption" in the draft of a bypass of "Label", or null when it is missing. */
+mfd::TextGeometry* DraftCaption(mfd::window::debug::ReticleBypassState* bypass)
+{
+    mfd::Primitive* caption = bypass == nullptr ? nullptr : mfd::FindPrimitive(bypass->draft, "caption");
+    return caption == nullptr ? nullptr : std::get_if<mfd::TextGeometry>(&caption->geometry);
+}
+
+mfd::Primitive MakeKitPrimitive(std::string id, const mfd::PrimitiveType type, mfd::PrimitiveGeometry geometry)
+{
+    mfd::Primitive primitive;
+    primitive.id = std::move(id);
+    primitive.type = type;
+    primitive.geometry = std::move(geometry);
+    return primitive;
+}
+
+/** @brief Reticle "Kit": one primitive of every kind whose geometry the debug preview replays. */
+mfd::ReticleGroup MakeKitReticle()
+{
+    mfd::ReticleGroup reticle;
+    reticle.id = "Kit";
+    reticle.primitives.push_back(MakeKitPrimitive("text", mfd::PrimitiveType::Text, mfd::TextGeometry {"LOCK"}));
+    reticle.primitives.push_back(MakeKitPrimitive("time", mfd::PrimitiveType::Time, mfd::TimeGeometry {}));
+    reticle.primitives.push_back(MakeKitPrimitive("line", mfd::PrimitiveType::Line, mfd::LineGeometry {}));
+    reticle.primitives.push_back(MakeKitPrimitive("circle", mfd::PrimitiveType::Circle, mfd::CircleGeometry {}));
+    reticle.primitives.push_back(MakeKitPrimitive("ring", mfd::PrimitiveType::Ring, mfd::RingGeometry {}));
+    reticle.primitives.push_back(
+        MakeKitPrimitive("rectangle", mfd::PrimitiveType::Rectangle, mfd::RectangleGeometry {}));
+    reticle.primitives.push_back(MakeKitPrimitive("ellipse", mfd::PrimitiveType::Ellipse, mfd::EllipseGeometry {}));
+    reticle.primitives.push_back(MakeKitPrimitive("square", mfd::PrimitiveType::Square, mfd::SquareGeometry {}));
+    reticle.primitives.push_back(MakeKitPrimitive("diamond", mfd::PrimitiveType::Diamond, mfd::DiamondGeometry {}));
+    return reticle;
+}
+
+/** @brief Live scene whose Radar page also holds the reticle "Kit". */
+mfd::SceneRegistry MakeSceneWithKitReticle()
+{
+    mfd::MfdDocument document = MakeRuntimeDebugDocument();
+    for (mfd::PageDefinition& page : document.pages)
+    {
+        if (page.name == "Radar")
+        {
+            page.staticReticles.push_back(MakeKitReticle());
+            break;
+        }
+    }
+
+    mfd::SceneRegistry scene;
+    scene.LoadDocument(document);
+    scene.SetActivePage("Radar");
+    return scene;
+}
+
+/** @brief Fields a client can change on any primitive, all different from the authored defaults. */
+mfd::PrimitivePatch MakeClientStylePatch()
+{
+    mfd::PrimitivePatch patch;
+    patch.visible = false;
+    patch.position = mfd::Vec2 {0.11f, -0.07f};
+    patch.rotationDegrees = 30.0f;
+    patch.scale = mfd::Vec2 {2.0f, 0.5f};
+    patch.color = mfd::ColorRgba {200, 10, 20, 255};
+    patch.thickness = 0.02f;
+    return patch;
+}
+
+/** @brief One client update of "Kit" that changes every reticle and primitive field the preview replays. */
+mfd::ReticlePatch MakeClientPatchOfEveryReplayedKitField()
+{
+    mfd::ReticlePatch patch;
+    patch.visible = false;
+    patch.position = mfd::Vec2 {0.3f, 0.2f};
+    patch.rotationDegrees = 45.0f;
+    patch.color = mfd::ColorRgba {1, 2, 3, 255};
+    patch.thickness = 0.01f;
+
+    mfd::PrimitivePatch text = MakeClientStylePatch();
+    text.text = std::string {"LIVE"};
+    text.letterSpacing = 0.03f;
+    text.textDecoration.boxed = true;
+    text.textDecoration.crossed = true;
+    text.textDecoration.underlined = true;
+    text.textDecoration.struckThrough = true;
+    patch.primitivePatches.emplace("text", text);
+
+    mfd::PrimitivePatch time = MakeClientStylePatch();
+    time.letterSpacing = 0.04f;
+    time.timeValue = mfd::TimeValue {2026, 6, 5, 14, 3, 9};
+    time.timeUtc = true;
+    time.timeFields = mfd::TimeFieldVisibility {true, true, true, true, true, false};
+    patch.primitivePatches.emplace("time", time);
+
+    mfd::PrimitivePatch line = MakeClientStylePatch();
+    line.lineStart = mfd::Vec2 {-0.2f, 0.1f};
+    line.lineEnd = mfd::Vec2 {0.2f, -0.1f};
+    patch.primitivePatches.emplace("line", line);
+
+    mfd::PrimitivePatch circle = MakeClientStylePatch();
+    circle.radius = 0.09f;
+    patch.primitivePatches.emplace("circle", circle);
+
+    mfd::PrimitivePatch ring = MakeClientStylePatch();
+    ring.innerRadius = 0.05f;
+    ring.outerRadius = 0.08f;
+    patch.primitivePatches.emplace("ring", ring);
+
+    mfd::PrimitivePatch box = MakeClientStylePatch();
+    box.width = 0.12f;
+    box.height = 0.06f;
+    patch.primitivePatches.emplace("rectangle", box);
+    patch.primitivePatches.emplace("ellipse", box);
+    patch.primitivePatches.emplace("diamond", box);
+
+    mfd::PrimitivePatch square = MakeClientStylePatch();
+    square.width = 0.12f;
+    square.height = 0.12f;
+    patch.primitivePatches.emplace("square", square);
+    return patch;
+}
+
+void DescribeVector(std::ostream& out, const char* name, const mfd::Vec2 value)
+{
+    out << ' ' << name << '=' << value.x << ',' << value.y;
+}
+
+void DescribeColor(std::ostream& out, const char* name, const mfd::ColorRgba value)
+{
+    out << ' ' << name << '=' << static_cast<int>(value.r) << ',' << static_cast<int>(value.g) << ','
+        << static_cast<int>(value.b) << ',' << static_cast<int>(value.a);
+}
+
+/** @brief Lists the geometry fields the debug preview replays for one primitive. */
+void DescribeReplayedGeometry(std::ostream& out, const mfd::Primitive& primitive)
+{
+    if (const auto* text = std::get_if<mfd::TextGeometry>(&primitive.geometry))
+    {
+        out << " text=" << text->text << " spacing=" << text->letterSpacing << " boxed=" << text->decoration.boxed
+            << " crossed=" << text->decoration.crossed << " underlined=" << text->decoration.underlined
+            << " struckThrough=" << text->decoration.struckThrough;
+    }
+    else if (const auto* time = std::get_if<mfd::TimeGeometry>(&primitive.geometry))
+    {
+        out << " spacing=" << time->letterSpacing << " value=";
+        if (time->runtimeValueOverride.has_value())
+        {
+            out << time->runtimeValueOverride->year << '-' << time->runtimeValueOverride->month << '-'
+                << time->runtimeValueOverride->day << 'T' << time->runtimeValueOverride->hour << ':'
+                << time->runtimeValueOverride->minute << ':' << time->runtimeValueOverride->second;
+        }
+        out << " utc=";
+        if (time->runtimeUtc.has_value())
+        {
+            out << *time->runtimeUtc;
+        }
+        out << " fields=";
+        if (time->runtimeFields.has_value())
+        {
+            out << time->runtimeFields->year << time->runtimeFields->month << time->runtimeFields->day
+                << time->runtimeFields->hour << time->runtimeFields->minute << time->runtimeFields->second;
+        }
+    }
+    else if (const auto* line = std::get_if<mfd::LineGeometry>(&primitive.geometry))
+    {
+        DescribeVector(out, "start", line->start);
+        DescribeVector(out, "end", line->end);
+    }
+    else if (const auto* circle = std::get_if<mfd::CircleGeometry>(&primitive.geometry))
+    {
+        out << " radius=" << circle->radius;
+    }
+    else if (const auto* ring = std::get_if<mfd::RingGeometry>(&primitive.geometry))
+    {
+        out << " inner=" << ring->innerRadius << " outer=" << ring->outerRadius;
+    }
+    else if (const auto* rectangle = std::get_if<mfd::RectangleGeometry>(&primitive.geometry))
+    {
+        out << " size=" << rectangle->width << 'x' << rectangle->height;
+    }
+    else if (const auto* ellipse = std::get_if<mfd::EllipseGeometry>(&primitive.geometry))
+    {
+        out << " size=" << ellipse->width << 'x' << ellipse->height;
+    }
+    else if (const auto* square = std::get_if<mfd::SquareGeometry>(&primitive.geometry))
+    {
+        out << " size=" << square->width << 'x' << square->height;
+    }
+    else if (const auto* diamond = std::get_if<mfd::DiamondGeometry>(&primitive.geometry))
+    {
+        out << " size=" << diamond->width << 'x' << diamond->height;
+    }
+}
+
+/**
+ * @brief One line for the reticle and one per primitive, listing every field the debug preview replays.
+ * @note Two reticles with the same description are shown the same by the preview; a difference names
+ * the field in the test failure.
+ */
+std::string DescribeReplayedState(const mfd::ReticleGroup& reticle)
+{
+    std::ostringstream out;
+    out << std::boolalpha << "reticle " << reticle.id << " visible=" << reticle.visible;
+    DescribeVector(out, "position", reticle.transform.position);
+    out << " rotation=" << reticle.transform.rotationDegrees << " blink=" << reticle.blink.enabled << '/'
+        << reticle.blink.typeName << " color=";
+    if (reticle.overrides.color.has_value())
+    {
+        DescribeColor(out, "override", *reticle.overrides.color);
+    }
+    out << " thickness=";
+    if (reticle.overrides.thickness.has_value())
+    {
+        out << *reticle.overrides.thickness;
+    }
+    out << '\n';
+
+    for (const mfd::Primitive& primitive : reticle.primitives)
+    {
+        out << "  " << primitive.id << " visible=" << primitive.style.visible;
+        DescribeVector(out, "position", primitive.transform.position);
+        out << " rotation=" << primitive.transform.rotationDegrees;
+        DescribeVector(out, "scale", primitive.transform.scale);
+        DescribeColor(out, "color", primitive.style.color);
+        out << " thickness=" << primitive.style.thickness;
+        DescribeReplayedGeometry(out, primitive);
+        out << '\n';
+    }
+    return out.str();
+}
+
+/** @brief Replayed state of every reticle of the Radar and Nav pages, in scene order. */
+std::string DescribeReplayedState(const mfd::SceneRegistry& scene)
+{
+    std::string description;
+    for (const char* pageName : {"Radar", "Nav"})
+    {
+        for (const mfd::ReticleGroup* reticle : scene.CollectPageReticlePointers(pageName))
+        {
+            if (reticle != nullptr)
+            {
+                description += DescribeReplayedState(*reticle);
+            }
+        }
+    }
+    return description;
+}
+
+/** @brief One decoration flag, the matching patch field and the authored value of the flag. */
+struct DecorationFlagCase
+{
+    const char* name;
+    bool mfd::TextDecoration::* flag;
+    std::optional<bool> mfd::TextDecorationPatch::* patchField;
+    bool authored;
+};
+
+/** @brief Prints a case by its flag name: the member pointers have no readable value. */
+void PrintTo(const DecorationFlagCase& flagCase, std::ostream* out)
+{
+    *out << flagCase.name << (flagCase.authored ? " authored on" : " authored off");
+}
+
+std::string DecorationFlagCaseName(const testing::TestParamInfo<DecorationFlagCase>& info)
+{
+    return std::string(info.param.name) + (info.param.authored ? "AuthoredOn" : "AuthoredOff");
+}
+
+/** @brief Runs one test per decoration flag and per authored value of that flag. */
+class BypassedDecorationFlagTests : public testing::TestWithParam<DecorationFlagCase>
+{
+};
 } // namespace
 
 /**
@@ -1063,4 +1422,376 @@ TEST(RuntimeDebugPreviewTests, ReticleBlinkBypassWithoutPageBlinkCatalogIsReject
     EXPECT_FALSE(preview.ApplyStateOverrides(state));
     EXPECT_FALSE(preview.Ready());
     EXPECT_FALSE(preview.LastError().empty());
+}
+
+/**
+ * @brief Verifies a frozen reticle keeps its draft text and decoration when the client changes them
+ * and the preview is rebuilt afterwards.
+ */
+TEST(RuntimeDebugPreviewTests, RebuildKeepsTheDraftTextAndBoxOfABypassedReticleTheClientChangedAfterwards)
+{
+    mfd::SceneRegistry liveScene = MakeSceneWithTextReticle(mfd::TextDecoration {});
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+    ASSERT_NE(BypassRadarReticle(state, preview, "Label"), nullptr);
+
+    mfd::PrimitivePatch clientPatch;
+    clientPatch.text = std::string {"LIVE"};
+    clientPatch.textDecoration.boxed = true;
+    ASSERT_TRUE(PatchLiveCaption(liveScene, clientPatch));
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+
+    const mfd::TextGeometry* previewText = FindLabelText(preview.Scene());
+    ASSERT_NE(previewText, nullptr);
+    EXPECT_EQ(previewText->text, "LOCK") << "the draft text equals the authored one and must still win";
+    EXPECT_FALSE(previewText->decoration.boxed) << "the draft has no box";
+}
+
+/**
+ * @brief Verifies each decoration flag of a frozen reticle keeps its draft value, whatever it was
+ * authored to, when the client inverts it before a rebuild.
+ */
+TEST_P(BypassedDecorationFlagTests, RebuildKeepsTheDraftFlagTheClientInvertedAfterTheBypass)
+{
+    const DecorationFlagCase& flagCase = GetParam();
+    mfd::TextDecoration authored;
+    authored.*flagCase.flag = flagCase.authored;
+    mfd::SceneRegistry liveScene = MakeSceneWithTextReticle(authored);
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+    ASSERT_NE(BypassRadarReticle(state, preview, "Label"), nullptr);
+
+    mfd::PrimitivePatch clientPatch;
+    clientPatch.textDecoration.*flagCase.patchField = !flagCase.authored;
+    ASSERT_TRUE(PatchLiveCaption(liveScene, clientPatch));
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+
+    const std::optional<mfd::TextDecoration> liveDecoration = FindLabelDecoration(liveScene);
+    ASSERT_TRUE(liveDecoration.has_value());
+    ASSERT_EQ((*liveDecoration).*flagCase.flag, !flagCase.authored) << "the live scene follows the client";
+    const std::optional<mfd::TextDecoration> previewDecoration = FindLabelDecoration(preview.Scene());
+    ASSERT_TRUE(previewDecoration.has_value());
+    EXPECT_EQ(*previewDecoration, authored) << "the frozen reticle keeps the four flags of its draft";
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    EveryFlagAndAuthoredValue,
+    BypassedDecorationFlagTests,
+    testing::Values(
+        DecorationFlagCase {"Boxed", &mfd::TextDecoration::boxed, &mfd::TextDecorationPatch::boxed, false},
+        DecorationFlagCase {"Boxed", &mfd::TextDecoration::boxed, &mfd::TextDecorationPatch::boxed, true},
+        DecorationFlagCase {"Crossed", &mfd::TextDecoration::crossed, &mfd::TextDecorationPatch::crossed, false},
+        DecorationFlagCase {"Crossed", &mfd::TextDecoration::crossed, &mfd::TextDecorationPatch::crossed, true},
+        DecorationFlagCase {
+            "Underlined", &mfd::TextDecoration::underlined, &mfd::TextDecorationPatch::underlined, false},
+        DecorationFlagCase {
+            "Underlined", &mfd::TextDecoration::underlined, &mfd::TextDecorationPatch::underlined, true},
+        DecorationFlagCase {
+            "StruckThrough", &mfd::TextDecoration::struckThrough, &mfd::TextDecorationPatch::struckThrough, false},
+        DecorationFlagCase {
+            "StruckThrough", &mfd::TextDecoration::struckThrough, &mfd::TextDecorationPatch::struckThrough, true}),
+    DecorationFlagCaseName);
+
+/**
+ * @brief Verifies a draft flag that differs from the authored one survives a rebuild whatever the
+ * client sent for that flag after the bypass.
+ */
+TEST(RuntimeDebugPreviewTests, RebuildKeepsADraftFlagThatDiffersFromTheAuthoredOneWhateverTheClientSent)
+{
+    for (const bool clientValue : {false, true})
+    {
+        SCOPED_TRACE(clientValue ? "the client sets the flag" : "the client clears the flag");
+        mfd::SceneRegistry liveScene = MakeSceneWithTextReticle(mfd::TextDecoration {});
+        mfd::window::debug::RuntimeDebugState state;
+        state.Activate();
+        mfd::window::debug::RuntimeDebugPreview preview;
+        ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+        mfd::TextGeometry* draftText = DraftCaption(BypassRadarReticle(state, preview, "Label"));
+        ASSERT_NE(draftText, nullptr);
+        draftText->decoration.underlined = true;
+
+        mfd::PrimitivePatch clientPatch;
+        clientPatch.textDecoration.underlined = clientValue;
+        ASSERT_TRUE(PatchLiveCaption(liveScene, clientPatch));
+        ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+
+        const std::optional<mfd::TextDecoration> previewDecoration = FindLabelDecoration(preview.Scene());
+        ASSERT_TRUE(previewDecoration.has_value());
+        EXPECT_TRUE(previewDecoration->underlined);
+    }
+}
+
+/**
+ * @brief Verifies a draft flag equal to the authored one survives a rebuild when the flag is the only
+ * thing the client changed on a primitive the draft leaves as authored.
+ */
+TEST(RuntimeDebugPreviewTests, RebuildKeepsADraftFlagEqualToTheAuthoredOneOnAPrimitiveTheDraftLeavesAsAuthored)
+{
+    mfd::TextDecoration authored;
+    authored.struckThrough = true;
+    mfd::SceneRegistry liveScene = MakeSceneWithTextReticle(authored);
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+    ASSERT_NE(BypassRadarReticle(state, preview, "Label"), nullptr);
+
+    mfd::PrimitivePatch clientPatch;
+    clientPatch.textDecoration.struckThrough = false;
+    ASSERT_TRUE(PatchLiveCaption(liveScene, clientPatch));
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+
+    const std::optional<mfd::TextDecoration> previewDecoration = FindLabelDecoration(preview.Scene());
+    ASSERT_TRUE(previewDecoration.has_value());
+    EXPECT_TRUE(previewDecoration->struckThrough);
+}
+
+/**
+ * @brief Verifies a draft flag equal to the authored one survives a rebuild when the draft changes
+ * another field of the same primitive.
+ */
+TEST(RuntimeDebugPreviewTests, RebuildKeepsADraftFlagEqualToTheAuthoredOneOnAPrimitiveWhoseDraftChangesAnotherField)
+{
+    mfd::SceneRegistry liveScene = MakeSceneWithTextReticle(mfd::TextDecoration {});
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+    mfd::TextGeometry* draftText = DraftCaption(BypassRadarReticle(state, preview, "Label"));
+    ASSERT_NE(draftText, nullptr);
+    draftText->text = "DRAFT";
+
+    mfd::PrimitivePatch clientPatch;
+    clientPatch.textDecoration.boxed = true;
+    ASSERT_TRUE(PatchLiveCaption(liveScene, clientPatch));
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+
+    const mfd::TextGeometry* previewText = FindLabelText(preview.Scene());
+    ASSERT_NE(previewText, nullptr);
+    EXPECT_EQ(previewText->text, "DRAFT");
+    EXPECT_FALSE(previewText->decoration.boxed);
+}
+
+/**
+ * @brief Verifies a rebuild leaves a frozen reticle as its draft describes it for every field kind the
+ * preview replays: transform, visibility, colours, thickness, text, letter spacing, decorations, time
+ * overrides and the geometry of each primitive kind.
+ */
+TEST(RuntimeDebugPreviewTests, RebuildKeepsEveryReplayedFieldOfABypassedReticleTheClientChangedAfterwards)
+{
+    mfd::SceneRegistry liveScene = MakeSceneWithKitReticle();
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+    const mfd::window::debug::ReticleBypassState* bypass = BypassRadarReticle(state, preview, "Kit");
+    ASSERT_NE(bypass, nullptr);
+    const std::string frozen = DescribeReplayedState(bypass->draft);
+
+    ASSERT_TRUE(liveScene.ApplyReticlePatch("Radar", "Kit", MakeClientPatchOfEveryReplayedKitField()));
+    const mfd::ReticleGroup* liveKit = FindReticle(liveScene, "Radar", "Kit");
+    ASSERT_NE(liveKit, nullptr);
+    ASSERT_NE(DescribeReplayedState(*liveKit), frozen) << "the client patch must change the live reticle";
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+
+    const mfd::ReticleGroup* previewKit = FindReticle(preview.Scene(), "Radar", "Kit");
+    ASSERT_NE(previewKit, nullptr);
+    EXPECT_EQ(DescribeReplayedState(*previewKit), frozen);
+}
+
+/**
+ * @brief Verifies the overlay action "remove the local colour override" on a frozen reticle whose
+ * live state has such an override: a patch cannot take an override back, the rebuild must not replay it.
+ */
+TEST(RuntimeDebugPreviewTests, RebuildDropsTheColorAndThicknessOverridesTheDraftRemoved)
+{
+    mfd::SceneRegistry liveScene = MakeScene();
+    mfd::ReticlePatch clientPatch;
+    clientPatch.color = mfd::ColorRgba {1, 2, 3, 255};
+    clientPatch.thickness = 0.01f;
+    ASSERT_TRUE(liveScene.ApplyReticlePatch("Radar", "Ownship", clientPatch));
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+
+    mfd::window::debug::ReticleBypassState* bypass = BypassRadarReticle(state, preview, "Ownship");
+    ASSERT_NE(bypass, nullptr);
+    ASSERT_TRUE(bypass->draft.overrides.color.has_value()) << "the draft starts with the live override";
+    bypass->draft.overrides.color.reset();
+    bypass->draft.overrides.thickness.reset();
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+
+    const mfd::ReticleGroup* previewOwnship = FindReticle(preview.Scene(), "Radar", "Ownship");
+    ASSERT_NE(previewOwnship, nullptr);
+    EXPECT_FALSE(previewOwnship->overrides.color.has_value());
+    EXPECT_FALSE(previewOwnship->overrides.thickness.has_value());
+}
+
+/**
+ * @brief Verifies a rebuilt preview mirrors every replayed field of a reticle that is not bypassed.
+ */
+TEST(RuntimeDebugPreviewTests, RebuildMirrorsEveryReplayedFieldOfAReticleThatIsNotBypassed)
+{
+    mfd::SceneRegistry liveScene = MakeSceneWithKitReticle();
+    ASSERT_TRUE(liveScene.ApplyReticlePatch("Radar", "Kit", MakeClientPatchOfEveryReplayedKitField()));
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+
+    EXPECT_EQ(DescribeReplayedState(preview.Scene()), DescribeReplayedState(liveScene));
+}
+
+/**
+ * @brief Verifies re-applying the bypasses without a rebuild gives a draft value equal to the authored
+ * one priority over a different value the preview holds.
+ */
+TEST(RuntimeDebugPreviewTests, StateOverridesApplyADraftValueEqualToTheAuthoredOneOverADifferentPreviewValue)
+{
+    mfd::SceneRegistry liveScene = MakeSceneWithTextReticle(mfd::TextDecoration {});
+    mfd::PrimitivePatch clientPatch;
+    clientPatch.text = std::string {"LIVE"};
+    clientPatch.letterSpacing = 0.03f;
+    clientPatch.textDecoration.boxed = true;
+    ASSERT_TRUE(PatchLiveCaption(liveScene, clientPatch));
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+
+    // The draft starts as the live reticle; the operator then puts the authored values back.
+    mfd::TextGeometry* draftText = DraftCaption(BypassRadarReticle(state, preview, "Label"));
+    ASSERT_NE(draftText, nullptr);
+    ASSERT_EQ(draftText->text, "LIVE");
+    const mfd::ReticleGroup authoredLabel = MakeTextReticle("Label");
+    const auto* authoredText = std::get_if<mfd::TextGeometry>(&authoredLabel.primitives.front().geometry);
+    ASSERT_NE(authoredText, nullptr);
+    draftText->text = authoredText->text;
+    draftText->letterSpacing = authoredText->letterSpacing;
+    draftText->decoration = authoredText->decoration;
+    ASSERT_TRUE(preview.ApplyStateOverrides(state)) << preview.LastError();
+
+    const mfd::TextGeometry* previewText = FindLabelText(preview.Scene());
+    ASSERT_NE(previewText, nullptr);
+    EXPECT_EQ(previewText->text, "LOCK");
+    EXPECT_FLOAT_EQ(previewText->letterSpacing, authoredText->letterSpacing);
+    EXPECT_FALSE(previewText->decoration.boxed);
+}
+
+/**
+ * @brief Verifies a draft that equals what the preview already shows is an applied draft, not a failure.
+ */
+TEST(RuntimeDebugPreviewTests, DraftEqualToThePreviewReticleStillCountsAsApplied)
+{
+    mfd::SceneRegistry liveScene = MakeSceneWithKitReticle();
+    ASSERT_TRUE(liveScene.ApplyReticlePatch("Radar", "Kit", MakeClientPatchOfEveryReplayedKitField()));
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+    const mfd::window::debug::ReticleBypassState* bypass = BypassRadarReticle(state, preview, "Kit");
+    ASSERT_NE(bypass, nullptr);
+    const std::string frozen = DescribeReplayedState(bypass->draft);
+
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        EXPECT_TRUE(preview.ApplyStateOverrides(state)) << "pass " << pass << ": " << preview.LastError();
+        EXPECT_TRUE(preview.Ready()) << "pass " << pass;
+    }
+    EXPECT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+
+    const mfd::ReticleGroup* previewKit = FindReticle(preview.Scene(), "Radar", "Kit");
+    ASSERT_NE(previewKit, nullptr);
+    EXPECT_EQ(DescribeReplayedState(*previewKit), frozen) << "the draft holds the live values it was taken from";
+}
+
+/**
+ * @brief Verifies the whole life of a bypass: taken, kept through client patches and rebuilds, then
+ * released, after which the preview is the live scene again.
+ */
+TEST(RuntimeDebugPreviewTests, ReleasedBypassGivesThePreviewBackToTheLiveSceneAfterClientPatchesAndRebuilds)
+{
+    mfd::SceneRegistry liveScene = MakeSceneWithKitReticle();
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+    const mfd::window::debug::ReticleKey kitKey {"Radar", "Kit", mfd::window::debug::ReticleKind::Static};
+    mfd::window::debug::ReticleBypassState* bypass = BypassRadarReticle(state, preview, "Kit");
+    ASSERT_NE(bypass, nullptr);
+    bypass->draft.transform.position = mfd::Vec2 {-0.4f, 0.4f};
+    const std::string frozen = DescribeReplayedState(bypass->draft);
+
+    // First client patch: everything at once, on the frozen reticle and on a free one.
+    ASSERT_TRUE(liveScene.ApplyReticlePatch("Radar", "Kit", MakeClientPatchOfEveryReplayedKitField()));
+    mfd::ReticlePatch targetPatch;
+    targetPatch.position = mfd::Vec2 {0.6f, -0.6f};
+    ASSERT_TRUE(liveScene.ApplyReticlePatch("Radar", "Target", targetPatch));
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+
+    // Second client patch: some fields go back to their authored values, others change again.
+    mfd::PrimitivePatch backToAuthored;
+    backToAuthored.text = std::string {"LOCK"};
+    backToAuthored.textDecoration.boxed = false;
+    backToAuthored.visible = true;
+    mfd::PrimitivePatch movedAgain;
+    movedAgain.lineStart = mfd::Vec2 {-0.3f, 0.3f};
+    mfd::ReticlePatch secondPatch;
+    secondPatch.visible = true;
+    secondPatch.color = mfd::ColorRgba {9, 8, 7, 255};
+    secondPatch.primitivePatches.emplace("text", backToAuthored);
+    secondPatch.primitivePatches.emplace("line", movedAgain);
+    ASSERT_TRUE(liveScene.ApplyReticlePatch("Radar", "Kit", secondPatch));
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+
+    const mfd::ReticleGroup* previewKit = FindReticle(preview.Scene(), "Radar", "Kit");
+    const mfd::ReticleGroup* previewTarget = FindReticle(preview.Scene(), "Radar", "Target");
+    ASSERT_NE(previewKit, nullptr);
+    ASSERT_NE(previewTarget, nullptr);
+    EXPECT_EQ(DescribeReplayedState(*previewKit), frozen) << "the frozen reticle is still its draft";
+    EXPECT_FLOAT_EQ(previewTarget->transform.position.x, 0.6f) << "a free reticle follows the client";
+    ASSERT_NE(DescribeReplayedState(preview.Scene()), DescribeReplayedState(liveScene));
+
+    state.ReleaseReticleBypass(kitKey);
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+    EXPECT_EQ(DescribeReplayedState(preview.Scene()), DescribeReplayedState(liveScene));
+}
+
+/**
+ * @brief Verifies a frozen reticle stays as its draft when the client update reaches the preview
+ * with generated ids only, which is what every command received over UDP carries.
+ */
+TEST(RuntimeDebugPreviewTests, ApplyLiveBatchesKeepsABypassedReticleLocalWhenTheBatchUsesGeneratedIdsOnly)
+{
+    mfd::SceneRegistry liveScene = MakeSceneWithTextReticleAndGeneratedIds();
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+    const mfd::window::debug::ReticleBypassState* bypass = BypassRadarReticle(state, preview, "Label");
+    ASSERT_NE(bypass, nullptr);
+    const std::string frozen = DescribeReplayedState(bypass->draft);
+
+    ASSERT_TRUE(preview.ApplyLiveBatches({MakeLabelUpdateByGeneratedIds()}, state)) << preview.LastError();
+
+    const mfd::ReticleGroup* previewLabel = FindReticle(preview.Scene(), "Radar", "Label");
+    ASSERT_NE(previewLabel, nullptr);
+    EXPECT_EQ(DescribeReplayedState(*previewLabel), frozen);
+
+    // Control: once the bypass is released the same update does reach the preview reticle.
+    state.ReleaseReticleBypass(bypass->key);
+    ASSERT_TRUE(preview.ApplyLiveBatches({MakeLabelUpdateByGeneratedIds()}, state)) << preview.LastError();
+    const mfd::TextGeometry* previewText = FindLabelText(preview.Scene());
+    ASSERT_NE(previewText, nullptr);
+    EXPECT_EQ(previewText->text, "LIVE");
+    EXPECT_TRUE(previewText->decoration.boxed);
+    previewLabel = FindReticle(preview.Scene(), "Radar", "Label");
+    ASSERT_NE(previewLabel, nullptr);
+    EXPECT_TRUE(previewLabel->overrides.color.has_value());
 }

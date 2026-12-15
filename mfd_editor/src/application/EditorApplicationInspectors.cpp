@@ -34,6 +34,7 @@
 #include "mfd/ipc/UdpLimits.h"
 #include "mfd/model/RuntimeBudgets.h"
 #include "mfd/apilevel1/ContainerLayoutEngine.h"
+#include "TextDecorationGeometry.h"
 
 namespace
 {
@@ -407,18 +408,23 @@ std::string InvalidTimeFormatMessage(const std::string_view format)
 
 void EditorApplication::EditTextDecoration(mfd::ReticleGroup& source, const mfd::TextDecoration& decoration)
 {
+    // The two per-line tooltips quote the renderer's limit: a limit the author can hit is stated where
+    // the feature is offered, and this assertion fails the build if the limit changes without them.
+    static_assert(mfd::detail::kMaxDecoratedTextLines == 16U, "update the Underline and Strikethrough tooltips");
     mfd::TextDecoration requested = decoration;
     ImGui::TextDisabled("Decorations");
     ImGui::Checkbox("Box", &requested.boxed);
-    ShowItemTooltip("Draw a rectangle around the text with the stroke color and thickness.");
+    ShowItemTooltip("Draw a rectangle around the whole text block, however many lines it has, "
+                    "with the stroke color and thickness.");
     ImGui::SameLine();
     ImGui::Checkbox("Cross", &requested.crossed);
-    ShowItemTooltip("Draw both diagonals of the rectangle surrounding the text.");
+    ShowItemTooltip("Draw both diagonals of the rectangle surrounding the whole text block.");
     ImGui::Checkbox("Underline", &requested.underlined);
-    ShowItemTooltip("Draw a line under each text line.");
+    ShowItemTooltip("Draw a line under each text line. Only the first 16 lines of a multi-line text are underlined.");
     ImGui::SameLine();
     ImGui::Checkbox("Strikethrough", &requested.struckThrough);
-    ShowItemTooltip("Draw a line through the middle of each text line.");
+    ShowItemTooltip("Draw a line through the middle of each text line. Only the first 16 lines of a multi-line "
+                    "text are struck through.");
     if (requested != decoration)
     {
         PushUndoSnapshot();

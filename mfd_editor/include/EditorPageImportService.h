@@ -129,6 +129,9 @@ public:
      * @param files Current authored file layout tracked by the editor.
      * @param request Requested import inputs.
      * @return Pure plan describing whether the import can execute.
+     * @note The source asset tree is scanned within the bounds of `AssetReferenceIndexService::BuildIndex`.
+     * When that scan does not cover the whole tree, a page that references reticle templates is
+     * refused with the scan error as the reason.
      */
     [[nodiscard]] PageImportPlan BuildPlan(const mfd::LoadedWindowConfiguration& loaded,
                                            const EditorFileLayout& files,
@@ -150,7 +153,6 @@ public:
                  std::string* error) const;
 
 private:
-    AssetReferenceIndexService referenceIndexService_ {};
     WidgetCapabilityProbe widgetProbe_;
 };
 } // namespace editor

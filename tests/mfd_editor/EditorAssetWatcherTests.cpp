@@ -857,16 +857,23 @@ TEST(WatchedAssetRevisionsTests, LoadReplacesEveryKnownRevisionAndWatchesTheLoad
     const std::filesystem::path page = "project/pages/main.json";
     const std::filesystem::path previousPage = "other/pages/old.json";
     const std::filesystem::path vanishedTemplate = "project/reticles/gone.json";
-    mfd::AssetFileRevisions known {{previousPage, RevisionOfSize(1U)}, {window, RevisionOfSize(2U)}};
+    // Still listed by the new layout, but not read by this load: only a load that replaces the known
+    // revisions drops it. Pruning cannot, because the file stays watched; a load that merges keeps it.
+    const std::filesystem::path unreadTemplate = "project/reticles/kept.json";
+    mfd::AssetFileRevisions known {
+        {previousPage, RevisionOfSize(1U)}, {window, RevisionOfSize(2U)}, {unreadTemplate, RevisionOfSize(3U)}};
 
-    // The file layout discovered after the load lists the window and the page only.
+    // The file layout discovered after the load lists the window, the page and the unread template.
     const std::vector<std::filesystem::path> watched = MergeWatchedAssetRevisions(
         known,
         {{window, RevisionOfSize(10U)}, {page, RevisionOfSize(11U)}, {vanishedTemplate, RevisionOfSize(12U)}},
-        {window, page},
+        {window, page, unreadTemplate},
         true);
 
-    EXPECT_EQ(watched, (std::vector<std::filesystem::path> {page, vanishedTemplate, window}));
+    EXPECT_EQ(watched, (std::vector<std::filesystem::path> {page, vanishedTemplate, unreadTemplate, window}));
+    EXPECT_EQ(known.count(unreadTemplate), 0U)
+        << "a revision of the previous document survived the load although the loader did not read the file";
+    EXPECT_EQ(known.count(previousPage), 0U);
     ASSERT_EQ(known.size(), 3U) << "revisions of the previous document must not survive a load";
     EXPECT_EQ(known.at(window).size, 10U);
     EXPECT_EQ(known.at(page).size, 11U);
@@ -939,7 +946,13 @@ TEST(WatchedAssetRevisionsTests, ReportedChangeLeavesNoRevisionToHandBack)
     EXPECT_TRUE(known.empty());
 }
 
-TEST(EditorAssetWatcherTests, ChangeKeptByTheUserIsNotReportedAgainByAPartialRearm)
+// What this test proves: driven in the order the editor follows (report collected, revisions
+// forgotten, partial re-arm with the merged revisions), the worker and the two bookkeeping helpers
+// report one external edit once. The test makes those calls itself, through
+// ForgetAssetRevisionsAfterReportedChange and RearmLikeTheEditor. It is therefore not evidence that
+// EditorApplication::ReportExternalAssetChange and EditorApplication::RearmAssetWatcher make them:
+// that is a manual check of docs/targeted-corrections-2026-12-14.md.
+TEST(EditorAssetWatcherTests, WorkerReportsAKeptChangeOnceWhenRevisionsAreForgottenBeforeAPartialRearm)
 {
     FakeDisk disk;
     const std::filesystem::path window = "project/window.json";

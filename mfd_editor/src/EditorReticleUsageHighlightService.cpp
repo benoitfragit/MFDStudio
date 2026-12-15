@@ -4,6 +4,7 @@
  * Repository: https://github.com/benoitfragit/MFDStudio
  */
 #include "EditorReticleUsageHighlightService.h"
+#include "internal/EditorAssetScanConsumers.h"
 
 /**
  * @file
@@ -107,6 +108,14 @@ ReticleUsageHighlightResult ReticleUsageHighlightService::BuildHighlight(const m
                                                                          const EditorFileLayout& files,
                                                                          const ReticleUsageHighlightRequest& request) const
 {
+    return internal::BuildReticleUsageHighlight(loaded, files, request, internal::AssetTreeScanBudget {});
+}
+
+ReticleUsageHighlightResult internal::BuildReticleUsageHighlight(const mfd::LoadedWindowConfiguration& loaded,
+                                                                 const EditorFileLayout& files,
+                                                                 const ReticleUsageHighlightRequest& request,
+                                                                 const AssetTreeScanBudget& budget)
+{
     ReticleUsageHighlightResult result;
     result.templateId = request.templateId;
     result.assetsRoot = NormalizePath(request.assetsRoot);
@@ -169,7 +178,14 @@ ReticleUsageHighlightResult ReticleUsageHighlightService::BuildHighlight(const m
     const bool canScanAssetsRoot = !result.assetsRoot.empty() && std::filesystem::exists(result.assetsRoot);
     if (canScanAssetsRoot)
     {
-        const AssetReferenceIndex index = referenceIndexService_.BuildIndex(AssetReferenceIndexRequest {result.assetsRoot});
+        const AssetReferenceIndex index =
+            BuildAssetReferenceIndex(AssetReferenceIndexRequest {result.assetsRoot}, budget);
+        if (const AssetScanError* stoppedScan = FindStoppedScanError(index, result.assetsRoot); stoppedScan != nullptr)
+        {
+            // Pages the scan did not reach may use the template: the list below is a lower bound.
+            result.incomplete = true;
+            result.incompleteReason = stoppedScan->message;
+        }
 
         for (const ReticleReference& reference : index.reticles)
         {
