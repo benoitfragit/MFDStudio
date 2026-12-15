@@ -137,10 +137,11 @@ A drop either inserts the instance at the drop point or changes nothing. Under t
 Page root, a Canvas or an Overlay the editor resolves the layout again after the
 move and accepts the drop only when the instance center is on the point: within
 0.00001 Page unit on each axis, a tolerance multiplied by the largest coordinate
-involved when that coordinate exceeds one unit. When the point cannot be honoured
-(for example a position outside the authored coordinate range, or a layout that
-cannot be evaluated), no instance is created, the selection and the Undo history
-are left as they were, and the status bar gives the reason.
+involved on that axis when that coordinate exceeds one unit. A drop far from the
+origin on one axis therefore gets no extra tolerance on the other. When the point
+cannot be honoured (for example a position outside the authored coordinate range,
+or a layout that cannot be evaluated), no instance is created, the selection and
+the Undo history are left as they were, and the status bar gives the reason.
 
 Some targets move with their content: a fit-content Canvas that its parent holds by
 an edge, a proportional chain under a fit-content ancestor, or a scroll offset

@@ -31,6 +31,38 @@ bool IsUsableLineMetrics(const TextLineMetrics metrics, const float fontSize) no
            metrics.baseline > metrics.capTop && metrics.baseline <= fontSize;
 }
 
+/** @brief Tells whether both coordinates of @p point are finite. */
+bool IsFinitePoint(const Vector2 point) noexcept
+{
+    return std::isfinite(point.x) && std::isfinite(point.y);
+}
+
+/**
+ * @brief Tells whether every box corner and every stroke of the decorated lines of @p outline is finite.
+ * @note Finite inputs near the float limit can still overflow once padding and offsets are added.
+ */
+bool HasOnlyFiniteCoordinates(const TextDecorationOutline& outline) noexcept
+{
+    for (const Vector2 corner : outline.box)
+    {
+        if (!IsFinitePoint(corner))
+        {
+            return false;
+        }
+    }
+    for (std::size_t line = 0U; line < outline.lineCount; ++line)
+    {
+        const TextDecorationSegment& underline = outline.underlines[line];
+        const TextDecorationSegment& strikethrough = outline.strikethroughs[line];
+        if (!IsFinitePoint(underline.start) || !IsFinitePoint(underline.end) || !IsFinitePoint(strikethrough.start) ||
+            !IsFinitePoint(strikethrough.end))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 /**
  * @brief Tells whether a capital glyph lies inside the font cell, in unscaled font units.
  * @note The check runs before scaling: a glyph that fills the cell exactly would otherwise land one
@@ -115,7 +147,8 @@ TextDecorationOutline BuildTextDecorationOutline(const Vector2 textSize,
         outline.strikethroughs[line] = {{0.0f, strikethroughY}, {textSize.x, strikethroughY}};
     }
     outline.lineCount = lines;
-    return outline;
+    // A coordinate that overflowed must not reach the renderer: the outline is then degenerate.
+    return HasOnlyFiniteCoordinates(outline) ? outline : TextDecorationOutline {};
 }
 
 Vector2 TextSpaceToScreen(const Vector2 point, const Vector2 anchor, const Vector2 origin,

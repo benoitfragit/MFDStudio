@@ -26,6 +26,7 @@
 #include "mfd/ipc/ExchangeChannel.h"
 #include "mfd/model/PageDefinition.h"
 #include "mfd/runtime/SceneRegistry.h"
+#include "UdpRuntimeBridgeInternal.hpp"
 
 namespace
 {
@@ -846,6 +847,125 @@ TEST(CommandProcessorTests, DecorationOnlyPatchOnNonTextPrimitiveStopsANonTransa
     EXPECT_NE(processor.LastError().find("heading_box"), std::string::npos);
     EXPECT_EQ(ReadFirstReticleText(registry, "Radar"), "111")
         << "the earlier update stays applied and the command after the failure is skipped";
+}
+
+namespace
+{
+/** @brief Wire form (generated ids only) of one update of "heading_box" carrying @p patch. */
+mfd::UserCommand MakeGeneratedHeadingBoxUpdate(mfd::ReticlePatch patch)
+{
+    return mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"", "", 11U, 22U}, std::move(patch)};
+}
+
+/** @brief Wire form of an update that only sets the box flag on the line primitive "heading_tick". */
+mfd::UserCommand MakeGeneratedDecorationOnLineUpdate()
+{
+    mfd::PrimitivePatch decorationOnly;
+    decorationOnly.textDecoration.boxed = true;
+    mfd::ReticlePatch patch;
+    patch.primitivePatchesById.emplace(34U, decorationOnly);
+    return MakeGeneratedHeadingBoxUpdate(std::move(patch));
+}
+
+/** @brief Wire form of an update that sets the first text of "heading_box" to "111". */
+mfd::UserCommand MakeGeneratedTextUpdate()
+{
+    mfd::ReticlePatch patch;
+    patch.textsById.emplace(33U, "111");
+    return MakeGeneratedHeadingBoxUpdate(std::move(patch));
+}
+
+/** @brief Runs a received batch through the coalescing of UdpRuntimeBridge, then through a fresh processor. */
+bool SubmitAsTheBridgeDoes(mfd::CommandBatch batch, mfd::SceneRegistry& registry, std::size_t& mergedCommands)
+{
+    mergedCommands = mfd::detail::CoalesceCommandBatch(batch);
+    mfd::CommandProcessor processor(registry);
+    return processor.Submit(batch);
+}
+} // namespace
+
+/**
+ * @brief Pins what public_contract.md states for a client behind UdpRuntimeBridge: a decoration-only
+ * patch on a non-text primitive is merged into an adjacent update of the same reticle and then succeeds;
+ * it still fails and rolls back its batch when nothing it can be merged with is next to it.
+ */
+TEST(CommandProcessorTests, BridgeCoalescingMergesADecorationOnlyPatchIntoTheAdjacentUpdateOfItsReticle)
+{
+    mfd::CommandBatch adjacent;
+    adjacent.mappingHash = "map_hash";
+    adjacent.commands.push_back(MakeGeneratedTextUpdate());
+    adjacent.commands.push_back(MakeGeneratedDecorationOnLineUpdate());
+
+    mfd::SceneRegistry direct = MakeRegistryWithTextAndLinePrimitives();
+    mfd::CommandProcessor directProcessor(direct);
+    EXPECT_FALSE(directProcessor.Submit(adjacent)) << "direct submission: the second command fails";
+    EXPECT_EQ(ReadFirstReticleText(direct, "Radar"), "000") << "and rolls the text update back";
+
+    std::size_t merged = 0U;
+    mfd::SceneRegistry bridged = MakeRegistryWithTextAndLinePrimitives();
+    EXPECT_TRUE(SubmitAsTheBridgeDoes(adjacent, bridged, merged));
+    EXPECT_EQ(merged, 1U);
+    EXPECT_EQ(ReadFirstReticleText(bridged, "Radar"), "111") << "the merged update applies its text";
+
+    // Separated by a command of another kind, the two updates are not merged: the rule holds again.
+    mfd::CommandBatch separated = adjacent;
+    separated.commands.insert(separated.commands.begin() + 1,
+                              mfd::ActivatePageCommand {std::string {}, 11U});
+    mfd::SceneRegistry separatedRegistry = MakeRegistryWithTextAndLinePrimitives();
+    EXPECT_FALSE(SubmitAsTheBridgeDoes(separated, separatedRegistry, merged));
+    EXPECT_EQ(merged, 0U);
+    EXPECT_EQ(ReadFirstReticleText(separatedRegistry, "Radar"), "000");
+
+    // Alone in its batch, the decoration-only update fails behind the bridge too.
+    mfd::CommandBatch alone;
+    alone.mappingHash = "map_hash";
+    alone.commands.push_back(MakeGeneratedDecorationOnLineUpdate());
+    mfd::SceneRegistry aloneRegistry = MakeRegistryWithTextAndLinePrimitives();
+    EXPECT_FALSE(SubmitAsTheBridgeDoes(alone, aloneRegistry, merged));
+    EXPECT_EQ(merged, 0U);
+}
+
+/**
+ * @brief Verifies the bridge coalescing never merges an update that names a primitive with one that
+ * designates a primitive by generated id: they may be the same primitive, which one patch cannot carry
+ * in both forms, so the two updates stay two commands and the batch keeps its sequential result.
+ */
+TEST(CommandProcessorTests, BridgeCoalescingKeepsANameAddressedAndAnIdAddressedPrimitivePatchApart)
+{
+    mfd::PrimitivePatch box;
+    box.textDecoration.boxed = true;
+    mfd::PrimitivePatch underline;
+    underline.textDecoration.underlined = true;
+    mfd::ReticlePatch byName;
+    byName.primitivePatches.emplace("heading_value", box);
+    mfd::ReticlePatch byId;
+    byId.primitivePatchesById.emplace(33U, underline);
+    mfd::CommandBatch batch;
+    batch.mappingHash = "map_hash";
+    batch.commands.push_back(MakeGeneratedHeadingBoxUpdate(byName));
+    batch.commands.push_back(MakeGeneratedHeadingBoxUpdate(byId));
+
+    mfd::SceneRegistry sequential = MakeRegistryWithTextAndLinePrimitives();
+    mfd::CommandProcessor sequentialProcessor(sequential);
+    ASSERT_TRUE(sequentialProcessor.Submit(batch)) << sequentialProcessor.LastError();
+
+    std::size_t merged = 0U;
+    mfd::SceneRegistry bridged = MakeRegistryWithTextAndLinePrimitives();
+    EXPECT_TRUE(SubmitAsTheBridgeDoes(batch, bridged, merged));
+    EXPECT_EQ(merged, 0U);
+    const auto reticles = bridged.CollectPageReticlePointers("Radar");
+    ASSERT_EQ(reticles.size(), 1U);
+    const auto* text = std::get_if<mfd::TextGeometry>(&reticles.front()->primitives.front().geometry);
+    ASSERT_NE(text, nullptr);
+    EXPECT_TRUE(text->decoration.boxed);
+    EXPECT_TRUE(text->decoration.underlined);
+
+    // Two updates that use one form only are still merged.
+    mfd::CommandBatch sameForm;
+    sameForm.mappingHash = "map_hash";
+    sameForm.commands.push_back(MakeGeneratedHeadingBoxUpdate(byId));
+    sameForm.commands.push_back(MakeGeneratedTextUpdate());
+    EXPECT_EQ(mfd::detail::CoalesceCommandBatch(sameForm), 1U);
 }
 
 TEST(CommandProcessorTests, DecorationPatchByGeneratedPrimitiveIdReachesOnlyItsTextPrimitive)

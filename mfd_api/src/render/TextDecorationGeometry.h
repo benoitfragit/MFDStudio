@@ -84,7 +84,9 @@ struct TextDecorationOutline
  * the box always surrounds the whole block.
  * @param metrics Capital-letter placement inside one line.
  * @return Box corners and per-line strokes in text space. Non-finite or non-positive inputs yield a
- * degenerate outline with `lineCount == 0`, which callers must not draw.
+ * degenerate outline with `lineCount == 0`, which callers must not draw. Otherwise every coordinate of
+ * the box and of the drawn strokes is finite: finite inputs so close to the float limit that a padded
+ * or offset coordinate would overflow also yield the degenerate outline.
  */
 [[nodiscard]] TextDecorationOutline BuildTextDecorationOutline(Vector2 textSize,
                                                                float fontSize,

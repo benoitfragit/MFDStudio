@@ -486,7 +486,10 @@ mfd::PrimitivePatch MakeClientStylePatch()
     patch.rotationDegrees = 30.0f;
     patch.scale = mfd::Vec2 {2.0f, 0.5f};
     patch.color = mfd::ColorRgba {200, 10, 20, 255};
+    patch.fillColor = mfd::ColorRgba {9, 8, 7, 200};
+    patch.filled = true;
     patch.thickness = 0.02f;
+    patch.lineStyle = mfd::LineStyle::Dashed;
     return patch;
 }
 
@@ -497,6 +500,7 @@ mfd::ReticlePatch MakeClientPatchOfEveryReplayedKitField()
     patch.visible = false;
     patch.position = mfd::Vec2 {0.3f, 0.2f};
     patch.rotationDegrees = 45.0f;
+    patch.scale = mfd::Vec2 {0.25f, 0.5f};
     patch.color = mfd::ColorRgba {1, 2, 3, 255};
     patch.thickness = 0.01f;
 
@@ -626,7 +630,9 @@ std::string DescribeReplayedState(const mfd::ReticleGroup& reticle)
     std::ostringstream out;
     out << std::boolalpha << "reticle " << reticle.id << " visible=" << reticle.visible;
     DescribeVector(out, "position", reticle.transform.position);
-    out << " rotation=" << reticle.transform.rotationDegrees << " blink=" << reticle.blink.enabled << '/'
+    out << " rotation=" << reticle.transform.rotationDegrees;
+    DescribeVector(out, "scale", reticle.transform.scale);
+    out << " blink=" << reticle.blink.enabled << '/'
         << reticle.blink.typeName << " color=";
     if (reticle.overrides.color.has_value())
     {
@@ -646,7 +652,9 @@ std::string DescribeReplayedState(const mfd::ReticleGroup& reticle)
         out << " rotation=" << primitive.transform.rotationDegrees;
         DescribeVector(out, "scale", primitive.transform.scale);
         DescribeColor(out, "color", primitive.style.color);
-        out << " thickness=" << primitive.style.thickness;
+        DescribeColor(out, "fill", primitive.style.fillColor);
+        out << " filled=" << primitive.style.filled << " thickness=" << primitive.style.thickness
+            << " lineStyle=" << static_cast<int>(primitive.style.lineStyle);
         DescribeReplayedGeometry(out, primitive);
         out << '\n';
     }
@@ -1645,6 +1653,33 @@ TEST(RuntimeDebugPreviewTests, RebuildMirrorsEveryReplayedFieldOfAReticleThatIsN
     ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
 
     EXPECT_EQ(DescribeReplayedState(preview.Scene()), DescribeReplayedState(liveScene));
+}
+
+/**
+ * @brief Verifies a rebuild shows the fill colour, fill state and line style of every primitive and the
+ * reticle scale that the operator set in a bypass draft, although the live reticle keeps the authored ones.
+ */
+TEST(RuntimeDebugPreviewTests, RebuildShowsTheFillLineStyleAndScaleOfABypassDraft)
+{
+    mfd::SceneRegistry liveScene = MakeSceneWithKitReticle();
+    mfd::window::debug::RuntimeDebugState state;
+    state.Activate();
+    mfd::window::debug::RuntimeDebugPreview preview;
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state));
+    mfd::window::debug::ReticleBypassState* bypass = BypassRadarReticle(state, preview, "Kit");
+    ASSERT_NE(bypass, nullptr);
+    bypass->draft.transform.scale = mfd::Vec2 {0.25f, 0.5f};
+    for (mfd::Primitive& primitive : bypass->draft.primitives)
+    {
+        primitive.style.fillColor = mfd::ColorRgba {9, 8, 7, 200};
+        primitive.style.filled = true;
+        primitive.style.lineStyle = mfd::LineStyle::Dashed;
+    }
+    ASSERT_TRUE(preview.ResetFromLive(liveScene, state)) << preview.LastError();
+
+    const mfd::ReticleGroup* previewKit = FindReticle(preview.Scene(), "Radar", "Kit");
+    ASSERT_NE(previewKit, nullptr);
+    EXPECT_EQ(DescribeReplayedState(*previewKit), DescribeReplayedState(bypass->draft));
 }
 
 /**

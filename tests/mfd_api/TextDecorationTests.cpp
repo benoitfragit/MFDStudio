@@ -250,6 +250,61 @@ TEST(TextDecorationGeometryTests, InvalidInputsProduceNothingToDraw)
     EXPECT_EQ(mfd::detail::BuildTextDecorationOutline({60.0f, kFontSize}, kFontSize, 1U, {16.0f, 4.0f}).lineCount, 0U);
 }
 
+namespace
+{
+/** @brief Tells whether every box corner and every stroke of the drawable lines is finite. */
+bool HasOnlyFiniteCoordinates(const mfd::detail::TextDecorationOutline& outline)
+{
+    bool finite = true;
+    for (const Vector2 corner : outline.box)
+    {
+        finite = finite && std::isfinite(corner.x) && std::isfinite(corner.y);
+    }
+    for (std::size_t line = 0U; line < outline.lineCount && line < mfd::detail::kMaxDecoratedTextLines; ++line)
+    {
+        for (const mfd::detail::TextDecorationSegment& stroke : {outline.underlines[line], outline.strikethroughs[line]})
+        {
+            finite = finite && std::isfinite(stroke.start.x) && std::isfinite(stroke.start.y) &&
+                     std::isfinite(stroke.end.x) && std::isfinite(stroke.end.y);
+        }
+    }
+    return finite;
+}
+
+/** @brief Finite, positive outline inputs for which one computed coordinate leaves the float range. */
+struct OverflowingOutlineCase
+{
+    const char* overflow;
+    Vector2 textSize;
+    float fontSize;
+    mfd::detail::TextLineMetrics metrics;
+};
+} // namespace
+
+TEST(TextDecorationGeometryTests, FiniteInputsWhoseStrokesWouldOverflowProduceNothingToDraw)
+{
+    // Each input is finite and positive, and one computed coordinate exceeds the float range.
+    const OverflowingOutlineCase cases[] = {
+        {"box bottom", {60.0f, 20.0f}, 3.2e38f, {0.0f, 2.9e38f}},
+        {"box right", {3.3e38f, 20.0f}, 1.0e38f, {0.2e38f, 0.8e38f}},
+        {"strikethrough only", {60.0f, 20.0f}, 2.0e38f, {1.8e38f, 2.0e38f}},
+        {"stress pass input", {130.0f, 5.02411981e9f}, std::numeric_limits<float>::max(),
+         {4.03520092e36f, std::numeric_limits<float>::max()}},
+    };
+    for (const auto& overflowCase : cases)
+    {
+        const auto outline = mfd::detail::BuildTextDecorationOutline(
+            overflowCase.textSize, overflowCase.fontSize, 1000U, overflowCase.metrics);
+        EXPECT_EQ(outline.lineCount, 0U) << overflowCase.overflow;
+        EXPECT_TRUE(HasOnlyFiniteCoordinates(outline)) << overflowCase.overflow;
+    }
+
+    // Guard: a large block that stays inside the float range is still drawn, with finite strokes.
+    const auto large = mfd::detail::BuildTextDecorationOutline({1.0e37f, 1.0e37f}, 1.0e36f, 16U, {2.0e35f, 8.0e35f});
+    EXPECT_EQ(large.lineCount, 16U);
+    EXPECT_TRUE(HasOnlyFiniteCoordinates(large));
+}
+
 TEST(TextDecorationGeometryTests, LineMetricsFallBackToProportionsWithoutAUsableFont)
 {
     const Font empty {};
