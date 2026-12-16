@@ -89,6 +89,7 @@ The suite covers three layers:
 
 - `mfd_api_tests` — runtime logic, command protocol, transport-map resolution, feedback, unit-space projection
 - `client_api_tests` — high-level client helpers plus a compiled generated-API integration fixture
+- `client_api_identity_tests` — the publisher's internal identity grouping of dynamic reticle addressings, checked against the former pairwise grouping, with its operation counters compiled in
 - `client_api_generator_tests` — Python generator validation (including C++ name-collision rejection)
 
 ## Staging and deliveries

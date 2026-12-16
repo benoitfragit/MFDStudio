@@ -204,26 +204,71 @@ so that a removal finds its reticle hides it, so no batch shows a removed reticl
 Dynamic reticle commands are merged when they use the same addressing: the same
 page name or page id, the same reticle name or runtime id, names compared without
 letter case and surrounding spaces, as the runtime compares them. Two different
-addressings are told apart when the runtime would resolve them to two reticles both
-in-process (`CommandProcessor` resolves the name, else the runtime id) and over the
-wire (`CommandClient` sends the runtime id, else one it derives from the page name
-and the reticle name, which the publisher derives the same way). A page given by
-generated id only gets its name from another command of the waiting frames that
-carries both. So reticles addressed by name and reticles addressed by runtime id on
-one page are merged independently.
+addressings are told apart only when every path a batch may take resolves them to
+two reticles: in process (`CommandProcessor` resolves the page by id or by name and
+the reticle by name, else by its runtime id), over the wire through a
+`CommandClient` with a transport map (it sends the page id and the runtime id, else
+one it derives from the page name and the reticle name), and through a
+`CommandClient` without transport map, the one `LatestBatchPublisher(config)` and
+the generated UDP transport use: it resolves a page by its generated id alone,
+never checks the page name, refuses a page without id, and derives the runtime id
+of a named reticle from the page name as the command spells it, empty for a page
+given by id only. The publisher derives these runtime ids the same way. A page
+given by generated id only gets its name, for the mapped client, from another
+command of the waiting frames that carries both.
 
 The publisher has no transport map, so some addressings stay unprovable: the same
 reticle name on a page named in one command and identified by generated id only in
 another, a name without page name against a runtime id, or a name with a runtime id
-against the same name without it. Commands of such a group keep their submission
-order, without merging across one another, however many changes of addressing the
-waiting frames hold; a primitive written by name in one upsert and by generated id
-in the next is handled the same way. Static reticles and containers follow the same
-rule: a target addressed by name and a target addressed by generated id (or one page
+against the same name without it. Two addressings that one path resolves to one
+reticle are one reticle too, even when they look alike: two names with one runtime
+id on one page are one reticle over the wire, one name with two runtime ids is one
+reticle in process, two page names with one page id are one page without
+transport map, and two names whose derived runtime ids collide are one reticle
+over the wire. A name on a page given by generated id only, when no command of
+the waiting frames gives that page's name, is compared under each page name the
+waiting frames give without page id, since the transport map may give its page
+that name. Two limits follow. Two such names colliding under a page name that no
+command gives are not detected: the publisher does not have the map, and such
+names need a crafted 63-bit collision. And the comparisons are bounded by
+64 n + 4096 for n reticles in the waiting frames (a window's pages named in the
+frames times the names on pages given by id only stays far below); past that
+bound, all those reticles keep their submission order and the waiting frame grows
+until the cap. Commands of such a group keep their submission order, without
+merging across one another, however many changes of addressing the waiting frames
+hold; a primitive written by name in one upsert and by generated id in the next is
+handled the same way. Static reticles and containers follow the same rule: a
+target addressed by name and a target addressed by generated id (or one page
 spelled by name and by id) may be one, so their updates keep their order. Such
-frames are never merged approximately; they make the waiting frame grow, and the cap
-bounds it. The generated UI always uses one full addressing per target and stays
-far below the cap.
+frames are never merged approximately; they make the waiting frame grow, and the
+cap bounds it. The generated UI always uses one full addressing per target and
+stays far below the cap; a reticle recreated under its name with a new runtime id
+keeps the order of its commands across the removal.
+
+The analysis of addressings runs at each merge of a frame into the waiting frame,
+under the publisher lock, from the cheapest exact proof to the full analysis:
+
+- when every reticle has one addressing shape, page and runtime id without name,
+  and not both a page name and a page id, different addressings are always
+  different reticles: nothing is computed;
+- when every reticle gives a page id and a runtime id (the generated UI), or a
+  page name and a name only, the addressings are hashed in place, without building
+  a string; unless two different ones share a page id and a runtime id or a name,
+  or a derived runtime id, each reticle is alone;
+- otherwise, or at the first doubt (a shared value, a hash collision, a crafted set
+  of values), the full analysis sorts the identities of the addressed reticles. Its
+  cost grows as n log n with their number n, whatever the mix, where it was
+  quadratic in the reticles sharing one name or runtime id.
+
+Measured on a Linux test machine (optimized build), one submission with 50
+reticles waiting costs about the same as before the analysis existed: 56 µs
+instead of 55 µs for the generated UI, 52 µs for names and 46 µs for runtime ids
+(unchanged), and 68 µs instead of 112 µs for the generated UI with one reticle
+named on a page given by id only. The full analysis of 4096 reticles that share
+one runtime id on 4096 pages takes about 1.5 ms instead of 54 ms. These figures
+come from `client_api_publisher_benchmark` and `client_api_identity_benchmark`,
+run with `ctest -L benchmark` (they are excluded from the CI presets) or directly;
+build in Release to compare.
 
 Two orders are not kept, as before. Dynamic reticles created in one waiting frame
 may be created in another order: when one of them is updated again by a newer

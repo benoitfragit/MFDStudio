@@ -105,6 +105,26 @@ the reviews of their corrections. The review reports are not part of the reposit
     names, a page by name or by id, a reticle by name or by generated runtime id. Where the coalescer
     cannot prove that two spellings differ, it keeps their order; set-level commands and template
     identity (name or id) follow the same rule as reticles. (R4C-01, R4F-02, R4F-04)
+  - Model every client configuration the publisher can send through, not only the one the tests
+    build: in process, a `CommandClient` with transport map, and one without (`LatestBatchPublisher(config)`
+    and the generated UDP transport), which resolves a page by its generated id alone, never checks the
+    page name and derives named runtime ids from the page name as spelled. Read what each configuration
+    really sends and checks before taking a difference of spelling as proof of two targets. A value a
+    client derives from data the publisher does not have (the page name of the map for a page given by
+    id only) is compared under every candidate the waiting frames give, within a linear budget, and
+    what stays undecidable is stated in the handbook and pinned in a test comment. A budget's fallback
+    is conservative and its consequence (no folding, growth to the cap) is documented; size the budget
+    on realistic layouts with a growth test, and measure its worst case under the lock in Release.
+    (R5-P1-1, R5-V-A, R5-V-B)
+  - A shortcut that skips the identity analysis states its proof per runtime path, for the addressing
+    shapes it accepts. "Two different keys differ on a facet both carry" is no proof: two names with one
+    runtime id are one reticle over the wire, one name with two runtime ids is one reticle in process,
+    two page names with one page id are one page without transport map. Test each rejected shape with a
+    lifecycle (upsert, removal, recreation) through every path: in process, and through the real
+    `CommandClient` with and without transport map, Protobuf serialization and a runtime. A path-aware
+    random property test over these shapes must fail on the code before the fix. (R5-F04, R5-P1-1)
+  - A rule the client reads back from the runtime (an alias spelling, a derived id) comes from one shared
+    helper, or a test builds it with the runtime's own function. (R5-P2-3)
   - Every fold rule cites how the runtime resolves the target and is keyed the same way: normalized or
     exact name (reticle and page names are normalized, container names are exact), a page used or
     ignored (a static reticle by generated id ignores its page), a name against a generated id. A fold
@@ -121,6 +141,15 @@ the reviews of their corrections. The review reports are not part of the reposit
     submission (entries scanned or allocations). The bound is a hard cap with a refusal, never a fold
     that is exact only below some count: a fold past a bound broke the order it was meant to keep
     (R4V3-01, R4V3-02, R4V4-01). (R4F-02)
+  - Work done under the publisher lock grows near-linearly with the keys of the unsent batch, including
+    the keys that share one name, one runtime id or one page: no loop over pairs. A faster grouping is
+    proven exact against the former one, kept as a reference in the tests, on random and adversarial keys,
+    and its growth is asserted with deterministic operation counters on those layouts. (R5-F05)
+  - A correctness fix that adds work to the common case looks for an exact cheap proof first (one shape,
+    hashes compared in place) that falls back to the full analysis on any doubt: a shared value, a hash
+    collision, a probe limit. Test the fallback with forced collisions, count that the common case builds
+    no string and calls no grouping, and measure the whole submission before and after with the
+    benchmark the documentation cites. (R5-P2-1)
   - A fold rule added to fix a bound is verified against the runtime's whole-batch refusal: one refused
     command rolls back every command of the merged batch, unrelated reticles and removals included. Apply
     the coalesced batches to a real runtime in the test (an end-state oracle), with a send that succeeds,
@@ -412,7 +441,8 @@ fixes (its `N3` to `N6` are `R4V3-03` to `R4V3-06`); `R4V4-` marks the findings 
 verification of #161 (its `V2-01` to `V2-07` are `R4V4-01` to `R4V4-07`); `R4V5-` marks the
 findings of the verification of the unsent-batch cap (its `N3-1` to `N3-3` are `R4V5-01` to
 `R4V5-03`), and `R4V6-` those of its re-verification (its `N4-1` to `N4-3` are `R4V6-01` to
-`R4V6-03`).
+`R4V6-03`). `R5-` marks the round-5 findings of the maintainer on pull request #161, under their own
+numbers, `R5-P` those of the two reviews of their fix, and `R5-V-` those of its verification.
 
 | Identifier | Finding |
 | --- | --- |
@@ -514,3 +544,12 @@ findings of the verification of the unsent-batch cap (its `N3-1` to `N3-3` are `
 | R4V6-01 | Under the documented `ui.Run()` loop, a change staged in a generated frame refused before building was dropped by `Run()`'s `ClearDirty()`: static, strobe, widget values and dynamic deltas never reached the runtime |
 | R4V6-02 | Two statements of the kept-frame contract were inexact: "at most one" kept builder frame (racing builders merge into it) and "accepted once the waiting frame is delivered" (a kept frame or another submission can be unsent then) |
 | R4V6-03 | Four helpers reached the publisher's private state through duck-typed `template<typename ImplType>` functions, which the AGENTS grep (with a space) missed |
+| R5-F04 | The publisher took two different dynamic reticle keys of one addressing shape as two reticles: two names with one runtime id (one reticle over the wire) or one name with two runtime ids (one reticle in process) lost the removal barrier between them |
+| R5-F05 | The identity grouping of dynamic reticle keys compared every pair of keys sharing a name or runtime id, and every unknown wire identity with every runtime id, under the publisher lock: quadratic in the keys of one identity |
+| R5-P1-1 | The F04 fix and its grouping took two page names as two pages; the publisher's own client without transport map resolves the page by id alone, so a removal through another page name on the same page id lost its barrier |
+| R5-P2-1 | The F04 fix analysed every named or generated batch with strings and sorts: about 30 % more per submission, where an exact cheap proof exists |
+| R5-P2-2 | The property tests could not draw the F04 shapes, and the wire tests used a client with transport map only |
+| R5-P2-3 | The runtime id alias spelling was duplicated in the client without a test against the runtime's own |
+| R5-P2-4 | A hash constant truncated on Win32, and a handbook sentence and cost figure that did not match the code |
+| R5-V-B | The budget of the R5-V-A comparisons (4n + 64) was below plausible layouts (10 pages by name, 50 names by page id): past it nothing folded and the waiting frame grew to the cap; the fallback was undocumented |
+| R5-V-A | Through a mapped client, a name on a page given by id only (no page name in the waiting frames) was never compared with names on a page given by name only: two colliding names lost the removal barrier, or the merged batch was refused |

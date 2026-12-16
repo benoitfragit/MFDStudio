@@ -12,6 +12,8 @@
 
 #include "mfd/client/LatestBatchPublisher.h"
 
+#include "internal/DynamicTargetIdentity.h"
+
 #include <algorithm>
 #include <cctype>
 #include <condition_variable>
@@ -19,7 +21,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
-#include <numeric>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -75,6 +76,12 @@ struct LatestBatchPublisher::Impl
 
 namespace
 {
+using mfd::client::internal::AnalyseDynamicTargets;
+using mfd::client::internal::DynamicTargetAnalysis;
+using mfd::client::internal::DynamicTargetFacets;
+using mfd::client::internal::DynamicTargetGroups;
+using mfd::client::internal::DynamicTargetView;
+
 // Position of a dynamic lifecycle command inside the batch it was collected from: the command
 // index and, for an entry of a bulk upsert, the entry index.
 struct DynamicCommandLocation
@@ -183,17 +190,6 @@ void PrependResetWindowCommand(std::vector<mfd::UserCommand>& commands)
     commands.insert(commands.begin(), mfd::UserCommand {mfd::ResetWindowCommand {}});
 }
 
-// A page, a template or a strobe is addressed by its authored name, by its generated id, or by
-// both. Two addressings conflict when a field they both carry differs.
-bool IdentitiesConflict(const std::string& firstName,
-                        const mfd::TransportId firstId,
-                        const std::string& secondName,
-                        const mfd::TransportId secondId) noexcept
-{
-    return (!firstName.empty() && !secondName.empty() && firstName != secondName) ||
-           (firstId != 0U && secondId != 0U && firstId != secondId);
-}
-
 // Appends one part of a lifecycle key: the authored name when the command carries one, else the
 // generated id under its own tag, so two entities addressed by id only never share a key.
 void AppendNameOrIdKeyField(std::string& key,
@@ -211,23 +207,6 @@ void AppendNameOrIdKeyField(std::string& key,
     mfd::detail::AppendCompositeUnsignedField(key, idTag, id);
 }
 
-// Addressing of one dynamic reticle as a command carries it. Names are normalized (trimmed, lower
-// case), as the runtime and CommandClient compare them.
-struct DynamicTargetFacets
-{
-    std::string pageName;
-    mfd::TransportId pageId = 0U;
-    std::string reticleName;
-    mfd::RuntimeDynamicId runtimeReticleId = 0U;
-};
-
-// One bit per facet an addressing may carry; a set of bits is the shape of an addressing.
-constexpr unsigned kPageNameFacet = 1U;
-constexpr unsigned kPageIdFacet = 2U;
-constexpr unsigned kReticleNameFacet = 4U;
-constexpr unsigned kRuntimeIdFacet = 8U;
-constexpr unsigned kAllDynamicFacets = kPageNameFacet | kPageIdFacet | kReticleNameFacet | kRuntimeIdFacet;
-
 // True when a name survives normalization: NormalizePageName trims ASCII whitespace.
 bool CarriesNameFacet(const std::string& name) noexcept
 {
@@ -235,53 +214,28 @@ bool CarriesNameFacet(const std::string& name) noexcept
                        { return std::isspace(static_cast<unsigned char>(character)) == 0; });
 }
 
-unsigned DynamicTargetShape(const std::string& page,
-                            const mfd::TransportId pageId,
-                            const std::string& reticleId,
-                            const mfd::RuntimeDynamicId runtimeReticleId) noexcept
-{
-    return (CarriesNameFacet(page) ? kPageNameFacet : 0U) | (pageId != 0U ? kPageIdFacet : 0U) |
-           (CarriesNameFacet(reticleId) ? kReticleNameFacet : 0U) | (runtimeReticleId != 0U ? kRuntimeIdFacet : 0U);
-}
-
-unsigned DynamicTargetShape(const DynamicTargetFacets& facets) noexcept
-{
-    return (facets.pageName.empty() ? 0U : kPageNameFacet) | (facets.pageId != 0U ? kPageIdFacet : 0U) |
-           (facets.reticleName.empty() ? 0U : kReticleNameFacet) |
-           (facets.runtimeReticleId != 0U ? kRuntimeIdFacet : 0U);
-}
-
-DynamicTargetFacets MakeDynamicTargetFacets(const std::string& page,
-                                            const mfd::TransportId pageId,
-                                            const std::string& reticleId,
-                                            const mfd::RuntimeDynamicId runtimeReticleId)
-{
-    return DynamicTargetFacets {mfd::NormalizePageName(page), pageId, mfd::NormalizePageName(reticleId), runtimeReticleId};
-}
-
-// Key of the facets selected by `facetMask` that the addressing carries. With every facet, two
-// addressings get one key only when they carry the same facets with the same values: then the
-// runtime resolves both to one instance, through CommandClient (runtime id, or one derived from the
-// normalized page and name) and in-process (normalized name, or the runtime id alias) alike.
-std::string MakeDynamicTargetKey(const DynamicTargetFacets& facets, const unsigned facetMask)
+// Key of the normalized facets of an addressing. Two addressings get one key only when they carry
+// the same facets with the same values: then the runtime resolves both to one instance, through
+// CommandClient (runtime id, or one derived from the normalized page and name) and in process
+// (normalized name, or the runtime id alias) alike.
+std::string MakeDynamicTargetKey(const DynamicTargetFacets& facets)
 {
     std::string key;
     key.reserve(1U + facets.pageName.size() + facets.reticleName.size() + 4U * mfd::detail::kCompositeKeyFieldOverhead);
     key.push_back('D');
-    const unsigned carried = DynamicTargetShape(facets) & facetMask;
-    if ((carried & kPageNameFacet) != 0U)
+    if (!facets.pageName.empty())
     {
         mfd::detail::AppendCompositeStringField(key, 'P', facets.pageName);
     }
-    if ((carried & kPageIdFacet) != 0U)
+    if (facets.pageId != 0U)
     {
         mfd::detail::AppendCompositeUnsignedField(key, 'I', facets.pageId);
     }
-    if ((carried & kReticleNameFacet) != 0U)
+    if (!facets.reticleName.empty())
     {
         mfd::detail::AppendCompositeStringField(key, 'N', facets.reticleName);
     }
-    if ((carried & kRuntimeIdFacet) != 0U)
+    if (facets.runtimeReticleId != 0U)
     {
         mfd::detail::AppendCompositeUnsignedField(key, 'R', facets.runtimeReticleId);
     }
@@ -310,7 +264,7 @@ void AppendNormalizedCompositeStringField(std::string& key, const char tag, cons
                    { return static_cast<char>(std::tolower(static_cast<unsigned char>(character))); });
 }
 
-// Same key as MakeDynamicTargetKey(MakeDynamicTargetFacets(...), kAllDynamicFacets), built in place.
+// Same key as MakeDynamicTargetKey(NormalizeDynamicTarget(...)), built in place.
 std::string MakeDynamicReticleKey(const std::string& page,
                                   const mfd::TransportId pageId,
                                   const std::string& reticleId,
@@ -416,38 +370,8 @@ DynamicEntryRole DynamicEntryRoleOf(const mfd::UserCommand& command) noexcept
                                                                                : DynamicEntryRole::SetState;
 }
 
-// Set of the shapes of the dynamic reticle addressings of `commands`, bit `1 << shape` per shape.
-std::uint32_t CollectDynamicTargetShapes(const std::vector<mfd::UserCommand>& commands) noexcept
-{
-    std::uint32_t shapes = 0U;
-    for (const mfd::UserCommand& command : commands)
-    {
-        const mfd::DynamicReticleHandle* target = nullptr;
-        if (const auto* upsert = std::get_if<mfd::UpsertDynamicReticleCommand>(&command))
-        {
-            target = &upsert->target;
-        }
-        else if (const auto* removal = std::get_if<mfd::RemoveDynamicReticleCommand>(&command))
-        {
-            target = &removal->target;
-        }
-        else if (const auto* bulk = std::get_if<mfd::UpsertDynamicReticlesCommand>(&command))
-        {
-            for (const mfd::DynamicReticleState& state : bulk->reticles)
-            {
-                shapes |= 1U << DynamicTargetShape(bulk->page, bulk->pageId, state.reticleId, state.runtimeReticleId);
-            }
-        }
-
-        if (target != nullptr)
-        {
-            shapes |= 1U << DynamicTargetShape(target->page, target->pageId, target->reticleId, target->runtimeReticleId);
-        }
-    }
-    return shapes;
-}
-
-void AppendDynamicTargetFacets(const std::vector<mfd::UserCommand>& commands, std::vector<DynamicTargetFacets>& targets)
+// Appends the addressing of every dynamic reticle target of `commands`, as the commands spell it.
+void AppendDynamicTargetViews(const std::vector<mfd::UserCommand>& commands, std::vector<DynamicTargetView>& targets)
 {
     for (const mfd::UserCommand& command : commands)
     {
@@ -464,208 +388,48 @@ void AppendDynamicTargetFacets(const std::vector<mfd::UserCommand>& commands, st
         {
             for (const mfd::DynamicReticleState& state : bulk->reticles)
             {
-                targets.push_back(
-                    MakeDynamicTargetFacets(bulk->page, bulk->pageId, state.reticleId, state.runtimeReticleId));
+                targets.push_back(DynamicTargetView {bulk->page, bulk->pageId, state.reticleId, state.runtimeReticleId});
             }
         }
 
         if (target != nullptr)
         {
-            targets.push_back(
-                MakeDynamicTargetFacets(target->page, target->pageId, target->reticleId, target->runtimeReticleId));
-        }
-    }
-}
-
-std::size_t FindDynamicTargetGroup(std::vector<std::size_t>& parents, std::size_t index) noexcept
-{
-    while (parents[index] != index)
-    {
-        parents[index] = parents[parents[index]];
-        index = parents[index];
-    }
-    return index;
-}
-
-// Runtime id CommandClient sends for a reticle addressed by name: the same derivation as
-// MakeStableNamedRuntimeDynamicId in CommandClient.cpp (FNV-1a of the normalized page and name, top
-// bit cleared, never 0). The test ReticleRemovedThroughItsWireRuntimeIdKeepsItsLifecycleOrder fails
-// if the two diverge.
-mfd::RuntimeDynamicId DeriveWireRuntimeId(const std::string& normalizedPage, const std::string& normalizedName) noexcept
-{
-    constexpr std::uint64_t kFnvOffset = 1469598103934665603ull;
-    constexpr std::uint64_t kFnvPrime = 1099511628211ull;
-    constexpr mfd::RuntimeDynamicId kGeneratedDynamicRuntimeIdBit = mfd::RuntimeDynamicId {1} << 63U;
-    std::uint64_t hash = kFnvOffset;
-    for (const char character : normalizedPage)
-    {
-        hash = (hash ^ static_cast<unsigned char>(character)) * kFnvPrime;
-    }
-    hash = (hash ^ 0x1FU) * kFnvPrime;
-    for (const char character : normalizedName)
-    {
-        hash = (hash ^ static_cast<unsigned char>(character)) * kFnvPrime;
-    }
-    const mfd::RuntimeDynamicId runtimeId = hash & ~kGeneratedDynamicRuntimeIdBit;
-    return runtimeId == 0U ? 1U : runtimeId;
-}
-
-// False when the two addressings provably name different pages.
-bool DynamicPagesMayMatch(const DynamicTargetFacets& first, const DynamicTargetFacets& second) noexcept
-{
-    return !IdentitiesConflict(first.pageName, first.pageId, second.pageName, second.pageId);
-}
-
-// Page names proven by an addressing that carries both the page name and its generated id.
-using LearnedPageNames = std::unordered_map<mfd::TransportId, std::string>;
-
-const std::string& KnownPageName(const DynamicTargetFacets& facets, const LearnedPageNames& learnedPageNames)
-{
-    if (!facets.pageName.empty() || facets.pageId == 0U)
-    {
-        return facets.pageName;
-    }
-    const auto learned = learnedPageNames.find(facets.pageId);
-    return learned == learnedPageNames.end() ? facets.pageName : learned->second;
-}
-
-// Identities under which the runtime may resolve an addressing. In-process, CommandProcessor uses
-// the name, else the alias of the runtime id; over the wire, CommandClient sends the runtime id,
-// else one derived from the page and the name, which needs the page name.
-void AppendDynamicIdentityTokens(const DynamicTargetFacets& facets,
-                                 const std::string& pageName,
-                                 std::vector<std::string>& tokens)
-{
-    if (!facets.reticleName.empty())
-    {
-        tokens.push_back("N" + facets.reticleName);
-    }
-    if (facets.runtimeReticleId != 0U)
-    {
-        tokens.push_back("N__runtime_dynamic_" + std::to_string(facets.runtimeReticleId));
-        tokens.push_back("W" + std::to_string(facets.runtimeReticleId));
-    }
-    else if (!pageName.empty() && !facets.reticleName.empty())
-    {
-        tokens.push_back("W" + std::to_string(DeriveWireRuntimeId(pageName, facets.reticleName)));
-    }
-}
-
-void JoinDynamicTargetGroups(std::vector<std::size_t>& parents, const std::size_t first, const std::size_t second)
-{
-    parents[FindDynamicTargetGroup(parents, first)] = FindDynamicTargetGroup(parents, second);
-}
-
-// Groups the keys that may name one instance: they share an identity token on pages that may be
-// one page, or one of them has an unknown wire identity and the other a runtime id. Keys that are
-// provably distinct, through both runtime paths, stay apart.
-void GroupDynamicTargetsSharingAnIdentity(const std::vector<DynamicTargetFacets>& keyFacets,
-                                          std::vector<std::size_t>& parents)
-{
-    LearnedPageNames learnedPageNames;
-    for (const DynamicTargetFacets& facets : keyFacets)
-    {
-        if (!facets.pageName.empty() && facets.pageId != 0U)
-        {
-            learnedPageNames.try_emplace(facets.pageId, facets.pageName);
-        }
-    }
-
-    std::unordered_map<std::string, std::vector<std::size_t>> keysOfToken;
-    std::vector<std::string> tokens;
-    std::vector<std::size_t> keysWithRuntimeId;
-    std::vector<std::size_t> keysWithUnknownWireIdentity;
-    for (std::size_t index = 0U; index < keyFacets.size(); ++index)
-    {
-        tokens.clear();
-        const std::string& pageName = KnownPageName(keyFacets[index], learnedPageNames);
-        AppendDynamicIdentityTokens(keyFacets[index], pageName, tokens);
-        for (std::string& token : tokens)
-        {
-            keysOfToken[std::move(token)].push_back(index);
-        }
-        if (keyFacets[index].runtimeReticleId != 0U)
-        {
-            keysWithRuntimeId.push_back(index);
-        }
-        // Without runtime id nor page name, the wire identity is unknown: it may be any runtime id.
-        if (keyFacets[index].runtimeReticleId == 0U && pageName.empty())
-        {
-            keysWithUnknownWireIdentity.push_back(index);
-        }
-    }
-
-    for (const auto& [token, keys] : keysOfToken)
-    {
-        for (std::size_t first = 0U; first < keys.size(); ++first)
-        {
-            for (std::size_t second = first + 1U; second < keys.size(); ++second)
-            {
-                if (DynamicPagesMayMatch(keyFacets[keys[first]], keyFacets[keys[second]]))
-                {
-                    JoinDynamicTargetGroups(parents, keys[first], keys[second]);
-                }
-            }
-        }
-    }
-
-    for (const std::size_t unknown : keysWithUnknownWireIdentity)
-    {
-        for (const std::size_t withRuntimeId : keysWithRuntimeId)
-        {
-            if (DynamicPagesMayMatch(keyFacets[unknown], keyFacets[withRuntimeId]))
-            {
-                JoinDynamicTargetGroups(parents, unknown, withRuntimeId);
-            }
+            targets.push_back(DynamicTargetView {target->page, target->pageId, target->reticleId, target->runtimeReticleId});
         }
     }
 }
 
 // Finds the dynamic reticle keys of the pending and newest batches that may name one instance under
-// another key. Two different keys of one shape differ on a facet both carry: they never name one
-// instance. With a single shape, the common case of generated clients, nothing is allocated.
+// another key (see AnalyseDynamicTargets). Only the keys of a group of several get a string key.
 void FindAmbiguousDynamicTargets(const std::vector<mfd::UserCommand>& pendingCommands,
                                  const std::vector<mfd::UserCommand>& newestCommands,
                                  AmbiguousDynamicTargets& ambiguous)
 {
-    const std::uint32_t shapes = CollectDynamicTargetShapes(pendingCommands) | CollectDynamicTargetShapes(newestCommands);
-    if ((shapes & (shapes - 1U)) == 0U)
+    std::vector<DynamicTargetView> targets;
+    // One target per command but bulks, which grow the vector once more.
+    targets.reserve(pendingCommands.size() + newestCommands.size());
+    AppendDynamicTargetViews(pendingCommands, targets);
+    AppendDynamicTargetViews(newestCommands, targets);
+    DynamicTargetAnalysis analysis = AnalyseDynamicTargets(targets);
+    if (analysis.keys.empty())
     {
         return;
     }
 
-    std::vector<DynamicTargetFacets> targets;
-    AppendDynamicTargetFacets(pendingCommands, targets);
-    AppendDynamicTargetFacets(newestCommands, targets);
-    std::unordered_map<std::string, std::size_t> keyIndexes;
-    std::vector<DynamicTargetFacets> keyFacets;
-    keyIndexes.reserve(targets.size());
-    for (DynamicTargetFacets& facets : targets)
+    std::vector<std::size_t> groupSizes(analysis.keys.size(), 0U);
+    for (std::size_t index = 0U; index < analysis.keys.size(); ++index)
     {
-        if (keyIndexes.try_emplace(MakeDynamicTargetKey(facets, kAllDynamicFacets), keyFacets.size()).second)
-        {
-            keyFacets.push_back(std::move(facets));
-        }
+        ++groupSizes[analysis.groups.Find(index)];
     }
-
-    std::vector<std::size_t> parents(keyFacets.size());
-    std::iota(parents.begin(), parents.end(), std::size_t {0U});
-    GroupDynamicTargetsSharingAnIdentity(keyFacets, parents);
-
-    std::vector<std::size_t> groupSizes(keyFacets.size(), 0U);
-    for (std::size_t index = 0U; index < keyFacets.size(); ++index)
+    for (std::size_t index = 0U; index < analysis.keys.size(); ++index)
     {
-        ++groupSizes[FindDynamicTargetGroup(parents, index)];
-    }
-    for (const auto& [key, index] : keyIndexes)
-    {
-        const std::size_t group = FindDynamicTargetGroup(parents, index);
+        const std::size_t group = analysis.groups.Find(index);
         if (groupSizes[group] > 1U)
         {
-            ambiguous.groupOfKey.emplace(key, group);
+            ambiguous.groupOfKey.emplace(MakeDynamicTargetKey(analysis.keys[index]), group);
         }
     }
-    ambiguous.groups.assign(ambiguous.groupOfKey.empty() ? 0U : keyFacets.size(), AmbiguousGroupState {});
+    ambiguous.groups.assign(ambiguous.groupOfKey.empty() ? 0U : analysis.keys.size(), AmbiguousGroupState {});
 }
 
 // True when two template addressings provably name different templates: both names given and
@@ -1173,13 +937,12 @@ void FindAmbiguousStateTargets(const std::vector<StateTargetSpelling>& spellings
         return;
     }
 
-    std::vector<std::size_t> parents(distinct.size());
-    std::iota(parents.begin(), parents.end(), std::size_t {0U});
+    DynamicTargetGroups groups(distinct.size());
     if (byName && byId)
     {
         for (std::size_t index = 1U; index < distinct.size(); ++index)
         {
-            JoinDynamicTargetGroups(parents, index, 0U);
+            groups.Join(index, 0U);
         }
     }
     else
@@ -1196,7 +959,7 @@ void FindAmbiguousStateTargets(const std::vector<StateTargetSpelling>& spellings
             const StateTargetValue& target = targets.at(distinct[index]->target);
             if (MixesClasses(target.pageClasses))
             {
-                JoinDynamicTargetGroups(parents, index, target.first);
+                groups.Join(index, target.first);
             }
         }
     }
@@ -1205,11 +968,11 @@ void FindAmbiguousStateTargets(const std::vector<StateTargetSpelling>& spellings
     std::vector<std::size_t> rootSizes(distinct.size(), 0U);
     for (std::size_t index = 0U; index < distinct.size(); ++index)
     {
-        ++rootSizes[FindDynamicTargetGroup(parents, index)];
+        ++rootSizes[groups.Find(index)];
     }
     for (std::size_t index = 0U; index < distinct.size(); ++index)
     {
-        const std::size_t root = FindDynamicTargetGroup(parents, index);
+        const std::size_t root = groups.Find(index);
         if (rootSizes[root] < 2U)
         {
             continue;

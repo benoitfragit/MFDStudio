@@ -15,6 +15,8 @@ set(CLIENT_API_SOURCES
     ${MFD_WIDGETS_ROOT_DIR}/generator/src/Widget.cpp
     ${MFD_APILEVEL1_ROOT_DIR}/generator/src/Container.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Animation.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/DynamicTargetIdentity.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/internal/DynamicTargetIdentity.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/LatestBatchPublisher.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/WindowLivenessMonitor.cpp)
 
