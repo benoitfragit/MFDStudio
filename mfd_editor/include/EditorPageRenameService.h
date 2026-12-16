@@ -99,6 +99,11 @@ struct RenamePageResult
     std::size_t updatedWindowCount = 0U;
     /** @brief Indicates whether the current in-memory editor document was resynchronized. */
     bool updatedCurrentDocument = false;
+    /**
+     * @brief Set when the rename is applied but its transaction left backup or staging files behind.
+     * @note The files and the document carry the new name; the text lists what could not be removed.
+     */
+    std::string warning {};
 };
 
 /**
@@ -113,6 +118,10 @@ public:
      * @param files Current authored file layout tracked by the editor.
      * @param request Requested rename inputs.
      * @return Pure plan describing whether the rename can execute safely.
+     * @note Refused, with the reason in `RenamePagePlan::error`, when the new name as typed is not a name
+     * Save accepts, and when the saved JSON of the open window disagrees with the editor on what the
+     * rename touches: a window file that cannot be scanned or does not list the page yet, or a page that
+     * only the saved window still lists and that carries the new name or cannot be read.
      */
     [[nodiscard]] RenamePagePlan BuildPlan(const mfd::LoadedWindowConfiguration& loaded,
                                            const EditorFileLayout& files,
@@ -127,6 +136,8 @@ public:
      * @param error Optional output populated when execution fails.
      * @param revisions Optional revisions of committed writes; unchanged on failure.
      * @return `true` when the rename was applied.
+     * @note A transaction that is committed but leaves backup or staging files behind is not a failure:
+     * the files and the document carry the new name, and `result->warning` lists what was left.
      */
     bool Execute(const RenamePagePlan& plan,
                  mfd::LoadedWindowConfiguration& loaded,

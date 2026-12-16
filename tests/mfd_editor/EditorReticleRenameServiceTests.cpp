@@ -11,13 +11,20 @@
 
 #include "EditorAssetPathService.h"
 #include "EditorReticleRenameService.h"
+#include "internal/EditorAssetTreeScanBudget.h"
+#include "internal/EditorRenameExecution.h"
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <memory>
 #include <optional>
+#include <ostream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -1408,3 +1415,736 @@ TEST_F(ReticleRenameStalePlanTests, WidgetWhoseVisualsAreNotAnArrayIsRefusedInst
 
     EXPECT_EQ(error, "Widget visuals field must be a JSON array.");
 }
+
+namespace
+{
+/**
+ * @brief Reads every regular file below one folder, and where every symbolic link below it leads.
+ * @return File contents keyed by path, and link targets keyed by link path followed by " ->": two equal
+ * snapshots prove that nothing was written, created or removed, and that no link became a regular file.
+ * A link to a file is listed twice: as a link, and with the content of the file it leads to.
+ */
+std::map<std::string, std::string> SnapshotTree(const std::filesystem::path& root)
+{
+    std::map<std::string, std::string> snapshot;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::recursive_directory_iterator(root))
+    {
+        if (entry.is_symlink())
+        {
+            snapshot.emplace(entry.path().generic_string() + " ->",
+                             std::filesystem::read_symlink(entry.path()).generic_string());
+        }
+        if (entry.is_regular_file())
+        {
+            snapshot.emplace(entry.path().generic_string(), ReadTextFile(entry.path()));
+        }
+    }
+
+    return snapshot;
+}
+
+/**
+ * @brief An open window saved exactly as it is loaded: Radar uses `track_box` and `other_box`, Map uses `other_box`.
+ * @note Each test changes the document only, or the files only, before planning the rename of `track_box`.
+ */
+class ReticleRenameOpenDocumentTests : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        assetsRoot_ = tempDir_.Path() / "assets";
+        reticleFolder_ = assetsRoot_ / "reticles";
+        windowFile_ = assetsRoot_ / "windows" / "current.json";
+        radarFile_ = assetsRoot_ / "pages" / "radar.json";
+        mapFile_ = assetsRoot_ / "pages" / "map.json";
+        templateFile_ = reticleFolder_ / "track_box.json";
+        otherTemplateFile_ = reticleFolder_ / "other_box.json";
+
+        WritePageJson(radarFile_, "Radar", {{"track", "track_box"}, {"other", "other_box"}});
+        WritePageJson(mapFile_, "Map", {{"marker", "other_box"}});
+        WriteTemplateJson(templateFile_, "track_box");
+        WriteTemplateJson(otherTemplateFile_, "other_box");
+        WriteWindowJson(windowFile_, reticleFolder_, {radarFile_, mapFile_}, "Radar");
+
+        mfd::PageDefinition radarPage = MakePage("Radar", true);
+        AddStaticTemplateReference(radarPage, "track", "track_box");
+        AddStaticTemplateReference(radarPage, "other", "other_box");
+        mfd::PageDefinition mapPage = MakePage("Map");
+        AddStaticTemplateReference(mapPage, "marker", "other_box");
+        std::tie(loaded_, files_) =
+            MakeLoadedWindow(windowFile_, reticleFolder_, {{radarFile_, radarPage}, {mapFile_, mapPage}});
+        AddTemplate(loaded_, files_, templateFile_, MakeTemplate("track_box"));
+        AddTemplate(loaded_, files_, otherTemplateFile_, MakeTemplate("other_box"));
+    }
+
+    [[nodiscard]] mfd::PageDefinition& RadarPage()
+    {
+        return loaded_.document.pages[0];
+    }
+
+    [[nodiscard]] mfd::PageDefinition& MapPage()
+    {
+        return loaded_.document.pages[1];
+    }
+
+    /** @brief Adds a library template that exists in the document only, as "New library reticle" does. */
+    void AddUnsavedTemplate(const std::string& templateId)
+    {
+        AddTemplate(loaded_, files_, reticleFolder_ / (templateId + ".json"), MakeTemplate(templateId));
+    }
+
+    [[nodiscard]] editor::RenameReticlePlan PlanRename(const std::string& newTemplateId,
+                                                       const bool renameTemplateFile = false) const
+    {
+        return service_.BuildPlan(
+            loaded_, files_, editor::RenameReticleRequest {"track_box", newTemplateId, assetsRoot_, renameTemplateFile});
+    }
+
+    /**
+     * @brief Plans the rename, expects a refusal and proves that the refused plan cannot write anything.
+     * @return The refusal shown to the user.
+     */
+    [[nodiscard]] std::string PlanExpectingRefusalWithoutAnyWrite(const std::string& newTemplateId,
+                                                                  const bool renameTemplateFile = false)
+    {
+        const std::map<std::string, std::string> before = SnapshotTree(assetsRoot_);
+        const std::size_t templateCount = loaded_.document.reticleLibrary.size();
+
+        const editor::RenameReticlePlan plan = PlanRename(newTemplateId, renameTemplateFile);
+        EXPECT_FALSE(plan.canExecute) << "'" << newTemplateId << "' was accepted";
+        std::string error;
+        EXPECT_FALSE(service_.Execute(plan, loaded_, files_, nullptr, &error));
+
+        EXPECT_EQ(SnapshotTree(assetsRoot_), before) << "a refused rename must not write, create or remove a file";
+        EXPECT_EQ(loaded_.document.reticleLibrary.size(), templateCount);
+        EXPECT_EQ(loaded_.document.reticleLibrary.count("track_box"), 1U);
+        EXPECT_EQ(files_.templateFiles.count("track_box"), 1U);
+        return plan.error;
+    }
+
+    /** @brief Path spelling used by the service in its messages. */
+    [[nodiscard]] static std::string Shown(const std::filesystem::path& file)
+    {
+        return std::filesystem::absolute(file).lexically_normal().string();
+    }
+
+    ScopedTempDir tempDir_;
+    std::filesystem::path assetsRoot_;
+    std::filesystem::path reticleFolder_;
+    std::filesystem::path windowFile_;
+    std::filesystem::path radarFile_;
+    std::filesystem::path mapFile_;
+    std::filesystem::path templateFile_;
+    std::filesystem::path otherTemplateFile_;
+    mfd::LoadedWindowConfiguration loaded_;
+    editor::EditorFileLayout files_;
+    editor::ReticleRenameService service_;
+};
+
+const char* const kSaveOrReloadBeforeReticleRename =
+    "Save or reload the current window before renaming this reticle globally because ";
+} // namespace
+
+// ED-04: the new id is checked against the open document and against ids the loader takes from file names.
+
+TEST_F(ReticleRenameOpenDocumentTests, IdOfAnUnsavedTemplateOfTheOpenWindowIsRefused)
+{
+    AddUnsavedTemplate("draft_box");
+    AddStaticTemplateReference(MapPage(), "draft", "draft_box");
+
+    for (const bool renameTemplateFile : {false, true})
+    {
+        // The second spelling proves the lookup is the normalized one used when a library reticle is created.
+        for (const std::string newTemplateId : {"draft_box", "Draft_Box"})
+        {
+            const std::string error = PlanExpectingRefusalWithoutAnyWrite(newTemplateId, renameTemplateFile);
+            EXPECT_EQ(error,
+                      "Refusing the rename because the current editor document already holds a reticle template with id '" +
+                          newTemplateId + "'. Choose a different id.");
+            EXPECT_EQ(loaded_.document.reticleLibrary.count("draft_box"), 1U) << "the unsaved template was erased";
+        }
+    }
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, ReviewedPlanDoesNotEraseATemplateCreatedAfterTheReview)
+{
+    const editor::RenameReticlePlan plan = PlanRename("draft_box");
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    const std::map<std::string, std::string> before = SnapshotTree(assetsRoot_);
+
+    // The document changes under the reviewed plan: a template takes the requested id.
+    AddUnsavedTemplate("draft_box");
+    std::get<mfd::TextGeometry>(loaded_.document.reticleLibrary.at("draft_box").primitives.front().geometry).text = "D";
+
+    std::string error;
+    EXPECT_FALSE(service_.Execute(plan, loaded_, files_, nullptr, &error));
+
+    EXPECT_EQ(error,
+              "The rename plan is out of date: reticle template id 'draft_box' is now used by another template of the "
+              "current editor document.");
+    EXPECT_EQ(SnapshotTree(assetsRoot_), before);
+    ASSERT_EQ(loaded_.document.reticleLibrary.count("draft_box"), 1U);
+    EXPECT_EQ(std::get<mfd::TextGeometry>(loaded_.document.reticleLibrary.at("draft_box").primitives.front().geometry).text,
+              "D")
+        << "the template created after the review was replaced by the renamed one";
+    EXPECT_EQ(loaded_.document.reticleLibrary.count("track_box"), 1U);
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, IdTakenByATemplateFileWithoutIdIsRefused)
+{
+    // The loader gives a template file its file name as id when "id" is absent or empty.
+    const std::filesystem::path unnamedTemplateFile = reticleFolder_ / "Threat_Box.json";
+    for (const char* unnamedTemplateJson :
+         {R"json({"elements":[{"id":"body","type":"text","text":"T","size":0.04}]})json",
+          R"json({"id":"","elements":[{"id":"body","type":"text","text":"T","size":0.04}]})json"})
+    {
+        WriteTextFile(unnamedTemplateFile, unnamedTemplateJson);
+
+        const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box");
+
+        EXPECT_EQ(error,
+                  "Refusing the rename because another reticle template already uses id 'threat_box': " +
+                      Shown(unnamedTemplateFile) + " (the file declares no id, so its file name is its id)");
+    }
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, FileNameOfATemplateThatDeclaresAnotherIdIsNotACollision)
+{
+    WriteTemplateJson(reticleFolder_ / "threat_box.json", "legacy_box");
+    // Not a template: a JSON without elements never gets its file name as template id.
+    WriteTextFile(assetsRoot_ / "notes" / "threat_box.json", R"json({"comment":"not a reticle"})json");
+
+    const editor::RenameReticlePlan plan = PlanRename("threat_box");
+
+    EXPECT_TRUE(plan.canExecute) << plan.error;
+}
+
+// ED-03: the pages of the open window are compared on disk and in the editor before they are rewritten.
+
+TEST_F(ReticleRenameOpenDocumentTests, ReferenceLeftOnlyInTheSavedPageBlocksTheRename)
+{
+    // The instance is deleted in the editor and the window is not saved: radar.json still names track_box.
+    RadarPage().staticReticles.erase(RadarPage().staticReticles.begin());
+
+    const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box");
+
+    EXPECT_EQ(error,
+              std::string(kSaveOrReloadBeforeReticleRename) +
+                  "page 'Radar' still references 'track_box' on disk but no longer in the editor: " + Shown(radarFile_));
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, RewrittenPageUsingAnUnsavedTemplateBlocksTheRename)
+{
+    AddUnsavedTemplate("draft_box");
+    AddStaticTemplateReference(RadarPage(), "draft", "draft_box");
+
+    const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box");
+
+    EXPECT_EQ(error,
+              std::string(kSaveOrReloadBeforeReticleRename) +
+                  "page 'Radar' would be rewritten with reticle template 'draft_box', which is not saved on disk yet.");
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, RewrittenPageUsingADocumentOnlyTemplateWithoutTrackedFileBlocksTheRename)
+{
+    // A working copy such as the widget visual template: held by the library, with no file layout entry.
+    loaded_.document.reticleLibrary.emplace("WidgetVisual_Arm", MakeTemplate("WidgetVisual_Arm"));
+    AddStaticTemplateReference(RadarPage(), "draft", "WidgetVisual_Arm");
+
+    const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box");
+
+    EXPECT_EQ(error,
+              std::string(kSaveOrReloadBeforeReticleRename) +
+                  "page 'Radar' would be rewritten with reticle template 'WidgetVisual_Arm', which is not saved on disk yet.");
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, SavedTemplateNamedAfterItsFileDoesNotBlockTheRename)
+{
+    // No "id" in the JSON: the loader names the template after the file, and the editor tracks no file for it.
+    WriteTextFile(reticleFolder_ / "Legacy_Box.json",
+                  R"json({"elements":[{"id":"body","type":"text","text":"T","size":0.04}]})json");
+    loaded_.document.reticleLibrary.emplace("Legacy_Box", MakeTemplate("Legacy_Box"));
+    AddStaticTemplateReference(RadarPage(), "legacy", "Legacy_Box");
+
+    const editor::RenameReticlePlan plan = PlanRename("threat_box");
+
+    EXPECT_TRUE(plan.canExecute) << plan.error;
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, RewrittenPageUsingAnUnsavedStrobeOrDynamicTemplateBlocksTheRename)
+{
+    AddUnsavedTemplate("draft_box");
+    SetStrobeTemplateReference(RadarPage(), "cursor", "draft_box");
+    EXPECT_NE(PlanExpectingRefusalWithoutAnyWrite("threat_box").find("reticle template 'draft_box'"), std::string::npos);
+
+    RadarPage().strobes.clear();
+    RadarPage().dynamicReticleBindings.push_back(mfd::DynamicReticleLayerBinding {"draft_box", std::string(kDefaultLayerId), 0});
+    EXPECT_NE(PlanExpectingRefusalWithoutAnyWrite("threat_box").find("reticle template 'draft_box'"), std::string::npos);
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, RewrittenPageUsingAnUnsavedWidgetDefinitionBlocksTheRename)
+{
+    auto definition = std::make_shared<mfd::api1::WidgetDefinition>();
+    definition->id = "ArmButton";
+    definition->sourceFile = assetsRoot_ / "widgets" / "arm_button.json";
+    mfd::api1::WidgetInstance widget;
+    widget.id = "arm";
+    widget.definitionFile = "../widgets/arm_button.json";
+    widget.definition = definition;
+    RadarPage().widgets.push_back(widget);
+
+    const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box");
+
+    EXPECT_EQ(error,
+              std::string(kSaveOrReloadBeforeReticleRename) +
+                  "page 'Radar' would be rewritten with widget definition 'ArmButton', which is not saved on disk yet.");
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, UnreadableSavedPageThatMayStillReferenceTheTemplateBlocksTheRename)
+{
+    RadarPage().staticReticles.erase(RadarPage().staticReticles.begin());
+    // Another program left the page truncated: its references are unknown and it still names the template.
+    WriteTextFile(radarFile_, R"json({"name":"Radar","staticReticles":[{"id":"track","template":"track_box")json");
+
+    const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box");
+
+    EXPECT_EQ(error.find(std::string(kSaveOrReloadBeforeReticleRename) +
+                         "the saved JSON of page 'Radar' could not be scanned and may still reference 'track_box'. "
+                         "Scan error: " + Shown(radarFile_) + " ("),
+              0U)
+        << error;
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, UnreadableSavedPageIsReplacedWhenTheEditorStillReferencesTheTemplate)
+{
+    // The editor holds the page with its reference: the rename rewrites the whole file from the document.
+    WriteTextFile(radarFile_, R"json({"name":"Radar","staticReticles":[{"id":"track","template":"track_box")json");
+
+    const editor::RenameReticlePlan plan = PlanRename("threat_box");
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    std::string error;
+    ASSERT_TRUE(service_.Execute(plan, loaded_, files_, nullptr, &error)) << error;
+
+    EXPECT_EQ(json::parse(ReadTextFile(radarFile_)).at("staticReticles").at(0).at("template").get<std::string>(),
+              "threat_box");
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, UnsavedEditsThatKeepTheUsageAndTheNeededTemplatesDoNotBlock)
+{
+    // Unsaved edits of the rewritten page: an instance moved, the title changed, one more use of a saved template.
+    RadarPage().staticReticles[0].transform.position = mfd::Vec2 {0.25f, -0.5f};
+    RadarPage().title = "Radar (edited)";
+    AddStaticTemplateReference(RadarPage(), "second_other", "other_box");
+    // Unsaved edits of a page the rename does not rewrite, even with a template that is not saved yet.
+    AddUnsavedTemplate("draft_box");
+    AddStaticTemplateReference(MapPage(), "draft", "draft_box");
+    const std::string mapBefore = ReadTextFile(mapFile_);
+
+    const editor::RenameReticlePlan plan = PlanRename("threat_box");
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    ASSERT_EQ(plan.references.size(), 1U);
+    std::string error;
+    ASSERT_TRUE(service_.Execute(plan, loaded_, files_, nullptr, &error)) << error;
+
+    const json radar = json::parse(ReadTextFile(radarFile_));
+    EXPECT_EQ(radar.at("staticReticles").at(0).at("template").get<std::string>(), "threat_box");
+    EXPECT_EQ(radar.at("title").get<std::string>(), "Radar (edited)");
+    EXPECT_EQ(ReadTextFile(mapFile_), mapBefore) << "a page without the renamed template must not be written";
+    EXPECT_EQ(RadarPage().staticReticles[0].sourceTemplateId, "threat_box");
+    EXPECT_EQ(loaded_.document.reticleLibrary.count("draft_box"), 1U);
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, ReferenceAddedOnlyInTheEditorIsRenamedWithItsPage)
+{
+    // Map gains its first use of the renamed template, unsaved: the page is rewritten with the new id.
+    AddStaticTemplateReference(MapPage(), "tracked", "track_box");
+
+    const editor::RenameReticlePlan plan = PlanRename("threat_box");
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    std::string error;
+    ASSERT_TRUE(service_.Execute(plan, loaded_, files_, nullptr, &error)) << error;
+
+    const json map = json::parse(ReadTextFile(mapFile_));
+    ASSERT_EQ(map.at("staticReticles").size(), 2U);
+    EXPECT_EQ(map.at("staticReticles").at(1).at("template").get<std::string>(), "threat_box");
+}
+
+TEST(ReticleRenameServiceTests, ProjectLoadedFromDiskRenamesAndStillLoads)
+{
+    // A clean document, built by the loader itself: none of the unsaved-change guards may refuse it.
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetsRoot = tempDir.Path() / "assets";
+    const std::filesystem::path reticleFolder = assetsRoot / "reticles";
+    const std::filesystem::path windowFile = assetsRoot / "windows" / "current.json";
+    const std::filesystem::path radarFile = assetsRoot / "pages" / "radar.json";
+    WritePageJson(radarFile,
+                  "Radar",
+                  {{"track", "track_box"}, {"other", "other_box"}},
+                  std::make_optional(std::make_pair(std::string("cursor"), std::string("track_box"))));
+    WriteTemplateJson(reticleFolder / "track_box.json", "track_box");
+    WriteTemplateJson(reticleFolder / "other_box.json", "other_box");
+    WriteWindowJson(windowFile, reticleFolder, {radarFile}, "Radar");
+
+    mfd::JsonLoader loader;
+    mfd::LoadedWindowConfiguration loaded = loader.LoadWindowConfigurationForAuthoring(windowFile);
+    editor::EditorFileLayout files;
+    files.pageFiles = loaded.window.pageFiles;
+    std::string error;
+    ASSERT_TRUE(editor::DiscoverReticleTemplateFiles(loaded.window.reticleLibraryFolder, files, &error)) << error;
+
+    editor::ReticleRenameService service;
+    const editor::RenameReticlePlan plan =
+        service.BuildPlan(loaded, files, editor::RenameReticleRequest {"track_box", "threat_box", assetsRoot, true});
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    ASSERT_TRUE(service.Execute(plan, loaded, files, nullptr, &error)) << error;
+
+    const mfd::LoadedWindowConfiguration reloaded = loader.LoadWindowConfigurationForAuthoring(windowFile);
+    EXPECT_EQ(reloaded.document.reticleLibrary.count("threat_box"), 1U);
+    EXPECT_EQ(reloaded.document.reticleLibrary.count("track_box"), 0U);
+    EXPECT_EQ(reloaded.document.pages.front().staticReticles.front().sourceTemplateId, "threat_box");
+}
+
+// ED-01, related note: a commit whose cleanup fails is a committed rename, not a failed one.
+
+namespace
+{
+/** @brief Commit fault injection: no backup file can be removed once the transaction is committed. */
+void FailBackupCleanup(const editor::internal::FileCommitPoint point, const std::filesystem::path& path)
+{
+    if (point == editor::internal::FileCommitPoint::Cleanup &&
+        path.filename().string().find(".mfd_backup_") != std::string::npos)
+    {
+        throw std::runtime_error("backup locked");
+    }
+}
+
+/** @brief Commit fault injection: no staged file can be promoted, so the transaction is rolled back. */
+void FailPromotion(const editor::internal::FileCommitPoint point, const std::filesystem::path&)
+{
+    if (point == editor::internal::FileCommitPoint::Promote)
+    {
+        throw std::runtime_error("promotion refused");
+    }
+}
+} // namespace
+
+TEST_F(ReticleRenameOpenDocumentTests, CleanupFailureAfterTheCommitStillRenamesTheOpenDocument)
+{
+    const std::filesystem::path movedTemplateFile = reticleFolder_ / "threat_box.json";
+    const editor::RenameReticlePlan plan = PlanRename("threat_box", true);
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    editor::RenameReticleResult result;
+    std::string error = "not cleared";
+    mfd::AssetFileRevisions revisions;
+
+    const bool renamed =
+        editor::internal::ExecuteReticleRename(plan, loaded_, files_, &result, &error, &revisions, FailBackupCleanup);
+
+    // The files are committed. A reported failure would keep the old id in the document, and the next
+    // Save would write it back while the pages of other windows already use the new one.
+    EXPECT_TRUE(renamed) << error;
+    EXPECT_TRUE(error.empty()) << error;
+    EXPECT_FALSE(std::filesystem::exists(templateFile_));
+    EXPECT_EQ(json::parse(ReadTextFile(movedTemplateFile)).at("id").get<std::string>(), "threat_box");
+    EXPECT_EQ(json::parse(ReadTextFile(radarFile_)).at("staticReticles").at(0).at("template").get<std::string>(),
+              "threat_box");
+    EXPECT_EQ(loaded_.document.reticleLibrary.count("threat_box"), 1U);
+    EXPECT_EQ(loaded_.document.reticleLibrary.count("track_box"), 0U);
+    EXPECT_EQ(RadarPage().staticReticles[0].sourceTemplateId, "threat_box");
+    ASSERT_EQ(files_.templateFiles.count("threat_box"), 1U);
+    EXPECT_EQ(files_.templateFiles.at("threat_box").string(), Shown(movedTemplateFile));
+    EXPECT_EQ(result.warning.find("Assets committed, but transaction cleanup was incomplete:"), 0U) << result.warning;
+    EXPECT_NE(result.warning.find("backup locked"), std::string::npos) << result.warning;
+    EXPECT_TRUE(result.renamedTemplateFile);
+    ASSERT_EQ(revisions.size(), 2U) << "the watcher needs the revisions of the files the rename wrote";
+    EXPECT_EQ(revisions.at(Shown(movedTemplateFile)).fingerprint,
+              mfd::MakeAssetFileRevision(ReadTextFile(movedTemplateFile), {}).fingerprint);
+    EXPECT_EQ(revisions.at(Shown(radarFile_)).fingerprint,
+              mfd::MakeAssetFileRevision(ReadTextFile(radarFile_), {}).fingerprint);
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, RolledBackCommitLeavesTheOpenDocumentAndTheFilesUntouched)
+{
+    const editor::RenameReticlePlan plan = PlanRename("threat_box", true);
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    const std::map<std::string, std::string> before = SnapshotTree(assetsRoot_);
+    editor::RenameReticleResult result;
+    std::string error;
+    mfd::AssetFileRevisions revisions;
+
+    EXPECT_FALSE(
+        editor::internal::ExecuteReticleRename(plan, loaded_, files_, &result, &error, &revisions, FailPromotion));
+
+    EXPECT_NE(error.find("promotion refused"), std::string::npos) << error;
+    EXPECT_EQ(SnapshotTree(assetsRoot_), before);
+    EXPECT_EQ(loaded_.document.reticleLibrary.count("track_box"), 1U);
+    EXPECT_EQ(RadarPage().staticReticles[0].sourceTemplateId, "track_box");
+    EXPECT_EQ(files_.templateFiles.count("track_box"), 1U);
+    EXPECT_TRUE(revisions.empty());
+    EXPECT_TRUE(result.warning.empty());
+}
+
+// A scan error refusal says what is known: the name a file mentions, a file that could not be checked,
+// or a scan that was cut short.
+
+namespace
+{
+/**
+ * @brief Creates JSON files that exhaust the total JSON budget of one scan, without writing their bytes.
+ * @note Each file is admitted alone (it has the per-file budget size); together they exceed the total
+ * budget, so the scan stops on the scanned root whatever the enumeration order.
+ */
+void CreateJsonFilesExceedingTheScanBudget(const std::filesystem::path& folder)
+{
+    const std::uintmax_t fileBytes = editor::internal::kMaxScannedJsonFileBytes;
+    const std::uintmax_t fileCount = editor::internal::kMaxScannedJsonBytes / fileBytes + 1U;
+    for (std::uintmax_t fileIndex = 0U; fileIndex < fileCount; ++fileIndex)
+    {
+        const std::filesystem::path file = folder / ("filler_" + std::to_string(fileIndex) + ".json");
+        WriteTextFile(file, "");
+        std::filesystem::resize_file(file, fileBytes);
+    }
+}
+} // namespace
+
+TEST_F(ReticleRenameOpenDocumentTests, ScanErrorOnAFileThatCannotBeCheckedDoesNotClaimAMention)
+{
+    // Binary content: the file cannot be decoded, so whether it references the template is unknown.
+    const std::filesystem::path binaryFile = assetsRoot_ / "pages" / "binary.json";
+    WriteTextFile(binaryFile, std::string("{\"staticReticles\":[") + std::string(1U, '\0'));
+
+    const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box");
+
+    EXPECT_EQ(error.find(
+                  "Safe global reticle rename requires valid page and reticle JSON files under the scanned assets "
+                  "root. Fix this file first because it could not be checked for references to 'track_box'. "
+                  "Scan error: " + Shown(binaryFile) + " ("),
+              0U)
+        << error;
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, ScanErrorOnAFileNamingOnlyTheTemplateFileQuotesThatName)
+{
+    // The template id and its file name differ, and a truncated JSON names the file only.
+    const std::filesystem::path legacyTemplateFile = reticleFolder_ / "legacy.json";
+    std::filesystem::rename(templateFile_, legacyTemplateFile);
+    files_.templateFiles["track_box"] = legacyTemplateFile;
+    const std::filesystem::path brokenFile = assetsRoot_ / "pages" / "broken.json";
+    WriteTextFile(brokenFile, R"json({"comment":"uses ../reticles/legacy.json")json");
+
+    const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box");
+
+    EXPECT_EQ(error.find(
+                  "Safe global reticle rename requires valid page and reticle JSON files under the scanned assets "
+                  "root. Fix this file first because it mentions 'legacy.json'. Scan error: " + Shown(brokenFile) + " ("),
+              0U)
+        << error;
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, ScanCutShortIsReportedAsAnIncompleteScanNotAsAFileToFix)
+{
+    CreateJsonFilesExceedingTheScanBudget(assetsRoot_ / "data");
+
+    const editor::RenameReticlePlan plan = PlanRename("threat_box");
+
+    EXPECT_FALSE(plan.canExecute);
+    EXPECT_EQ(plan.error,
+              "Safe global reticle rename requires a complete scan of the assets root. The scan was cut short, so "
+              "references to 'track_box' may be missing from this review. Scan error: " + Shown(assetsRoot_) + " (" +
+                  editor::internal::StoppedScanMessage(editor::internal::AssetTreeScanBudget {}) + ")");
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, PageReachedOnlyThroughAFolderLinkBlocksTheRename)
+{
+    // ST-02: the page outside the tree uses the template; a rename must rewrite it.
+    const std::filesystem::path outsidePage = tempDir_.Path() / "outside" / "hidden.json";
+    WritePageJson(outsidePage, "Hidden", {{"track", "track_box"}});
+    const std::filesystem::path link = assetsRoot_ / "linked";
+    std::error_code linkError;
+    std::filesystem::create_directory_symlink(outsidePage.parent_path(), link, linkError);
+    if (linkError)
+    {
+        GTEST_SKIP() << "symbolic links to folders cannot be created here";
+    }
+    const std::string outsideBefore = ReadTextFile(outsidePage);
+
+    const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box");
+
+    EXPECT_EQ(error.find("Safe global reticle rename requires a complete scan of the assets root. The scan was cut "
+                         "short, so references to 'track_box' may be missing from this review. Scan error: " +
+                         Shown(assetsRoot_) + " ("),
+              0U)
+        << error;
+    EXPECT_NE(error.find(Shown(link)), std::string::npos) << "the refusal names the link: " << error;
+    EXPECT_EQ(ReadTextFile(outsidePage), outsideBefore);
+}
+
+// F03 (PR #161): a rename that would write or delete through a link is refused by its review, which names the
+// link and where it leads. Replacing or removing the link would leave the file it leads to unchanged.
+
+namespace
+{
+/** @brief Creates a symbolic link to a file; `false` when the platform refuses it (the caller skips). */
+bool CreateFileLink(const std::filesystem::path& target, const std::filesystem::path& link)
+{
+    std::error_code error;
+    std::filesystem::create_symlink(target, link, error);
+    return !error;
+}
+
+/** @brief Tells whether @p path is still a symbolic link that leads to @p target. */
+bool IsLinkTo(const std::filesystem::path& path, const std::filesystem::path& target)
+{
+    std::error_code error;
+    return std::filesystem::is_symlink(std::filesystem::symlink_status(path, error)) &&
+           std::filesystem::read_symlink(path, error) == target && !error;
+}
+} // namespace
+
+TEST_F(ReticleRenameOpenDocumentTests, PageToRewriteThroughALinkLeadingOutsideTheRootBlocksTheReview)
+{
+    // The page of another window uses the template: the rename must rewrite it, and it is a link.
+    const std::filesystem::path outsidePage = tempDir_.Path() / "outside" / "hidden.json";
+    WritePageJson(outsidePage, "Hidden", {{"track", "track_box"}});
+    const std::filesystem::path link = assetsRoot_ / "pages" / "hidden.json";
+    if (!CreateFileLink(outsidePage, link))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+    const std::string outsideBefore = ReadTextFile(outsidePage);
+
+    const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box");
+
+    EXPECT_NE(error.find("'" + Shown(link) + "' is a symbolic link to '" + outsidePage.string() + "'"),
+              std::string::npos)
+        << error;
+    EXPECT_TRUE(IsLinkTo(link, outsidePage));
+    EXPECT_EQ(ReadTextFile(outsidePage), outsideBefore);
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, PageReachedThroughALinkAndThroughItsOwnPathBlocksTheReview)
+{
+    // Both paths are in the tree and both use the template: the review used to accept, the commit then failed.
+    const std::filesystem::path alias = assetsRoot_ / "pages" / "radar_alias.json";
+    if (!CreateFileLink("radar.json", alias))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+
+    const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box");
+
+    EXPECT_NE(error.find("'" + Shown(alias) + "' is a symbolic link to '" + Shown(radarFile_) + "'"),
+              std::string::npos)
+        << error;
+    EXPECT_TRUE(IsLinkTo(alias, "radar.json"));
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, TemplateFileThatIsALinkIsNeitherMovedNorRewritten)
+{
+    // The template file lives in a library outside the tree; the reticle folder holds a link to it.
+    const std::filesystem::path libraryTemplate = tempDir_.Path() / "library" / "track_box.json";
+    WriteTextFile(libraryTemplate, ReadTextFile(templateFile_));
+    std::filesystem::remove(templateFile_);
+    if (!CreateFileLink(libraryTemplate, templateFile_))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+    const std::string libraryBefore = ReadTextFile(libraryTemplate);
+
+    for (const bool renameTemplateFile : {false, true})
+    {
+        const std::string error = PlanExpectingRefusalWithoutAnyWrite("threat_box", renameTemplateFile);
+
+        EXPECT_NE(error.find("'" + Shown(templateFile_) + "' is a symbolic link to '" + libraryTemplate.string() + "'"),
+                  std::string::npos)
+            << "renameTemplateFile " << renameTemplateFile << ": " << error;
+        EXPECT_TRUE(IsLinkTo(templateFile_, libraryTemplate));
+        EXPECT_EQ(ReadTextFile(libraryTemplate), libraryBefore);
+    }
+}
+
+TEST_F(ReticleRenameOpenDocumentTests, FolderTurnedIntoALinkAfterTheReviewIsRefusedByTheCommit)
+{
+    const editor::RenameReticlePlan plan = PlanRename("threat_box");
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    // Between the review and the confirmation, the pages folder moves out of the tree and a link replaces it.
+    const std::filesystem::path movedPages = tempDir_.Path() / "outside" / "pages";
+    std::filesystem::create_directories(movedPages.parent_path());
+    std::filesystem::rename(radarFile_.parent_path(), movedPages);
+    std::error_code linkError;
+    std::filesystem::create_directory_symlink(movedPages, radarFile_.parent_path(), linkError);
+    if (linkError)
+    {
+        GTEST_SKIP() << "symbolic links to folders cannot be created here";
+    }
+    const std::map<std::string, std::string> before = SnapshotTree(assetsRoot_);
+    const std::string movedRadarBefore = ReadTextFile(movedPages / "radar.json");
+    std::string error;
+
+    EXPECT_FALSE(service_.Execute(plan, loaded_, files_, nullptr, &error));
+
+    EXPECT_NE(error.find("The folder '" + Shown(radarFile_.parent_path()) + "' on the path of '" + Shown(radarFile_) +
+                         "' is a symbolic link to '" + movedPages.string() + "'"),
+              std::string::npos)
+        << error;
+    EXPECT_EQ(SnapshotTree(assetsRoot_), before);
+    EXPECT_EQ(ReadTextFile(movedPages / "radar.json"), movedRadarBefore);
+    EXPECT_EQ(loaded_.document.reticleLibrary.count("track_box"), 1U);
+}
+
+// ED-06: the new id obeys the rule of Save and the moved file stays in the library folder.
+
+namespace
+{
+/** @brief One new template id that a global rename must refuse, with the reason shown to the user. */
+struct RefusedTemplateId
+{
+    std::string label;
+    std::string newTemplateId;
+    std::string expectedError;
+};
+
+void PrintTo(const RefusedTemplateId& refused, std::ostream* stream)
+{
+    *stream << "new template id '" << refused.newTemplateId << "'";
+}
+
+std::string NonPortableTemplateIdRefusal(const std::string& newTemplateId)
+{
+    return "Template id is not a portable asset identifier: " + newTemplateId +
+           " (it cannot be '.' or '..', contain < > : \" / \\ | ? * or a control character, end with a space or a dot, "
+           "or be a reserved device name such as con, nul, com1 or lpt1)";
+}
+
+class ReticleRenameRefusedIdTests : public ReticleRenameOpenDocumentTests,
+                                    public ::testing::WithParamInterface<RefusedTemplateId>
+{
+};
+
+std::string RefusedTemplateIdLabel(const ::testing::TestParamInfo<RefusedTemplateId>& info)
+{
+    return info.param.label;
+}
+} // namespace
+
+TEST_P(ReticleRenameRefusedIdTests, IdThatSaveWouldRejectIsRefusedWithoutAnyWrite)
+{
+    for (const bool renameTemplateFile : {false, true})
+    {
+        const std::string error = PlanExpectingRefusalWithoutAnyWrite(GetParam().newTemplateId, renameTemplateFile);
+        EXPECT_EQ(error, GetParam().expectedError) << "renameTemplateFile=" << renameTemplateFile;
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    PortableIdentifier,
+    ReticleRenameRefusedIdTests,
+    ::testing::Values(
+        RefusedTemplateId {"Slash", "a/b", NonPortableTemplateIdRefusal("a/b")},
+        RefusedTemplateId {"ParentFolderWithBackslash", "..\\x", NonPortableTemplateIdRefusal("..\\x")},
+        RefusedTemplateId {"ParentFolderWithSlash", "../x", NonPortableTemplateIdRefusal("../x")},
+        RefusedTemplateId {"ReservedDeviceName", "con", NonPortableTemplateIdRefusal("con")},
+        RefusedTemplateId {"TrailingDot", "x.", NonPortableTemplateIdRefusal("x.")},
+        RefusedTemplateId {"OnlySpaces", "   ", "The new reticle template id cannot be empty."},
+        RefusedTemplateId {"TrailingSpace", "x ", NonPortableTemplateIdRefusal("x ")}),
+    RefusedTemplateIdLabel);

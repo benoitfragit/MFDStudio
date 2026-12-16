@@ -13,8 +13,11 @@
 
 namespace
 {
+using editor::internal::AssetCommitOutcome;
 using editor::internal::CommitAssetFiles;
+using editor::internal::CommitAssetFilesReportingCleanup;
 using editor::internal::FileCommitPoint;
+using editor::internal::IncompleteCleanupMessage;
 
 class EditorFileCommitFailureTests : public testing::Test
 {
@@ -46,6 +49,14 @@ protected:
     std::filesystem::path root;
 };
 
+/** @brief Fault injection: no backup file can be removed once the transaction is committed. */
+void FailBackupCleanup(const FileCommitPoint point, const std::filesystem::path& path)
+{
+    if (point == FileCommitPoint::Cleanup && path.filename().string().find(".mfd_backup_") != std::string::npos)
+    {
+        throw std::runtime_error("backup locked");
+    }
+}
 }
 
 TEST_F(EditorFileCommitFailureTests, CleanupFailureAfterCommitDoesNotRollBackDeletedBackups)
@@ -110,4 +121,70 @@ TEST_F(EditorFileCommitFailureTests, SecondaryRestoreAndRemovalFailuresAreBothRe
     EXPECT_TRUE(originalRecoverable);
     EXPECT_TRUE(std::filesystem::exists(created));
     EXPECT_FALSE(std::filesystem::exists(last));
+}
+
+TEST_F(EditorFileCommitFailureTests, CleanupFailureIsReturnedWithTheCommittedRevisions)
+{
+    const auto first = root / "page.json";
+    const auto second = root / "window.json";
+    const auto obsolete = root / "old.json";
+    Write(first, "original page");
+    Write(second, "original window");
+    Write(obsolete, "original template");
+    mfd::AssetFileRevisions revisions;
+    AssetCommitOutcome outcome;
+    ASSERT_NO_THROW(outcome = CommitAssetFilesReportingCleanup(
+                        {{first, "new page"}, {second, "new window"}}, {obsolete}, FailBackupCleanup, &revisions))
+        << "a committed transaction must not look like a failed one";
+
+    EXPECT_NE(outcome.cleanupFailures.find("backup locked"), std::string::npos) << outcome.cleanupFailures;
+    EXPECT_NE(outcome.cleanupFailures.find(".mfd_backup_"), std::string::npos) << outcome.cleanupFailures;
+    EXPECT_EQ(IncompleteCleanupMessage(outcome),
+              "Assets committed, but transaction cleanup was incomplete:" + outcome.cleanupFailures);
+    EXPECT_EQ(Read(first), "new page");
+    EXPECT_EQ(Read(second), "new window");
+    EXPECT_FALSE(std::filesystem::exists(obsolete));
+    ASSERT_EQ(revisions.size(), 2U) << "the committed files have a revision although the cleanup failed";
+    EXPECT_EQ(revisions.at(first).fingerprint, mfd::MakeAssetFileRevision("new page", {}).fingerprint);
+    EXPECT_EQ(revisions.at(second).fingerprint, mfd::MakeAssetFileRevision("new window", {}).fingerprint);
+    EXPECT_EQ(revisions.at(second).writeTime, std::filesystem::last_write_time(second));
+
+    // The throwing entry point keeps its contract for the same situation: an exception, no revision.
+    mfd::AssetFileRevisions unpublished;
+    try
+    {
+        CommitAssetFiles({{first, "newer page"}}, {}, FailBackupCleanup, &unpublished);
+        FAIL() << "Expected cleanup diagnostic";
+    }
+    catch (const std::runtime_error& error)
+    {
+        EXPECT_EQ(std::string(error.what()).find("Assets committed, but transaction cleanup was incomplete:"), 0U);
+    }
+    EXPECT_EQ(Read(first), "newer page");
+    EXPECT_TRUE(unpublished.empty());
+}
+
+TEST_F(EditorFileCommitFailureTests, RolledBackFailureIsThrownNotReturnedAsAnOutcome)
+{
+    const auto first = root / "page.json";
+    const auto second = root / "window.json";
+    Write(first, "original page");
+    Write(second, "original window");
+
+    mfd::AssetFileRevisions revisions;
+    AssetCommitOutcome outcome;
+    EXPECT_THROW(outcome = CommitAssetFilesReportingCleanup(
+                     {{first, "new page"}, {second, "new window"}}, {},
+                     [second](const FileCommitPoint point, const std::filesystem::path& path)
+                     {
+                         if (point == FileCommitPoint::Promote && path == second)
+                             throw std::runtime_error("promotion refused");
+                     },
+                     &revisions),
+                 std::runtime_error);
+
+    EXPECT_TRUE(outcome.cleanupFailures.empty());
+    EXPECT_EQ(Read(first), "original page");
+    EXPECT_EQ(Read(second), "original window");
+    EXPECT_TRUE(revisions.empty()) << "nothing was committed, so there is no revision to publish";
 }

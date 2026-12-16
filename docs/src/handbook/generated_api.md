@@ -148,12 +148,143 @@ Use the generated root as a small state machine:
 
 | Call | Meaning | Typical use |
 | --- | --- | --- |
-| `ui.Run()` | starts one new local client cycle and clears dirty flags only | normal frame-to-frame loop |
+| `ui.Run()` | starts one new local client cycle and clears dirty flags only; after a refused `ui.SubmitLatest(...)`, `ui.SubmitReset(...)` or `ui.SubmitShutdown(...)` it keeps them until a submission is accepted | normal frame-to-frame loop |
 | `ui.Initialize()` | restores the authored baseline and makes the next batch prepend `ResetWindowCommand` | reconnect, restart, full re-sync |
 | `ui.BuildBatch()` | emits only currently staged commands | manual send path |
 | `ui.BuildResetBatch()` | forces a reset batch first | hard re-sync path |
 | `ui.BuildCommandBatch(sequence)` | wraps the generated commands with `mappingHash` and sequence | typical transport submission |
 | `ui.SubmitLatest(...)` | builds and submits through `LatestBatchPublisher` | coalesced publisher path |
+
+`ui.SubmitLatest(...)` does not wait for the transport. `LatestBatchPublisher`
+keeps at most one frame waiting (worker busy, or a failed send retried with the
+next submission) and merges each newer frame into it. A value staged once (a
+decoration flag, a text, a color, a brightness, a strobe activation) stays in
+the waiting frame until it is delivered or a newer value replaces it: nothing
+undelivered is dropped unless the newer frame supersedes it. Merging keeps values
+exact: every target ends with the values that the accepted frames, applied one by
+one in submission order, give it; only intermediate states may be skipped. Commands
+are merged only where the publisher can prove the values are the same, and
+everything else keeps its submission order. Two orders are not kept, as before;
+both are described below: the creation order of dynamic reticles created in one
+waiting frame, and strobe magnet snapping. Merging into a waiting frame is capped
+(see "Unsent-batch cap" below): a frame whose merge would exceed the cap is
+refused, never merged approximately.
+
+| Command waiting in the publisher | Effect of a newer frame |
+| --- | --- |
+| static reticle update, container update | merged field by field into the newer update of the same target, the newer value winning; kept when the newer frame has none; only the latest update that addresses no target at all is kept (the runtime refuses a batch holding one, whatever their number) |
+| dynamic reticle upsert | same rule, reticle by reticle inside bulk upserts, between upserts of one instance only; dropped when the newer frame upserts the reticle from a provably different template (another name, or another generated id); when the newer frame first removes the reticle, only an upsert that hides it stays, so that removal finds an instance |
+| dynamic reticle removal | kept, ahead of the newer frame: a removal followed by an upsert is sent as the removal then the upsert; replaced by the newer removal when the newer frame first removes the instance created after it |
+| dynamic set visibility, strobe magnet | the latest command of each spelling of a set is kept, in the order of those latest commands; replaced by what the newer frame does to the same spelling of the set |
+| window display update | merged field by field, the newer value winning |
+| strobe update | merged per strobe: an update that selects a strobe is merged into the entry of that strobe, which moves after the other strobes of the page so that the strobe selected last stays current; an update that selects none is merged into the strobe selected last, or into one leading entry for the strobe current before the waiting frame. When pages, or the strobes of a page, are spelled two ways (by name and by generated id), the updates of that page stay in order and only an update of the same target as the one just before it is merged |
+| page activation | replaced by a newer activation |
+| page view | a complete state: the latest view of each page spelling is kept, in the order of those latest views, and replaced by a newer view of the same spelling |
+| widget command | kept, in order |
+| reset | sent first; it voids the waiting commands that precede it and keeps those submitted after it |
+
+Three boundaries apply. A reset in the newer frame, or a different mapping hash,
+replaces the waiting frame entirely. Name-addressed and id-addressed writes that
+may target the same primitive, page or strobe are not merged: they are sent in
+their original order. A template named in one upsert and identified by generated id
+only in the next is treated as the same template: within one instance lifecycle the
+runtime refuses another template anyway. Page and template names are compared
+without letter case. A removal is a
+lifecycle barrier: when frames are merged, a removal followed by an upsert of the
+same dynamic reticle is sent as the removal then the upsert, so the runtime
+recreates the reticle from its template, from the same template or from another
+one, and the deltas of the removed instance are dropped. One removal per reticle is
+kept at most: remove, recreate, remove and recreate reduce to one removal and the
+last recreation, and each reticle ends in the state that the frames applied one by
+one give it. When a merged
+frame exceeds the 512-unit limit described below, the
+removal and the recreation can fall in two consecutive batches; an upsert kept only
+so that a removal finds its reticle hides it, so no batch shows a removed reticle.
+
+Dynamic reticle commands are merged when they use the same addressing: the same
+page name or page id, the same reticle name or runtime id, names compared without
+letter case and surrounding spaces, as the runtime compares them. Two different
+addressings are told apart when the runtime would resolve them to two reticles both
+in-process (`CommandProcessor` resolves the name, else the runtime id) and over the
+wire (`CommandClient` sends the runtime id, else one it derives from the page name
+and the reticle name, which the publisher derives the same way). A page given by
+generated id only gets its name from another command of the waiting frames that
+carries both. So reticles addressed by name and reticles addressed by runtime id on
+one page are merged independently.
+
+The publisher has no transport map, so some addressings stay unprovable: the same
+reticle name on a page named in one command and identified by generated id only in
+another, a name without page name against a runtime id, or a name with a runtime id
+against the same name without it. Commands of such a group keep their submission
+order, without merging across one another, however many changes of addressing the
+waiting frames hold; a primitive written by name in one upsert and by generated id
+in the next is handled the same way. Static reticles and containers follow the same
+rule: a target addressed by name and a target addressed by generated id (or one page
+spelled by name and by id) may be one, so their updates keep their order. Such
+frames are never merged approximately; they make the waiting frame grow, and the cap
+bounds it. The generated UI always uses one full addressing per target and stays
+far below the cap.
+
+Two orders are not kept, as before. Dynamic reticles created in one waiting frame
+may be created in another order: when one of them is updated again by a newer
+frame, its creation is sent with that newer upsert, after reticles created later.
+The runtime draws the reticles of one template in creation order, so two reticles
+of one template that overlap may be drawn in the other order; their values are
+exact. And strobe updates are sent after the dynamic reticle commands of the waiting
+frame, while a strobe with a magnet snaps to the dynamic reticle nearest at the
+moment its position is applied. A client that moves a magnet strobe and dynamic
+reticles in the frames of one outage may see the strobe snap to a reticle position
+of a later frame.
+
+### Unsent-batch cap
+
+The cap is `LatestBatchPublisher::kMaxUnsentWorkUnits` = 16384 work units (one per
+command, one per entry of a bulk dynamic upsert). It bounds how far merging can grow
+the waiting frame, and so the cost of one merge. It equals the reticle budget of one
+runtime document and four bulk upserts of 4096 dynamic reticles, but it is not a
+bound on what a client can address: dynamic reticles, containers, widgets and page
+views come on top of that budget.
+
+- A frame submitted when nothing is unsent (no waiting frame, no send in progress)
+  is always accepted, whatever its size, and sent as consecutive batches of at most
+  512 units, as before the cap existed.
+- A frame merged into a waiting frame, or submitted while a part is being sent, is
+  accepted only when the merge, the part being sent included, stays within the cap,
+  and within the 4096 widget commands of the widget limit (below). A frame that the
+  waiting frame absorbs exactly, or that replaces it (a reset, or another mapping
+  hash) and fits, is accepted at the cap.
+- So what is unsent never exceeds the larger of the cap and the largest frame
+  accepted while nothing was unsent, plus the frames built by `BatchBuilder`
+  submissions that a limit refused, kept together as described next. Once one is
+  kept, only builders already running can add theirs, so they are bounded by the
+  number of concurrent builders.
+
+A frame refused by `SubmitLatest(CommandBatch)` (or the command-vector overload)
+returns `false`, `LastError()` reports "Unsent batch is full", nothing of the frame is
+kept, and the waiting frame is left as it was. The caller still owns the frame:
+submitting it again is accepted once nothing is unsent: once the waiting frame and
+any kept frame are delivered, and no other submission has been accepted meanwhile.
+A newer frame can be submitted instead.
+
+`SubmitLatest(BatchBuilder)`, which `ui.SubmitLatest(...)`, `ui.SubmitReset(...)` and
+`ui.SubmitShutdown(...)` use, never loses what its callback built. Building commits the
+client's "last sent" state (the dirty flags of the generated handles), so a built
+frame that a limit would refuse is kept whole behind the waiting frame, and sent as
+soon as the waiting frame is delivered. While it waits, every submission is refused,
+through the builder overload before its callback runs: the client's staged changes
+stay staged, and the next accepted `ui.SubmitLatest(...)` sends them. The generated
+UI records the refusal: until a submission is accepted, `ui.Run()` keeps the dirty
+flags it would clear, so a change staged in a refused frame (the window display,
+a static reticle, a strobe, a dynamic reticle, a widget or a container) is not
+dropped by the next cycle. Nothing
+overtakes the kept frame. A client that drives handles without the generated
+`Run()` must not clear their dirty flags after a refused submission either.
+
+A frame above the 512 work units that the runtime applies atomically is sent as
+consecutive batches of at most 512 units, in command order, with the same
+sequence and mapping hash. The generated UI does not route page activation or
+page view through `ui.SubmitLatest(...)`: `SendStartup` sends them synchronously
+through `CommandClient` and reports a failure to the caller.
 
 `CommandClient` assigns every transmitted batch a non-zero numeric
 client/session/batch identity. A batch fitting in one datagram is encoded as
@@ -256,13 +387,10 @@ Allocation behavior stays explicit:
 - text getters return `std::string_view`
 - an exposed `text` primitive (`TextHandle`) offers `SetBoxed`, `SetCrossed`,
   `SetUnderlined` and `SetStruckThrough`. Each setter sends only its own flag:
-  the other decorations keep their authored or last published value. Known
-  limitation of the `ui.SubmitLatest(...)` path for a **dynamic** reticle: when
-  a frame is still waiting in `LatestBatchPublisher` (worker busy or previous
-  send failed) and a newer frame updates the same reticle, only the stream
-  controls of the waiting frame are kept, so a value sent once (a decoration
-  flag, a text, a color) can be lost and is not sent again until it changes,
-  whereas a position sent every frame recovers
+  the other decorations keep their authored or last published value. On the
+  `ui.SubmitLatest(...)` path a flag sent once is kept while its frame waits in
+  `LatestBatchPublisher`, for static and dynamic reticles alike (see
+  [Local cycle model](#local-cycle-model))
 - point-list getters return `const std::vector<mfd::Vec2>&`
 - copy into an owning container only if you must keep the value after a later
   mutating call on the same handle
@@ -335,11 +463,19 @@ rules as when the worker is busy. What happens next depends on whether a
 The next submission may be refused, which `SubmitLatest(...)` reports with `false`.
 This happens when the pending batch has accumulated widget commands during an outage
 and the new batch would exceed the 4096 widget commands queued or in flight
-("Widget confirmation queue is full"). The refusal still triggers one retry of the
-retained batch. Once the transport has recovered and that retry has finished (for
-example after `Flush()` returns), the queue is empty and submitting the refused batch
-again is accepted. While the retry is still in flight its widget commands count as
-queued, so an immediate resubmission is refused again and does not start another retry.
+("Widget confirmation queue is full"), when the merge would exceed the unsent-batch
+cap ("Unsent batch is full"), or while a frame built by a `BatchBuilder` is kept. All
+refusals follow the same rules, and a frame kept for a builder counts as an accepted
+submission. A frame submitted when nothing is unsent is never refused by either
+limit. The refusal still triggers one retry of the retained batch. Like any pending batch above 512 work units, it is sent as consecutive
+batches of at most 512 units (one widget command is one unit), and `Flush()` waits for
+all of them. So once the transport has recovered, that single retry empties the queue,
+in submission order, and submitting the refused batch again is accepted. If one of
+those sends fails, what is left is retained as described above: under a persistent
+failure each refusal costs exactly one send attempt. A refusal made while the queue is
+still being sent changes nothing: the remaining batches are sent anyway.
+While a retry is still in flight its widget commands and work units count as queued,
+so an immediate resubmission is refused again and does not start another retry.
 
 A `SubmitLatest(...)` call made from a send or error callback runs on the worker
 thread, inside the failed send. Its batch is merged and kept, but it does not count as

@@ -138,7 +138,7 @@ enum class AssetScanErrorImpact
  */
 struct AssetScanError
 {
-    /** @brief File that triggered the scan error; the scanned root when the scan itself was cut short. */
+    /** @brief File that triggered the scan error; the scanned root when the walk itself did not cover the tree. */
     std::filesystem::path file;
     /** @brief Error message describing the scan failure. */
     std::string message;
@@ -179,9 +179,37 @@ public:
      * enumerated, JSON files of at most 16 MiB parsed, and at most 64 MiB of JSON parsed in total. A
      * larger file is reported on that file, and a scan stopped by a bound on the asset root, both as
      * `AssetScanErrorImpact::ReferencesMayBeIncomplete`; the references read so far are still returned.
+     * @note Links to folders are never followed. Such a link, a folder that cannot be read in full and an
+     * entry whose type cannot be read are reported on the asset root; a `*.json` link whose target is
+     * missing is reported on the link. All are `ReferencesMayBeIncomplete`.
      */
     [[nodiscard]] AssetReferenceIndex BuildIndex(const AssetReferenceIndexRequest& request) const;
 };
+
+/**
+ * @brief What the content of a file whose scan failed says about one asset name.
+ */
+enum class ScanErrorMention
+{
+    /** @brief The whole file was read and decoded, and it never names the asset. */
+    Absent,
+    /** @brief The file was read and decoded, and it names the asset. */
+    Present,
+    /** @brief The content could not be judged: the file may name the asset. */
+    Unknown
+};
+
+/**
+ * @brief Searches a file whose scan failed for one asset name, and says when the search proves nothing.
+ * @param file File reported by @ref AssetScanError::file.
+ * @param token Identifier or file name being renamed, compared ASCII case-insensitively.
+ * @return `Absent` and `Present` only for a file that was read and decoded completely. `Unknown` for
+ * every case that @ref ScanErrorFileMayMention reports as a possible mention without having found one:
+ * an empty @p token, a path that is not a regular file (the scanned root of a scan cut short), an
+ * unreadable or oversized file, undecodable content, or a non-ASCII @p token against non-ASCII content.
+ * @note Lets a refusal state what is known: "this file names the asset" or "this file could not be checked".
+ */
+[[nodiscard]] ScanErrorMention ProbeScanErrorFile(const std::filesystem::path& file, std::string_view token);
 
 /**
  * @brief Tells whether a file whose scan failed may still reference one asset.
@@ -201,6 +229,7 @@ public:
  * @note A @p token holding non-ASCII characters is only dismissed by content that is pure ASCII once
  * decoded, because the case and normalization variants of such characters are not enumerated.
  * @note File-system aliases of a file name (symbolic links, Windows short names) are not detected.
+ * @note Same search as @ref ProbeScanErrorFile: `true` for `Present` and for `Unknown`.
  */
 [[nodiscard]] bool ScanErrorFileMayMention(const std::filesystem::path& file, std::string_view token);
 } // namespace editor

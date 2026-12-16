@@ -48,6 +48,12 @@ target_link_libraries(client_api_tests
     PRIVATE
         mfd::client)
 
+# The publisher tests apply delivered batches to a real SceneRegistry, whose header includes the
+# header-only EnTT. As a system include, its own warnings stay out of this target's warning set.
+target_include_directories(client_api_tests
+    SYSTEM PRIVATE
+        $<TARGET_PROPERTY:EnTT::EnTT,INTERFACE_INCLUDE_DIRECTORIES>)
+
 mfd_private_library(client_api_tests GTest::gtest_main)
 
 target_compile_features(client_api_tests PRIVATE cxx_std_17)

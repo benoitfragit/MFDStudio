@@ -4,8 +4,10 @@
  * Repository: https://github.com/benoitfragit/MFDStudio
  */
 #include "EditorReticleRenameService.h"
+#include "internal/EditorAssetIdentifier.h"
 #include "internal/EditorAssetTreeScanBudget.h"
 #include "internal/EditorFileCommit.h"
+#include "internal/EditorRenameExecution.h"
 
 /**
  * @file
@@ -47,6 +49,26 @@ struct PageUsageAccumulator
     std::vector<RenameReticleReference> oldReferences {};
     std::vector<RenameReticleCollision> newReferences {};
 };
+
+/** @brief Id the loader gives one reticle template file. */
+struct LoaderTemplateId
+{
+    std::string id {};
+    /** @brief The file declares no id, so the loader names the template after the file. */
+    bool isFileName = false;
+};
+
+/** @brief Template file that already answers to the requested id, read as the loader reads it. */
+struct TemplateIdCollision
+{
+    std::filesystem::path file {};
+    /** @brief The id is the file name, as in @ref LoaderTemplateId::isFileName. */
+    bool idIsFileName = false;
+};
+
+/** @brief Start of every refusal caused by a difference between the open document and its saved files. */
+constexpr const char* kSaveOrReloadBeforeReticleRename =
+    "Save or reload the current window before renaming this reticle globally because ";
 
 std::string TrimAsciiWhitespace(const std::string_view value)
 {
@@ -152,11 +174,6 @@ bool IsPathInsideRoot(const std::filesystem::path& path, const std::filesystem::
     }
 
     return true;
-}
-
-bool HasJsonExtension(const std::filesystem::path& path)
-{
-    return Lowercase(path.extension().string()) == ".json";
 }
 
 json LoadJsonFile(const std::filesystem::path& path)
@@ -648,13 +665,223 @@ std::size_t RewriteWidgetTemplateReferences(json& document,
     return updatedReferenceCount;
 }
 
+/** @brief Folder the loader lists for reticle templates; the folder of the renamed file when the window names none. */
+std::filesystem::path ReticleLibraryFolder(const mfd::LoadedWindowConfiguration& loaded,
+                                           const std::filesystem::path& currentTemplateFile)
+{
+    return loaded.window.reticleLibraryFolder.empty() ? currentTemplateFile.parent_path()
+                                                      : loaded.window.reticleLibraryFolder;
+}
+
 std::filesystem::path PreferredRenamedTemplateFile(const mfd::LoadedWindowConfiguration& loaded,
                                                    const std::filesystem::path& currentTemplateFile,
                                                    const std::string_view newTemplateId)
 {
-    const std::filesystem::path libraryFolder =
-        loaded.window.reticleLibraryFolder.empty() ? currentTemplateFile.parent_path() : loaded.window.reticleLibraryFolder;
-    return NormalizePath(DefaultTemplateFilePath(libraryFolder, newTemplateId));
+    return NormalizePath(DefaultTemplateFilePath(ReticleLibraryFolder(loaded, currentTemplateFile), newTemplateId));
+}
+
+/**
+ * @brief Tells whether a template file sits directly in the reticle library folder.
+ * @note The loader lists that folder without recursion: a template stored anywhere else is not loaded,
+ * and every page that references it then fails with an unknown template.
+ */
+bool IsDirectlyInReticleLibraryFolder(const std::filesystem::path& templateFile,
+                                      const mfd::LoadedWindowConfiguration& loaded,
+                                      const std::filesystem::path& currentTemplateFile)
+{
+    // A sibling built in the folder spells the folder like the parent of the tested file, whatever
+    // trailing separator the window asset carries.
+    const std::filesystem::path sibling =
+        NormalizePath(ReticleLibraryFolder(loaded, currentTemplateFile) / templateFile.filename());
+    return PathsEqual(templateFile.parent_path(), sibling.parent_path());
+}
+
+/** @brief Name of the page of the open window stored in @p pageFile; the file stem when no page matches. */
+std::string CurrentPageName(const mfd::LoadedWindowConfiguration& loaded,
+                            const EditorFileLayout& files,
+                            const std::filesystem::path& pageFile)
+{
+    const std::size_t pageCount = std::min(files.pageFiles.size(), loaded.document.pages.size());
+    for (std::size_t pageIndex = 0U; pageIndex < pageCount; ++pageIndex)
+    {
+        if (PathsEqual(files.pageFiles[pageIndex], pageFile))
+        {
+            return PageNameOrFallback(loaded.document.pages[pageIndex].name, pageFile);
+        }
+    }
+
+    return pageFile.stem().string();
+}
+
+/**
+ * @brief Tells whether the saved project holds the file of one template of the open document.
+ * @param templateKey Key of the template in the loaded library.
+ * @note A tracked template is saved when its tracked file exists. An untracked one is either a template
+ * the loader named after its file because the JSON declares no id, stored as `<key>.json`, or a
+ * template that only the document holds; the default file name Save would use is accepted as well.
+ */
+bool IsTemplateSavedOnDisk(const mfd::LoadedWindowConfiguration& loaded,
+                           const EditorFileLayout& files,
+                           const std::string_view templateKey)
+{
+    if (const std::optional<std::filesystem::path> trackedFile = FindTrackedTemplateFile(files, templateKey, nullptr);
+        trackedFile.has_value())
+    {
+        return PathExists(*trackedFile);
+    }
+
+    const std::filesystem::path& libraryFolder = loaded.window.reticleLibraryFolder;
+    return PathExists(libraryFolder / (std::string(templateKey) + ".json")) ||
+           PathExists(DefaultTemplateFilePath(libraryFolder, templateKey));
+}
+
+/**
+ * @brief Names the first reticle template that a page references and that exists in the open document only.
+ * @param normalizedOldTemplateId Renamed id, skipped: its template is written together with the page.
+ * @param normalizedNewTemplateId Requested id, skipped: a reference to it is reported as a collision.
+ * @return The template id as the page spells it, or no value.
+ * @note A reference to a template the document does not hold is left to the serializer, which refuses it.
+ */
+std::optional<std::string> FindUnsavedTemplateOfPage(const mfd::PageDefinition& page,
+                                                     const mfd::LoadedWindowConfiguration& loaded,
+                                                     const EditorFileLayout& files,
+                                                     const std::string_view normalizedOldTemplateId,
+                                                     const std::string_view normalizedNewTemplateId)
+{
+    std::vector<std::string_view> referencedTemplateIds;
+    referencedTemplateIds.reserve(page.staticReticles.size() + page.strobes.size() + page.dynamicReticleBindings.size());
+    for (const mfd::ReticleGroup& reticle : page.staticReticles)
+    {
+        referencedTemplateIds.push_back(reticle.sourceTemplateId);
+    }
+    for (const auto& strobe : page.strobes)
+    {
+        referencedTemplateIds.push_back(strobe.reticle.sourceTemplateId);
+    }
+    for (const auto& binding : page.dynamicReticleBindings)
+    {
+        referencedTemplateIds.push_back(binding.templateId);
+    }
+
+    // One file probe per template, however many instances the page holds.
+    std::unordered_set<std::string> probedTemplateIds;
+    probedTemplateIds.reserve(referencedTemplateIds.size());
+    for (const std::string_view templateId : referencedTemplateIds)
+    {
+        const std::string normalizedTemplateId = NormalizeIdentifier(templateId);
+        if (normalizedTemplateId.empty() || normalizedTemplateId == normalizedOldTemplateId ||
+            normalizedTemplateId == normalizedNewTemplateId)
+        {
+            continue;
+        }
+        if (!probedTemplateIds.insert(normalizedTemplateId).second)
+        {
+            continue;
+        }
+
+        std::string templateKey;
+        if (FindTemplateById(loaded, templateId, &templateKey) != nullptr &&
+            !IsTemplateSavedOnDisk(loaded, files, templateKey))
+        {
+            return std::string(templateId);
+        }
+    }
+
+    return std::nullopt;
+}
+
+/**
+ * @brief Describes the first asset that a page needs and that exists in the open document only.
+ * @return `reticle template '<id>'` or `widget definition '<id>'`, or no value when the saved project
+ * already holds everything the page references.
+ * @note The rename serializes such a page from the document over its saved JSON. A reference to an
+ * unsaved asset would then be written to disk before the asset itself, and the saved window would no
+ * longer load if the session ended without a Save.
+ */
+std::optional<std::string> FindUnsavedPageDependency(const mfd::PageDefinition& page,
+                                                     const mfd::LoadedWindowConfiguration& loaded,
+                                                     const EditorFileLayout& files,
+                                                     const std::string_view normalizedOldTemplateId,
+                                                     const std::string_view normalizedNewTemplateId)
+{
+    if (const std::optional<std::string> templateId =
+            FindUnsavedTemplateOfPage(page, loaded, files, normalizedOldTemplateId, normalizedNewTemplateId);
+        templateId.has_value())
+    {
+        return "reticle template '" + *templateId + "'";
+    }
+
+    for (const mfd::api1::WidgetInstance& widget : page.widgets)
+    {
+        if (widget.definition != nullptr && !widget.definition->sourceFile.empty() &&
+            !PathExists(widget.definition->sourceFile))
+        {
+            return "widget definition '" + widget.definition->id + "'";
+        }
+    }
+
+    return std::nullopt;
+}
+
+/**
+ * @brief Says why a file whose scan failed blocks the rename of one template.
+ * @param file File reported by the scan error.
+ * @param templateId Id being renamed.
+ * @param templateFileName Name of the JSON file of that template.
+ * @return What is known: the name the file mentions, or that it could not be checked. No value when the
+ * file was read completely and names neither the id nor the file: it cannot hide a reference.
+ */
+std::optional<std::string> DescribeBlockingScanError(const std::filesystem::path& file,
+                                                     const std::string& templateId,
+                                                     const std::string& templateFileName)
+{
+    const ScanErrorMention idMention = ProbeScanErrorFile(file, templateId);
+    if (idMention == ScanErrorMention::Present)
+    {
+        return "it mentions '" + templateId + "'";
+    }
+
+    const ScanErrorMention fileNameMention = ProbeScanErrorFile(file, templateFileName);
+    if (fileNameMention == ScanErrorMention::Present)
+    {
+        return "it mentions '" + templateFileName + "'";
+    }
+    if (idMention == ScanErrorMention::Unknown || fileNameMention == ScanErrorMention::Unknown)
+    {
+        return "it could not be checked for references to '" + templateId + "'";
+    }
+
+    return std::nullopt;
+}
+
+/**
+ * @brief Reads the id the loader gives one JSON document stored in @p file.
+ * @return The declared `id`, or the file stem when `id` is absent or empty, exactly as the library loader
+ * does. No value for a document that is not a reticle template, or whose `id` is not a string: the loader
+ * refuses such a file, so it cannot be a competing template.
+ */
+std::optional<LoaderTemplateId> ReadLoaderTemplateId(const json& document, const std::filesystem::path& file)
+{
+    if (!document.is_object() || !document.contains("elements") || !document.at("elements").is_array())
+    {
+        return std::nullopt;
+    }
+
+    if (document.contains("id"))
+    {
+        if (!document.at("id").is_string())
+        {
+            return std::nullopt;
+        }
+
+        std::string declaredId = document.at("id").get<std::string>();
+        if (!declaredId.empty())
+        {
+            return LoaderTemplateId {std::move(declaredId), false};
+        }
+    }
+
+    return LoaderTemplateId {file.stem().string(), true};
 }
 
 /**
@@ -681,89 +908,47 @@ bool AdmitCollisionCandidate(const std::filesystem::directory_entry& entry, inte
     return verdict == internal::JsonScanVerdict::Parse;
 }
 
-std::optional<std::filesystem::path> FindTemplateIdCollision(const std::filesystem::path& assetsRoot,
-                                                             const std::string_view newTemplateId,
-                                                             const std::filesystem::path& excludedFile)
+std::optional<TemplateIdCollision> FindTemplateIdCollision(const std::filesystem::path& assetsRoot,
+                                                           const std::string_view newTemplateId,
+                                                           const std::filesystem::path& excludedFile)
 {
     const std::string normalizedNewTemplateId = NormalizeIdentifier(newTemplateId);
     // Second walk of the tree the reference scan just bounded: it stops on the same rules.
     internal::AssetTreeScanMeter meter {internal::AssetTreeScanBudget {}};
 
-    std::error_code iterationError;
-    std::filesystem::recursive_directory_iterator iterator(
-        assetsRoot,
-        std::filesystem::directory_options::skip_permission_denied,
-        iterationError);
-    const std::filesystem::recursive_directory_iterator end;
-    if (iterationError)
+    const internal::AssetTreeJsonListing listing =
+        internal::ListAssetTreeJsonFiles(assetsRoot, meter, internal::FileSystemFolderReader {});
+    if (!listing.errors.empty())
     {
-        throw std::runtime_error("Unable to enumerate asset root: " + iterationError.message());
+        // A folder or a link that was not read may hold a template with the new id.
+        const AssetScanError& walkError = listing.errors.front();
+        throw std::runtime_error(walkError.message + " (" + walkError.file.string() + ")");
+    }
+    if (listing.stopped)
+    {
+        throw std::runtime_error(internal::StoppedScanMessage(internal::AssetTreeScanBudget {}));
     }
 
-    while (iterator != end)
+    for (const std::filesystem::directory_entry& entry : listing.files)
     {
-        if (!meter.VisitEntry())
-        {
-            throw std::runtime_error(internal::StoppedScanMessage(internal::AssetTreeScanBudget {}));
-        }
-
-        const std::filesystem::directory_entry entry = *iterator;
         const std::filesystem::path entryPath = NormalizePath(entry.path());
-
-        std::error_code statusError;
-        if (entry.is_directory(statusError))
+        if (PathsEqual(entryPath, excludedFile) || !AdmitCollisionCandidate(entry, meter))
         {
-            iterator.increment(iterationError);
-            if (iterationError)
-            {
-                throw std::runtime_error("Directory scan failed: " + iterationError.message());
-            }
-            continue;
-        }
-
-        if (statusError)
-        {
-            throw std::runtime_error("Unable to query filesystem entry: " + entryPath.string() + " (" + statusError.message() + ")");
-        }
-
-        if (!entry.is_regular_file(statusError) || statusError || !HasJsonExtension(entryPath) ||
-            PathsEqual(entryPath, excludedFile) || !AdmitCollisionCandidate(entry, meter))
-        {
-            iterator.increment(iterationError);
-            if (iterationError)
-            {
-                throw std::runtime_error("Directory scan failed: " + iterationError.message());
-            }
             continue;
         }
 
         try
         {
-            const json document = LoadJsonFile(entryPath);
-            if (document.is_object() &&
-                document.contains("elements") &&
-                document.at("elements").is_array() &&
-                document.contains("id") &&
-                document.at("id").is_string() &&
-                NormalizeIdentifier(document.at("id").get<std::string>()) == normalizedNewTemplateId)
+            const std::optional<LoaderTemplateId> templateId = ReadLoaderTemplateId(LoadJsonFile(entryPath), entryPath);
+            if (templateId.has_value() && NormalizeIdentifier(templateId->id) == normalizedNewTemplateId)
             {
-                return entryPath;
+                return TemplateIdCollision {entryPath, templateId->isFileName};
             }
         }
         catch (const std::exception&)
         {
-            iterator.increment(iterationError);
-            if (iterationError)
-            {
-                throw std::runtime_error("Directory scan failed: " + iterationError.message());
-            }
+            // The reference scan of the same tree reports this file; it cannot be a template that loads.
             continue;
-        }
-
-        iterator.increment(iterationError);
-        if (iterationError)
-        {
-            throw std::runtime_error("Directory scan failed: " + iterationError.message());
         }
     }
 
@@ -796,12 +981,25 @@ RenameReticlePlan ReticleRenameService::BuildPlan(const mfd::LoadedWindowConfigu
         {
             throw std::runtime_error("Choose a different reticle template id before applying the global rename.");
         }
+        // Judged as typed, before trimming: an id that Save refuses is never repaired into another one.
+        if (!internal::IsPortableAssetIdentifier(request.newTemplateId))
+        {
+            throw std::runtime_error(internal::NonPortableTemplateIdMessage(request.newTemplateId) +
+                                     internal::PortableAssetIdentifierRule());
+        }
 
         std::string currentTemplateKey;
         const mfd::ReticleGroup* currentTemplate = FindTemplateById(loaded, requestedOldTemplateId, &currentTemplateKey);
         if (currentTemplate == nullptr)
         {
             throw std::runtime_error("The selected reticle template does not exist in the current editor document.");
+        }
+        // Files on disk are scanned further down; a template that exists in the document only is found here.
+        if (internal::ReticleLibraryIdExistsNormalized(loaded.document.reticleLibrary, requestedNewTemplateId))
+        {
+            throw std::runtime_error(
+                "Refusing the rename because the current editor document already holds a reticle template with id '" +
+                requestedNewTemplateId + "'. Choose a different id.");
         }
 
         plan.oldReticleName = currentTemplate->id.empty() ? currentTemplateKey : currentTemplate->id;
@@ -836,6 +1034,13 @@ RenameReticlePlan ReticleRenameService::BuildPlan(const mfd::LoadedWindowConfigu
             throw std::runtime_error("Refusing to move the reticle template JSON outside the protected scanned assets root.");
         }
         if (request.renameTemplateFile &&
+            !IsDirectlyInReticleLibraryFolder(plan.targetTemplateFile, loaded, plan.currentTemplateFile))
+        {
+            throw std::runtime_error(
+                "Refusing to move the reticle template JSON outside the reticle library folder: " +
+                plan.targetTemplateFile.string());
+        }
+        if (request.renameTemplateFile &&
             !PathsEqual(plan.currentTemplateFile, plan.targetTemplateFile) &&
             PathExists(plan.targetTemplateFile))
         {
@@ -856,12 +1061,21 @@ RenameReticlePlan ReticleRenameService::BuildPlan(const mfd::LoadedWindowConfigu
             }
         }
 
+        std::vector<const AssetScanError*> unreadableCurrentPages;
         for (const AssetScanError& errorEntry : index.errors)
         {
             const std::string errorFileKey = PageUsageKey(errorEntry.file);
-            if (currentPageFileKeys.find(errorFileKey) != currentPageFileKeys.end() ||
-                PathsEqual(errorEntry.file, plan.currentTemplateFile))
+            if (PathsEqual(errorEntry.file, plan.currentTemplateFile))
             {
+                continue;
+            }
+            if (currentPageFileKeys.find(errorFileKey) != currentPageFileKeys.end())
+            {
+                // Judged below, once the pages that the rename rewrites from the document are known.
+                if (errorEntry.impact == AssetScanErrorImpact::ReferencesMayBeIncomplete)
+                {
+                    unreadableCurrentPages.push_back(&errorEntry);
+                }
                 continue;
             }
 
@@ -873,10 +1087,20 @@ RenameReticlePlan ReticleRenameService::BuildPlan(const mfd::LoadedWindowConfigu
                 continue;
             }
 
+            // A scan that was cut short is reported on the scanned root: no file is at fault.
+            if (PathsEqual(errorEntry.file, plan.assetsRoot))
+            {
+                throw std::runtime_error(
+                    "Safe global reticle rename requires a complete scan of the assets root. The scan was cut short, so "
+                    "references to '" + plan.oldReticleName + "' may be missing from this review. Scan error: " +
+                    errorEntry.file.string() + " (" + errorEntry.message + ")");
+            }
+
             // A file that could not be scanned may be a page or a widget wherever it is stored: its
             // folder proves nothing. Only content that never names this template id or its JSON file does.
-            if (!ScanErrorFileMayMention(errorEntry.file, plan.oldReticleName) &&
-                !ScanErrorFileMayMention(errorEntry.file, plan.currentTemplateFile.filename().string()))
+            const std::optional<std::string> blockingReason = DescribeBlockingScanError(
+                errorEntry.file, plan.oldReticleName, plan.currentTemplateFile.filename().string());
+            if (!blockingReason.has_value())
             {
                 plan.warnings.push_back(
                     "Skipped one invalid JSON file that does not mention this reticle: " +
@@ -886,22 +1110,30 @@ RenameReticlePlan ReticleRenameService::BuildPlan(const mfd::LoadedWindowConfigu
 
             throw std::runtime_error(
                 "Safe global reticle rename requires valid page and reticle JSON files under the scanned assets root. "
-                "Fix this file first because it mentions '" + plan.oldReticleName +
-                "'. Scan error: " +
+                "Fix this file first because " + *blockingReason +
+                ". Scan error: " +
                 errorEntry.file.string() + " (" + errorEntry.message + ")");
         }
 
-        if (const std::optional<std::filesystem::path> existingTemplateFile =
+        if (const std::optional<TemplateIdCollision> existingTemplate =
                 FindTemplateIdCollision(plan.assetsRoot, plan.newReticleName, plan.currentTemplateFile);
-            existingTemplateFile.has_value())
+            existingTemplate.has_value())
         {
             throw std::runtime_error(
                 "Refusing the rename because another reticle template already uses id '" + plan.newReticleName +
-                "': " + existingTemplateFile->string());
+                "': " + existingTemplate->file.string() +
+                (existingTemplate->idIsFileName ? " (the file declares no id, so its file name is its id)" : ""));
         }
+
+        const std::string normalizedOldTemplateId = NormalizeIdentifier(plan.oldReticleName);
+        const std::string normalizedNewTemplateId = NormalizeIdentifier(plan.newReticleName);
 
         std::unordered_map<std::string, PageUsageAccumulator> usageByPage;
         usageByPage.reserve(index.reticles.size() + loaded.document.pages.size());
+        // Pages of the open window that reference the renamed template in the editor: the rename
+        // serializes each of them from the document over its saved JSON.
+        std::unordered_set<std::string> rewrittenPageKeys;
+        rewrittenPageKeys.reserve(loaded.document.pages.size());
 
         for (int pageIndex = 0; pageIndex < static_cast<int>(loaded.document.pages.size()); ++pageIndex)
         {
@@ -936,11 +1168,36 @@ RenameReticlePlan ReticleRenameService::BuildPlan(const mfd::LoadedWindowConfigu
 
             usage.pageFile = pageFile;
             usage.pageName = PageNameOrFallback(page.name, pageFile);
+            if (!usage.oldReferences.empty())
+            {
+                if (const std::optional<std::string> unsavedDependency = FindUnsavedPageDependency(
+                        page, loaded, files, normalizedOldTemplateId, normalizedNewTemplateId);
+                    unsavedDependency.has_value())
+                {
+                    throw std::runtime_error(std::string(kSaveOrReloadBeforeReticleRename) + "page '" + usage.pageName +
+                                             "' would be rewritten with " + *unsavedDependency +
+                                             ", which is not saved on disk yet.");
+                }
+
+                rewrittenPageKeys.insert(PageUsageKey(pageFile));
+            }
             usageByPage[PageUsageKey(pageFile)] = std::move(usage);
         }
 
-        const std::string normalizedOldTemplateId = NormalizeIdentifier(plan.oldReticleName);
-        const std::string normalizedNewTemplateId = NormalizeIdentifier(plan.newReticleName);
+        for (const AssetScanError* errorEntry : unreadableCurrentPages)
+        {
+            // A page rewritten from the document is replaced as a whole, whatever its saved JSON holds.
+            // One that stays on disk must not hide a reference to the renamed template.
+            if (rewrittenPageKeys.find(PageUsageKey(errorEntry->file)) == rewrittenPageKeys.end() &&
+                ScanErrorFileMayMention(errorEntry->file, plan.oldReticleName))
+            {
+                throw std::runtime_error(
+                    std::string(kSaveOrReloadBeforeReticleRename) + "the saved JSON of page '" +
+                    CurrentPageName(loaded, files, errorEntry->file) +
+                    "' could not be scanned and may still reference '" + plan.oldReticleName +
+                    "'. Scan error: " + errorEntry->file.string() + " (" + errorEntry->message + ")");
+            }
+        }
 
         for (const ReticleReference& reference : index.reticles)
         {
@@ -951,12 +1208,22 @@ RenameReticlePlan ReticleRenameService::BuildPlan(const mfd::LoadedWindowConfigu
 
             const std::filesystem::path pageFile = NormalizePath(reference.ownerFile);
             const std::string pageKey = PageUsageKey(pageFile);
+            const std::string normalizedTemplateId = NormalizeIdentifier(reference.templateId);
             if (currentPageFileKeys.find(pageKey) != currentPageFileKeys.end())
             {
+                // The document decides what a page of the open window references. A reference that only
+                // its saved JSON still holds would keep the old id, because that page is not rewritten.
+                if (normalizedTemplateId == normalizedOldTemplateId &&
+                    rewrittenPageKeys.find(pageKey) == rewrittenPageKeys.end())
+                {
+                    throw std::runtime_error(
+                        std::string(kSaveOrReloadBeforeReticleRename) + "page '" +
+                        CurrentPageName(loaded, files, pageFile) + "' still references '" + plan.oldReticleName +
+                        "' on disk but no longer in the editor: " + pageFile.string());
+                }
                 continue;
             }
 
-            const std::string normalizedTemplateId = NormalizeIdentifier(reference.templateId);
             if (normalizedTemplateId != normalizedOldTemplateId &&
                 normalizedTemplateId != normalizedNewTemplateId)
             {
@@ -1025,6 +1292,16 @@ RenameReticlePlan ReticleRenameService::BuildPlan(const mfd::LoadedWindowConfigu
                 "Refusing the rename because at least one page already references target template id '" +
                 plan.newReticleName + "'.");
         }
+        // The commit refuses the same links; the review says so before the user confirms.
+        std::string linkRefusal = internal::DescribeFirstLinkOnAssetPaths(plan.filesToModify, plan.assetsRoot);
+        if (linkRefusal.empty())
+        {
+            linkRefusal = internal::DescribeFirstLinkOnAssetPaths(plan.filesToDelete, plan.assetsRoot);
+        }
+        if (!linkRefusal.empty())
+        {
+            throw std::runtime_error(linkRefusal);
+        }
 
         plan.canExecute = true;
     }
@@ -1043,6 +1320,19 @@ bool ReticleRenameService::Execute(const RenameReticlePlan& plan,
                                    RenameReticleResult* result,
                                    std::string* error,
                                     mfd::AssetFileRevisions* revisions) const
+{
+    return internal::ExecuteReticleRename(plan, loaded, files, result, error, revisions, {});
+}
+
+namespace internal
+{
+bool ExecuteReticleRename(const RenameReticlePlan& plan,
+                          mfd::LoadedWindowConfiguration& loaded,
+                          EditorFileLayout& files,
+                          RenameReticleResult* result,
+                          std::string* error,
+                          mfd::AssetFileRevisions* revisions,
+                          const FileCommitCheckpoint& checkpoint)
 {
     try
     {
@@ -1069,6 +1359,12 @@ bool ReticleRenameService::Execute(const RenameReticlePlan& plan,
         if (!PathExists(plan.currentTemplateFile))
         {
             throw std::runtime_error("The targeted reticle template JSON file no longer exists on disk.");
+        }
+        // The plan was reviewed against an earlier document: never replace a template that took the id since.
+        if (internal::ReticleLibraryIdExistsNormalized(loaded.document.reticleLibrary, plan.newReticleName))
+        {
+            throw std::runtime_error("The rename plan is out of date: reticle template id '" + plan.newReticleName +
+                                     "' is now used by another template of the current editor document.");
         }
 
         mfd::ReticleGroup renamedTemplate = *currentTemplate;
@@ -1190,12 +1486,19 @@ bool ReticleRenameService::Execute(const RenameReticlePlan& plan,
                                          !PathsEqual(plan.currentTemplateFile, plan.targetTemplateFile);
             transactionWrites.push_back({write.file, std::move(write.content), !newTemplateFile});
         }
-        internal::CommitAssetFiles(transactionWrites, plan.filesToDelete, {}, revisions);
+        // Past this call the files carry the new id: the document follows, cleanup failure or not.
+        const AssetCommitOutcome commit =
+            CommitAssetFilesReportingCleanup(
+                transactionWrites, plan.filesToDelete, checkpoint, revisions, plan.assetsRoot);
         loaded.document.reticleLibrary.swap(serializedLibrary);
         loaded.document.pages.swap(updatedPages);
         files = std::move(updatedFiles);
         if (result != nullptr)
         {
+            if (!commit.cleanupFailures.empty())
+            {
+                preparedResult.warning = IncompleteCleanupMessage(commit);
+            }
             *result = std::move(preparedResult);
         }
 
@@ -1215,4 +1518,5 @@ bool ReticleRenameService::Execute(const RenameReticlePlan& plan,
         return false;
     }
 }
+} // namespace internal
 } // namespace editor

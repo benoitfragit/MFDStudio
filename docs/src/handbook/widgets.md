@@ -338,7 +338,9 @@ from a LEVEL 1 Window can still be imported into LEVEL 0.
 container fields and other tags are unchanged. New commands follow the existing
 validation, serialization, generated-ID resolution, dispatch and transactional
 batch pipeline. Widget transitions/acknowledgements are retained in order by
-`LatestBatchPublisher`, with a 4096-command budget including in-flight work.
+`LatestBatchPublisher`, with a 4096-command budget including in-flight work for frames
+merged into a waiting one (a frame submitted when nothing is unsent is accepted whole; see
+the generated API handbook).
 
 The existing `client_api_generate_ui()` signature is unchanged. Its conditional
 widget generator runs for nonempty widget catalogs independently of containers.

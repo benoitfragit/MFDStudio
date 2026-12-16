@@ -6,6 +6,7 @@
 #include <initializer_list>
 #include <stdexcept>
 #include <string_view>
+#include <system_error>
 #include <unordered_map>
 
 namespace mfd::api1
@@ -98,8 +99,29 @@ std::filesystem::path ResolveWidgetAsset(const std::filesystem::path& baseFolder
 }
 namespace
 {
+/**
+ * @brief Path a loaded definition keeps as its source file.
+ * @param baseFolder Folder of the page that names the definition.
+ * @param reference Relative path the page names.
+ * @param resolved The file read, as `ResolveWidgetAsset` resolves it.
+ * @return @p resolved, unless a link lies on the named path. A definition file that is itself a link keeps the
+ * link path; a path whose `..` follows a folder link keeps its `..`, since folding it would name another file.
+ * An editor that saves the definition at its source file then meets the link and refuses to write through it.
+ */
+std::filesystem::path DefinitionSourceFile(const std::filesystem::path& baseFolder, const std::string& reference,
+    const std::filesystem::path& resolved)
+{
+    const auto named = std::filesystem::absolute(baseFolder) / reference;
+    const auto lexical = named.lexically_normal();
+    std::error_code error;
+    const auto lexicalResolved = std::filesystem::weakly_canonical(lexical, error);
+    if (error || lexicalResolved != resolved) return named;
+    return std::filesystem::is_symlink(std::filesystem::symlink_status(lexical, error)) ? lexical : resolved;
+}
+
 std::shared_ptr<const WidgetDefinition> LoadWidgetDefinitionImpl(const std::filesystem::path& file,
-    const std::filesystem::path& assetRoot, const WidgetVisualParser& parseVisual, const WidgetJsonReader& readJson)
+    const std::filesystem::path& sourceFile, const std::filesystem::path& assetRoot, const WidgetVisualParser& parseVisual,
+    const WidgetJsonReader& readJson)
 {
     if (file.extension() != ".json" || !std::filesystem::is_regular_file(file) || std::filesystem::file_size(file) > 1048576U)
         throw std::runtime_error("Missing, oversized or invalid widget JSON asset: " + file.string());
@@ -115,7 +137,7 @@ std::shared_ptr<const WidgetDefinition> LoadWidgetDefinitionImpl(const std::file
     }
     Fields(node, {"schemaVersion", "id", "type", "preferredSize", "hitRegion", "range", "defaults", "visuals"});
     auto definition = std::make_shared<WidgetDefinition>();
-    definition->sourceFile = file;
+    definition->sourceFile = sourceFile;
     if (!node.contains("schemaVersion") || !node.at("schemaVersion").is_number_integer() || node.at("schemaVersion") != 1)
         throw std::runtime_error("Unsupported widget schemaVersion in " + file.string());
     definition->id = node.at("id").get<std::string>();
@@ -186,7 +208,7 @@ std::shared_ptr<const WidgetDefinition> LoadWidgetDefinitionImpl(const std::file
 std::shared_ptr<const WidgetDefinition> LoadWidgetDefinition(const std::filesystem::path& file,
     const std::filesystem::path& assetRoot, const WidgetVisualParser& parseVisual)
 {
-    return LoadWidgetDefinitionImpl(file, assetRoot, parseVisual, {});
+    return LoadWidgetDefinitionImpl(file, file, assetRoot, parseVisual, {});
 }
 
 std::vector<WidgetInstance> ParsePageWidgets(const json& page, const std::filesystem::path& baseFolder,
@@ -212,7 +234,8 @@ std::vector<WidgetInstance> ParsePageWidgets(const json& page, const std::filesy
         widget.definitionFile = node.at("definition").get<std::string>();
         const auto file = ResolveWidgetAsset(baseFolder, assetRoot, widget.definitionFile);
         auto it = definitions.find(file.generic_string());
-        if (it == definitions.end()) it = definitions.emplace(file.generic_string(), LoadWidgetDefinitionImpl(file, assetRoot, parseVisual, readJson)).first;
+        if (it == definitions.end()) it = definitions.emplace(file.generic_string(), LoadWidgetDefinitionImpl(file,
+            DefinitionSourceFile(baseFolder, widget.definitionFile, file), assetRoot, parseVisual, readJson)).first;
         widget.definition = it->second;
         if (node.contains("position")) widget.position = Vector(node.at("position"));
         if (node.contains("size")) widget.size = Vector(node.at("size"));
@@ -242,6 +265,21 @@ json SerializePageWidgets(const std::vector<WidgetInstance>& widgets)
     }
     return output;
 }
+namespace
+{
+/**
+ * @brief Folder that relative visual paths of @p definition are written against.
+ * @note The loader reads them against the folder of the file it opened, which is the resolved file: a source
+ * file kept as a link path (see `DefinitionSourceFile`) must not change the bytes of an unchanged definition.
+ */
+std::filesystem::path SerializedVisualFolder(const WidgetDefinition& definition)
+{
+    std::error_code error;
+    const auto resolved = std::filesystem::weakly_canonical(definition.sourceFile, error);
+    return error ? definition.sourceFile.parent_path() : resolved.parent_path();
+}
+} // namespace
+
 json SerializeWidgetDefinition(const WidgetDefinition& definition, const WidgetVisualSerializer& serializeVisual)
 {
     std::string error;
@@ -254,7 +292,7 @@ json SerializeWidgetDefinition(const WidgetDefinition& definition, const WidgetV
     node["visuals"] = json::array();
     for (const WidgetVisual& visual : definition.visuals)
     {
-        json item {{"state", kStates[static_cast<std::size_t>(visual.state)]}, {"reticle", serializeVisual(visual.composition, definition.sourceFile.parent_path())}};
+        json item {{"state", kStates[static_cast<std::size_t>(visual.state)]}, {"reticle", serializeVisual(visual.composition, SerializedVisualFolder(definition))}};
         item["bindings"] = json::array();
         for (const WidgetBinding& binding : visual.bindings)
             item["bindings"].push_back({{"primitive", binding.primitiveId}, {"target", kTargets[static_cast<std::size_t>(binding.target)]}, {"from", binding.from}, {"to", binding.to}});

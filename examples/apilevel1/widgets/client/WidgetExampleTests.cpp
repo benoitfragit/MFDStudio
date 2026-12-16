@@ -4,11 +4,16 @@
 #include "mfd/io/JsonLoader.h"
 #include "mfd/runtime/SceneRegistry.h"
 #include "mfd/control/CommandProcessor.h"
+#include "mfd/client/LatestBatchPublisher.h"
+#include "mfd/control/internal/CommandWorkBudget.h"
 #include "mfd/apilevel1/widgets/WidgetModel.h"
 #include "mfd/apilevel1/widgets/WidgetVisuals.h"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <limits>
 #include <set>
 
@@ -418,4 +423,119 @@ TEST(WidgetExample, ClosedManifoldStopsTransferAndPreservesFuelAccounting)
     EXPECT_DOUBLE_EQ(center->confirmed.value, 1080.0);
     EXPECT_NEAR(total->confirmed.value, 3520.0 - 3.2, 0.0001);
     EXPECT_DOUBLE_EQ(flow->confirmed.value, 0.0);
+}
+
+namespace
+{
+// Guards the held send against a test that never releases it: expiry fails the test, never a
+// timing assertion; long enough for the slowest Debug build.
+constexpr auto kHoldGuard = std::chrono::seconds {120};
+
+/** @brief Transport holding its first send until released; every send succeeds. */
+class FirstSendHeldTransport
+{
+public:
+    bool Send(const mfd::CommandBatch& batch)
+    {
+        std::unique_lock lock(mutex_);
+        batches_.push_back(batch);
+        condition_.notify_all();
+        if (batches_.size() == 1U && !condition_.wait_for(lock, kHoldGuard, [this]() { return released_; }))
+        {
+            ADD_FAILURE() << "the held first send was never released";
+            return false;
+        }
+        return true;
+    }
+
+    bool WaitUntilFirstSend()
+    {
+        std::unique_lock lock(mutex_);
+        return condition_.wait_for(lock, kHoldGuard, [this]() { return !batches_.empty(); });
+    }
+
+    void Release()
+    {
+        {
+            std::lock_guard lock(mutex_);
+            released_ = true;
+        }
+        condition_.notify_all();
+    }
+
+    std::vector<mfd::CommandBatch> Batches()
+    {
+        std::lock_guard lock(mutex_);
+        return batches_;
+    }
+
+private:
+    std::mutex mutex_;
+    std::condition_variable condition_;
+    std::vector<mfd::CommandBatch> batches_;
+    bool released_ = false;
+};
+
+/** @brief Static updates that fill the publisher's unsent batch up to @p count units. */
+mfd::CommandBatch MakeUnsentFiller(const std::size_t count)
+{
+    mfd::CommandBatch batch;
+    batch.mappingHash = std::string(widgets_example::WidgetsExampleUi::MappingHash());
+    for (std::size_t index = 0U; index < count; ++index)
+    {
+        mfd::ReticlePatch patch;
+        patch.visible = true;
+        batch.commands.emplace_back(mfd::UpdateReticleCommand {mfd::StaticReticleHandle {"Widgets", "f" + std::to_string(index)}, patch});
+    }
+    return batch;
+}
+
+std::size_t CountSliderValueWrites(const std::vector<mfd::CommandBatch>& batches, const double value)
+{
+    std::size_t writes = 0U;
+    for (const mfd::CommandBatch& batch : batches)
+    {
+        for (const mfd::UserCommand& command : batch.commands)
+        {
+            const auto* widget = std::get_if<mfd::api1::UpdateWidgetCommand>(&command);
+            writes += widget != nullptr && widget->target.widgetId == "Slider" && widget->patch.value == value ? 1U : 0U;
+        }
+    }
+    return writes;
+}
+} // namespace
+
+/**
+ * @brief N4-1, widgets: a widget value staged in a generated frame that the publisher refuses before
+ * building (a built frame is kept behind an unsent batch close to the cap) still reaches the
+ * transport once, through the documented `ui.Run()` loop.
+ */
+TEST(WidgetExample, WidgetValueOfARefusedFrameSurvivesUiRun)
+{
+    constexpr std::size_t kCap = mfd::client::LatestBatchPublisher::kMaxUnsentWorkUnits;
+    FirstSendHeldTransport transport;
+    mfd::client::LatestBatchPublisher publisher([&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); });
+    widgets_example::WidgetsExampleUi ui;
+    ui.Initialize();
+    ASSERT_TRUE(publisher.SubmitLatest(ui.BuildCommandBatch(1U))); // the authored state, held in flight
+    ASSERT_TRUE(transport.WaitUntilFirstSend());
+    const std::size_t inFlight = mfd::detail::EstimateCommandWorkUnits(transport.Batches().front());
+    ASSERT_TRUE(publisher.SubmitLatest(MakeUnsentFiller(kCap - inFlight - 2U)));
+
+    ui.Run();
+    ui.Widgets().ToggleAWidget().SetChecked(true);
+    ui.Widgets().ToggleBWidget().SetChecked(true);
+    ui.Widgets().CheckboxWidget().SetChecked(true);
+    EXPECT_TRUE(ui.SubmitLatest(publisher, 2U)) << "the built frame is kept";
+
+    ui.Run();
+    ui.Widgets().SliderWidget().SetValue(5220.0);
+    EXPECT_FALSE(ui.SubmitLatest(publisher, 3U)) << "refused before it is built";
+    transport.Release();
+    publisher.Flush();
+
+    ui.Run();
+    EXPECT_TRUE(ui.SubmitLatest(publisher, 4U)) << publisher.LastError();
+    publisher.Flush();
+    EXPECT_EQ(CountSliderValueWrites(transport.Batches(), 5220.0), 1U) << "the staged widget value is lost";
 }

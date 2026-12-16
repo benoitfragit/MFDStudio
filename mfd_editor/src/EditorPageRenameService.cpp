@@ -4,7 +4,9 @@
  * Repository: https://github.com/benoitfragit/MFDStudio
  */
 #include "EditorPageRenameService.h"
+#include "internal/EditorAssetIdentifier.h"
 #include "internal/EditorFileCommit.h"
+#include "internal/EditorRenameExecution.h"
 
 /**
  * @file
@@ -111,6 +113,13 @@ bool PathExists(const std::filesystem::path& path) noexcept
 
     std::error_code error;
     return std::filesystem::exists(path, error);
+}
+
+/** @brief Tells whether two paths lead to one existing file, through a symbolic link or a hard link. */
+bool LeadToTheSameFile(const std::filesystem::path& lhs, const std::filesystem::path& rhs) noexcept
+{
+    std::error_code error;
+    return std::filesystem::equivalent(lhs, rhs, error) && !error;
 }
 
 bool IsPathInsideRoot(const std::filesystem::path& path, const std::filesystem::path& root)
@@ -428,6 +437,65 @@ void SortCollisions(std::vector<RenamePageCollision>& collisions)
                          std::make_tuple(PathKey(rhs.windowFile), PathKey(rhs.conflictingPageFile), rhs.conflictingPageName);
               });
 }
+
+/** @brief Start of every refusal caused by a difference between the open window and its saved JSON. */
+constexpr const char* kSaveOrReloadBeforePageRename =
+    "Save or reload the current window before renaming this page globally because ";
+
+/** @brief Tells whether the open window lists one page file in the editor. */
+bool IsPageOfTheOpenWindow(const EditorFileLayout& files, const std::filesystem::path& pageFile)
+{
+    return std::any_of(files.pageFiles.begin(),
+                       files.pageFiles.end(),
+                       [&pageFile](const std::filesystem::path& trackedPageFile)
+                       {
+                           return PathsEqual(trackedPageFile, pageFile);
+                       });
+}
+
+/**
+ * @brief Adds the pages that only the saved JSON of the open window still lists and that carry the new name.
+ * @param windowDocument Saved JSON of the open window.
+ * @param windowFile File of the open window.
+ * @param files Page files the open window lists in the editor; those are judged by their name there.
+ * @param newPageName Requested page name.
+ * @param collisions Receives one collision per saved-only page named like the request.
+ * @throws std::runtime_error When such a page exists on disk but its name cannot be read.
+ * @note The rename rewrites the saved window. A page removed from the window in the editor, and not saved
+ * yet, is still listed there: two pages of that file would otherwise end up with the same name.
+ */
+void AppendSavedOnlyPageCollisions(const json& windowDocument,
+                                   const std::filesystem::path& windowFile,
+                                   const EditorFileLayout& files,
+                                   const std::string& newPageName,
+                                   std::vector<RenamePageCollision>& collisions)
+{
+    for (const std::filesystem::path& listedPageFile : ParseWindowPageFiles(windowDocument, windowFile))
+    {
+        const std::filesystem::path savedPageFile = NormalizePath(listedPageFile);
+        // A missing file carries no name; the saved window then needs a Save whatever this rename does.
+        if (IsPageOfTheOpenWindow(files, savedPageFile) || !PathExists(savedPageFile))
+        {
+            continue;
+        }
+
+        std::string savedPageName;
+        try
+        {
+            savedPageName = ExtractPageName(LoadJsonFile(savedPageFile));
+        }
+        catch (const std::exception& exception)
+        {
+            throw std::runtime_error(std::string(kSaveOrReloadBeforePageRename) + "page JSON '" + savedPageFile.string() +
+                                     "', which only the saved window still lists, could not be read: " + exception.what());
+        }
+
+        if (mfd::PageNamesEqual(savedPageName, newPageName))
+        {
+            collisions.push_back(RenamePageCollision {windowFile, savedPageFile, savedPageName});
+        }
+    }
+}
 } // namespace
 
 RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration& loaded,
@@ -457,6 +525,12 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
         {
             throw std::runtime_error("Choose a different page name before applying the global rename.");
         }
+        // Judged as typed, before trimming: a name that Save refuses is never repaired into another one.
+        if (!internal::IsPortableAssetIdentifier(request.newPageName))
+        {
+            throw std::runtime_error(internal::NonPortablePageNameMessage(request.newPageName) +
+                                     internal::PortableAssetIdentifierRule());
+        }
         if (request.pageIndex >= static_cast<int>(files.pageFiles.size()))
         {
             throw std::runtime_error("The selected page does not expose a tracked source JSON file.");
@@ -475,6 +549,12 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
         {
             throw std::runtime_error("Refusing to rename one page JSON outside the protected scanned assets root.");
         }
+        // First, so that a refusal about a window listing another path to this page never advises to list a link.
+        const std::string pageLinkRefusal = internal::DescribeLinkOnAssetPath(plan.pageFile, plan.assetsRoot);
+        if (!pageLinkRefusal.empty())
+        {
+            throw std::runtime_error(pageLinkRefusal);
+        }
 
         const json currentPageDocument = LoadJsonFile(plan.pageFile);
         const std::string savedPageName = ExtractPageName(currentPageDocument);
@@ -492,6 +572,13 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
         {
             if (currentWindowInsideAssetsRoot && PathsEqual(errorEntry.file, currentWindowFile))
             {
+                if (errorEntry.impact == AssetScanErrorImpact::ReferencesMayBeIncomplete)
+                {
+                    // The saved page list of the open window is compared with the editor below.
+                    throw std::runtime_error(std::string(kSaveOrReloadBeforePageRename) +
+                                             "its window file on disk could not be scanned: " +
+                                             errorEntry.file.string() + " (" + errorEntry.message + ")");
+                }
                 continue;
             }
             if (errorEntry.impact == AssetScanErrorImpact::ContentOnly)
@@ -506,9 +593,20 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
                 continue;
             }
 
+            // A scan that was cut short is reported on the scanned root: no file is at fault.
+            if (PathsEqual(errorEntry.file, plan.assetsRoot))
+            {
+                throw std::runtime_error(
+                    "Safe global rename requires a complete scan of the assets root. The scan was cut short, so a "
+                    "window listing this page may be missing from this review. Scan error: " +
+                    errorEntry.file.string() + " (" + errorEntry.message + ")");
+            }
+
             // A file that could not be scanned may be a window wherever it is stored: neither its
             // folder nor its name proves otherwise. Only content that never names this page file does.
-            if (!ScanErrorFileMayMention(errorEntry.file, plan.pageFile.filename().string()))
+            const std::string pageFileName = plan.pageFile.filename().string();
+            const ScanErrorMention mention = ProbeScanErrorFile(errorEntry.file, pageFileName);
+            if (mention == ScanErrorMention::Absent)
             {
                 plan.warnings.push_back(
                     "Skipped one invalid JSON file that does not mention this page file: " +
@@ -518,22 +616,35 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
 
             throw std::runtime_error(
                 "Safe global rename requires valid window JSON files under the scanned assets root. "
-                "Fix this file first because it mentions '" + plan.pageFile.filename().string() +
-                "' and may be a window listing this page. Scan error: " +
+                "Fix this file first because " +
+                std::string(mention == ScanErrorMention::Present ? "it mentions '" : "it could not be checked for a mention of '") +
+                pageFileName + "' and may be a window listing this page. Scan error: " +
                 errorEntry.file.string() + " (" + errorEntry.message + ")");
         }
 
         std::unordered_map<std::string, std::vector<RenamePageReference>> referencesByWindow;
+        bool savedCurrentWindowListsPage = false;
         for (const PageReference& reference : index.pages)
         {
             if (!PathsEqual(reference.pageFile, plan.pageFile))
             {
+                // Windows are rewritten by the path they list: one listing the page through a link would be missed.
+                if (LeadToTheSameFile(reference.pageFile, plan.pageFile))
+                {
+                    throw std::runtime_error(
+                        "Refusing the rename because the window '" + NormalizePath(reference.windowFile).string() +
+                        "' lists this page as '" + NormalizePath(reference.pageFile).string() +
+                        "', another path that leads to the same file. A global rename finds windows by the page "
+                        "path they list, so that window would keep the old name. Make it list '" +
+                        plan.pageFile.string() + "', or remove the link, then try again.");
+                }
                 continue;
             }
 
             const std::filesystem::path windowFile = NormalizePath(reference.windowFile);
             if (currentWindowInsideAssetsRoot && PathsEqual(windowFile, currentWindowFile))
             {
+                savedCurrentWindowListsPage = true;
                 continue;
             }
 
@@ -554,6 +665,15 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
 
             if (currentWindowReferencesPage)
             {
+                // The saved window is rewritten by name. When it does not list this page, its defaultPage
+                // designates another page that merely carries the same name.
+                if (!savedCurrentWindowListsPage)
+                {
+                    throw std::runtime_error(
+                        "Save the current window before renaming this page globally because the window file on disk "
+                        "does not list this page yet: " + currentWindowFile.string());
+                }
+
                 std::vector<RenamePageReference> currentWindowReferences;
                 for (const std::filesystem::path& pageFile : files.pageFiles)
                 {
@@ -623,6 +743,7 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
                         RenamePageCollision {windowFile, conflictingPageFile, currentPage.name});
                 }
 
+                AppendSavedOnlyPageCollisions(windowDocument, windowFile, files, plan.newPageName, plan.collisions);
                 continue;
             }
 
@@ -656,6 +777,12 @@ RenamePagePlan PageRenameService::BuildPlan(const mfd::LoadedWindowConfiguration
             throw std::runtime_error(
                 "Refusing the rename because one referenced window already contains page name '" + plan.newPageName + "'.");
         }
+        // The commit refuses the same links; the review says so before the user confirms.
+        const std::string linkRefusal = internal::DescribeFirstLinkOnAssetPaths(plan.filesToModify, plan.assetsRoot);
+        if (!linkRefusal.empty())
+        {
+            throw std::runtime_error(linkRefusal);
+        }
 
         plan.canExecute = true;
     }
@@ -674,6 +801,19 @@ bool PageRenameService::Execute(const RenamePagePlan& plan,
                                 RenamePageResult* result,
                                 std::string* error,
                                     mfd::AssetFileRevisions* revisions) const
+{
+    return internal::ExecutePageRename(plan, loaded, files, result, error, revisions, {});
+}
+
+namespace internal
+{
+bool ExecutePageRename(const RenamePagePlan& plan,
+                       mfd::LoadedWindowConfiguration& loaded,
+                       EditorFileLayout& files,
+                       RenamePageResult* result,
+                       std::string* error,
+                       mfd::AssetFileRevisions* revisions,
+                       const FileCommitCheckpoint& checkpoint)
 {
     try
     {
@@ -745,11 +885,17 @@ bool PageRenameService::Execute(const RenamePagePlan& plan,
         {
             transactionWrites.push_back({write.file, std::move(write.content), true});
         }
-        internal::CommitAssetFiles(transactionWrites, {}, {}, revisions);
+        // Past this call the files carry the new name: the document follows, cleanup failure or not.
+        const AssetCommitOutcome commit =
+            CommitAssetFilesReportingCleanup(transactionWrites, {}, checkpoint, revisions, plan.assetsRoot);
         renamedPage.name.swap(newName);
         renamedPage.normalizedName.swap(normalizedName);
         if (result != nullptr)
         {
+            if (!commit.cleanupFailures.empty())
+            {
+                preparedResult.warning = IncompleteCleanupMessage(commit);
+            }
             *result = std::move(preparedResult);
         }
 
@@ -769,4 +915,5 @@ bool PageRenameService::Execute(const RenamePagePlan& plan,
         return false;
     }
 }
+} // namespace internal
 } // namespace editor

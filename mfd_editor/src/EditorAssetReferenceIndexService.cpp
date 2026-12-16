@@ -974,58 +974,198 @@ void SortIndex(AssetReferenceIndex& index)
                          std::make_tuple(GenericPathKey(rhs.file), rhs.message);
               });
 }
+
+/** @brief What the walk of an asset tree does with one entry. */
+enum class AssetTreeEntryKind
+{
+    /** @brief A folder: its entries are read. */
+    Folder,
+    /** @brief A `*.json` regular file, or a link to one: listed for parsing, never written through (F03). */
+    JsonFile,
+    /** @brief An entry the scan never reads: another file name, a device, a dangling link not named `*.json`. */
+    Skipped,
+    /** @brief A symbolic link or a junction that leads to a folder: not followed. */
+    FolderLink,
+    /** @brief A link named `*.json` whose target does not exist. */
+    MissingJsonTarget,
+    /** @brief An entry whose type or target cannot be read. */
+    Unknown
+};
+
+/**
+ * @brief Classifies one entry without following it into a folder.
+ * @param error Receives the reason of an `Unknown` result.
+ */
+AssetTreeEntryKind ClassifyAssetTreeEntry(const std::filesystem::directory_entry& entry, std::error_code& error)
+{
+    const std::filesystem::file_status entryStatus = entry.symlink_status(error);
+    if (error)
+    {
+        return AssetTreeEntryKind::Unknown;
+    }
+    if (entryStatus.type() == std::filesystem::file_type::directory)
+    {
+        return AssetTreeEntryKind::Folder;
+    }
+
+    const bool jsonName = HasJsonExtension(entry.path());
+    if (entryStatus.type() == std::filesystem::file_type::regular)
+    {
+        return jsonName ? AssetTreeEntryKind::JsonFile : AssetTreeEntryKind::Skipped;
+    }
+
+    // A symbolic link, a Windows junction or a special file: what it leads to decides.
+    const std::filesystem::file_status targetStatus = entry.status(error);
+    if (targetStatus.type() == std::filesystem::file_type::not_found)
+    {
+        error.clear();
+        return jsonName ? AssetTreeEntryKind::MissingJsonTarget : AssetTreeEntryKind::Skipped;
+    }
+    if (error)
+    {
+        return AssetTreeEntryKind::Unknown;
+    }
+    if (std::filesystem::is_directory(targetStatus))
+    {
+        return AssetTreeEntryKind::FolderLink;
+    }
+
+    return jsonName && std::filesystem::is_regular_file(targetStatus) ? AssetTreeEntryKind::JsonFile
+                                                                     : AssetTreeEntryKind::Skipped;
+}
+
+/** @brief Records one part of the tree that the walk did not read. */
+void AddWalkError(internal::AssetTreeJsonListing& listing, const std::filesystem::path& file, std::string message)
+{
+    listing.errors.push_back(AssetScanError {file, std::move(message), AssetScanErrorImpact::ReferencesMayBeIncomplete});
+}
+
+/** @brief Scan error text for a `*.json` link whose target does not exist; names the target when it can be read. */
+std::string MissingLinkTargetMessage(const std::filesystem::path& link)
+{
+    std::error_code error;
+    const std::filesystem::path target = std::filesystem::read_symlink(link, error);
+    const std::string namedTarget = error ? std::string() : " '" + target.string() + "'";
+    return "Symbolic link to a missing target" + namedTarget +
+           ": the file it names cannot be read, so it may be a window, a page or a template. Restore the target "
+           "or remove the link";
+}
+
+/** @brief Scan error text for a folder that could not be read in full. */
+std::string FolderReadFailureMessage(const std::filesystem::path& folder,
+                                     const std::filesystem::path& root,
+                                     const bool nothingRead,
+                                     const std::error_code& error)
+{
+    if (nothingRead && folder == root)
+    {
+        return "Unable to enumerate asset root: " + error.message();
+    }
+
+    const std::string shownFolder = NormalizePath(folder).string();
+    return nothingRead ? "The folder '" + shownFolder + "' could not be read, so the files in it were not scanned: " +
+                             error.message()
+                       : "The folder '" + shownFolder +
+                             "' could only be read in part, so some of the files in it were not scanned: " +
+                             error.message();
+}
+
+/**
+ * @brief Files one entry read by the walk: a folder to read later, a JSON file, or a part of the tree not read.
+ * @param pendingFolders Folders still to read; a folder entry is appended.
+ */
+void ListAssetTreeEntry(const std::filesystem::directory_entry& entry,
+                        const std::filesystem::path& root,
+                        std::vector<std::filesystem::path>& pendingFolders,
+                        internal::AssetTreeJsonListing& listing)
+{
+    std::error_code error;
+    switch (ClassifyAssetTreeEntry(entry, error))
+    {
+    case AssetTreeEntryKind::Folder:
+        pendingFolders.push_back(entry.path());
+        return;
+    case AssetTreeEntryKind::JsonFile:
+        listing.files.push_back(entry);
+        return;
+    case AssetTreeEntryKind::Skipped:
+        return;
+    case AssetTreeEntryKind::FolderLink:
+        AddWalkError(listing,
+                     root,
+                     "The link '" + NormalizePath(entry.path()).string() +
+                         "' leads to a folder. Links to folders are not followed, so the files behind it were not "
+                         "scanned");
+        return;
+    case AssetTreeEntryKind::MissingJsonTarget:
+        AddWalkError(listing, entry.path(), MissingLinkTargetMessage(entry.path()));
+        return;
+    case AssetTreeEntryKind::Unknown:
+        AddWalkError(listing,
+                     root,
+                     "The entry '" + NormalizePath(entry.path()).string() +
+                         "' could not be examined, so what it holds or leads to was not scanned: " + error.message());
+        return;
+    }
+}
 } // namespace
 
-bool ScanErrorFileMayMention(const std::filesystem::path& file, const std::string_view token)
+ScanErrorMention ProbeScanErrorFile(const std::filesystem::path& file, const std::string_view token)
 {
     // Authored JSON assets are far below this bound; larger files stay "possibly related".
     constexpr std::uintmax_t kMaxProbedBytes = 16U * 1024U * 1024U;
 
     if (token.empty())
     {
-        return true;
+        return ScanErrorMention::Unknown;
     }
 
     std::error_code error;
     if (!std::filesystem::is_regular_file(file, error) || error)
     {
-        return true;
+        return ScanErrorMention::Unknown;
     }
 
     const std::uintmax_t size = std::filesystem::file_size(file, error);
     if (error || size > kMaxProbedBytes)
     {
-        return true;
+        return ScanErrorMention::Unknown;
     }
 
     std::ifstream input(file, std::ios::binary);
     if (!input.is_open())
     {
-        return true;
+        return ScanErrorMention::Unknown;
     }
 
     std::string content(static_cast<std::size_t>(size), '\0');
     input.read(content.data(), static_cast<std::streamsize>(content.size()));
     if (input.gcount() != static_cast<std::streamsize>(content.size()))
     {
-        return true;
+        return ScanErrorMention::Unknown;
     }
 
     std::string searchableText;
     if (!DecodeSearchableJsonText(content, searchableText))
     {
-        return true;
+        return ScanErrorMention::Unknown;
     }
 
     const std::string searchableToken = AsciiLowercase(token);
     if (searchableText.find(searchableToken) != std::string::npos)
     {
-        return true;
+        return ScanErrorMention::Present;
     }
 
     // Letters outside ASCII have case and normalization variants that file systems may treat as
     // equal and that this probe cannot enumerate: only pure ASCII content clears such a token.
-    return HasNonAsciiByte(searchableToken) && HasNonAsciiByte(searchableText);
+    return HasNonAsciiByte(searchableToken) && HasNonAsciiByte(searchableText) ? ScanErrorMention::Unknown
+                                                                               : ScanErrorMention::Absent;
+}
+
+bool ScanErrorFileMayMention(const std::filesystem::path& file, const std::string_view token)
+{
+    return ProbeScanErrorFile(file, token) != ScanErrorMention::Absent;
 }
 
 AssetReferenceIndex AssetReferenceIndexService::BuildIndex(const AssetReferenceIndexRequest& request) const
@@ -1048,8 +1188,80 @@ std::string StoppedScanMessage(const AssetTreeScanBudget& budget)
            " bytes of JSON. Keep the window, its pages and its reticles in a dedicated folder";
 }
 
+AssetTreeFolderRead FileSystemFolderReader::ReadFolder(const std::filesystem::path& folder,
+                                                       const std::size_t maxEntries,
+                                                       std::vector<std::filesystem::directory_entry>& entries) const
+{
+    AssetTreeFolderRead read;
+    std::filesystem::directory_iterator iterator(folder, read.error);
+    const std::filesystem::directory_iterator end;
+    std::size_t appended = 0U;
+    // Ends on the end of the folder, on the first error (the iterator then equals `end`) or at the bound.
+    while (!read.error && iterator != end)
+    {
+        if (appended == maxEntries)
+        {
+            read.truncated = true;
+            break;
+        }
+
+        entries.push_back(*iterator);
+        ++appended;
+        iterator.increment(read.error);
+    }
+
+    return read;
+}
+
+AssetTreeJsonListing ListAssetTreeJsonFiles(const std::filesystem::path& root,
+                                            AssetTreeScanMeter& meter,
+                                            const AssetTreeFolderReader& reader)
+{
+    AssetTreeJsonListing listing;
+    // Links are never followed, so each folder is reached once; the entry budget bounds the walk anyway.
+    std::vector<std::filesystem::path> pendingFolders {root};
+    std::vector<std::filesystem::directory_entry> entries;
+    while (!pendingFolders.empty())
+    {
+        const std::filesystem::path folder = std::move(pendingFolders.back());
+        pendingFolders.pop_back();
+        entries.clear();
+        const AssetTreeFolderRead read = reader.ReadFolder(folder, meter.RemainingEntries(), entries);
+        for (const std::filesystem::directory_entry& entry : entries)
+        {
+            if (!meter.VisitEntry())
+            {
+                // Only a reader that ignores its bound gets here.
+                listing.stopped = true;
+                return listing;
+            }
+            ListAssetTreeEntry(entry, root, pendingFolders, listing);
+        }
+
+        if (read.error)
+        {
+            // The other folders are still read: one failure hides this folder only, and says so.
+            AddWalkError(listing, root, FolderReadFailureMessage(folder, root, entries.empty(), read.error));
+        }
+        if (read.truncated)
+        {
+            listing.stopped = true;
+            return listing;
+        }
+    }
+
+    return listing;
+}
+
 AssetReferenceIndex BuildAssetReferenceIndex(const AssetReferenceIndexRequest& request,
                                              const AssetTreeScanBudget& budget)
+{
+    return BuildAssetReferenceIndex(request, budget, FileSystemFolderReader {});
+}
+
+AssetReferenceIndex BuildAssetReferenceIndex(const AssetReferenceIndexRequest& request,
+                                             const AssetTreeScanBudget& budget,
+                                             const AssetTreeFolderReader& reader)
 {
     AssetReferenceIndex index;
     AssetTreeScanMeter meter(budget);
@@ -1066,79 +1278,24 @@ AssetReferenceIndex BuildAssetReferenceIndex(const AssetReferenceIndexRequest& r
     std::vector<ParsedAssetFile> parsedAssets;
     std::unordered_map<std::string, std::filesystem::path> templateFilesById;
 
-    std::error_code iterationError;
-    std::filesystem::recursive_directory_iterator iterator(
-        assetRoot,
-        std::filesystem::directory_options::skip_permission_denied,
-        iterationError);
-    const std::filesystem::recursive_directory_iterator end;
-
-    if (iterationError)
+    const AssetTreeJsonListing listing = ListAssetTreeJsonFiles(assetRoot, meter, reader);
+    for (const AssetScanError& walkError : listing.errors)
     {
-        AddScanError(index, assetRoot, "Unable to enumerate asset root: " + iterationError.message());
-        return index;
+        AddScanError(index, walkError.file, walkError.message);
     }
 
-    while (iterator != end)
+    bool stoppedByJsonBudget = false;
+    for (const std::filesystem::directory_entry& entry : listing.files)
     {
-        if (!meter.VisitEntry())
-        {
-            // The references found so far are kept; the error tells the callers that some may be missing.
-            AddScanError(index, assetRoot, StoppedScanMessage(budget));
-            break;
-        }
-
-        const std::filesystem::directory_entry entry = *iterator;
         const std::filesystem::path entryPath = NormalizePath(entry.path());
-
-        std::error_code statusError;
-        if (entry.is_directory(statusError))
-        {
-            iterator.increment(iterationError);
-            if (iterationError)
-            {
-                AddScanError(index, assetRoot, "Directory scan failed: " + iterationError.message());
-                iterationError.clear();
-            }
-            continue;
-        }
-
-        if (statusError)
-        {
-            AddScanError(index, entryPath, "Unable to query filesystem entry: " + statusError.message());
-            iterator.increment(iterationError);
-            if (iterationError)
-            {
-                AddScanError(index, assetRoot, "Directory scan failed: " + iterationError.message());
-                iterationError.clear();
-            }
-            continue;
-        }
-
-        if (!entry.is_regular_file(statusError) || statusError || !HasJsonExtension(entryPath))
-        {
-            iterator.increment(iterationError);
-            if (iterationError)
-            {
-                AddScanError(index, assetRoot, "Directory scan failed: " + iterationError.message());
-                iterationError.clear();
-            }
-            continue;
-        }
-
         const JsonScanVerdict verdict = AdmitJsonFile(entry, entryPath, assetRoot, budget, meter, index);
         if (verdict == JsonScanVerdict::StopScan)
         {
+            stoppedByJsonBudget = true;
             break;
         }
         if (verdict == JsonScanVerdict::SkipFile)
         {
-            iterator.increment(iterationError);
-            if (iterationError)
-            {
-                AddScanError(index, assetRoot, "Directory scan failed: " + iterationError.message());
-                iterationError.clear();
-            }
             continue;
         }
 
@@ -1201,13 +1358,12 @@ AssetReferenceIndex BuildAssetReferenceIndex(const AssetReferenceIndexRequest& r
         {
             AddScanError(index, entryPath, exception.what());
         }
+    }
 
-        iterator.increment(iterationError);
-        if (iterationError)
-        {
-            AddScanError(index, assetRoot, "Directory scan failed: " + iterationError.message());
-            iterationError.clear();
-        }
+    if (listing.stopped && !stoppedByJsonBudget)
+    {
+        // The references found so far are kept; the error tells the callers that some may be missing.
+        AddScanError(index, assetRoot, StoppedScanMessage(budget));
     }
 
     std::unordered_map<std::string, std::string> pageNamesByPath;

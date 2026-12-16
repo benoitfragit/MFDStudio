@@ -17,6 +17,7 @@
 
 #include "internal/application/EditorApplicationInternal.h"
 #include "internal/application/EditorApplicationAuthoringSupport.h"
+#include "internal/EditorRenameExecution.h"
 #include "EditorFileDialogs.h"
 #include "EditorIcons.h"
 #include "EditorTutorialController.h"
@@ -634,7 +635,8 @@ bool EditorApplication::ExecutePageRenamePlan(const editor::RenamePagePlan& plan
         }
     }
     status += ". Regenerate the generated client API if this page is exposed there.";
-    RebuildStatus(status, false);
+    // Applied even when its transaction left files behind: the warning then makes the status an error line.
+    RebuildStatus(editor::internal::DescribeCommittedRename(std::move(status), result.warning), !result.warning.empty());
     InvalidateReticleUsageHighlightCache();
     return true;
 }
@@ -688,7 +690,8 @@ bool EditorApplication::ExecuteReticleRenamePlan(const editor::RenameReticlePlan
         status += " and one template file move";
     }
     status += ". Regenerate the generated client API if this template is exposed there.";
-    RebuildStatus(status, false);
+    // Applied even when its transaction left files behind: the warning then makes the status an error line.
+    RebuildStatus(editor::internal::DescribeCommittedRename(std::move(status), result.warning), !result.warning.empty());
     InvalidateReticleUsageHighlightCache();
     return true;
 }

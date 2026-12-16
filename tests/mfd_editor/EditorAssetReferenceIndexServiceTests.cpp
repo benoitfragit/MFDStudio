@@ -12,12 +12,15 @@
 #include "EditorAssetReferenceIndexService.h"
 #include "internal/EditorAssetTreeScanBudget.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <string>
+#include <system_error>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -444,6 +447,24 @@ TEST(ScanErrorFileMayMentionTests, MissingFileAndEmptyTokenAreReportedAsPossibly
     EXPECT_TRUE(editor::ScanErrorFileMayMention(file, ""));
 }
 
+TEST(ScanErrorFileMayMentionTests, ProbeTellsAProvenMentionFromContentThatCannotBeJudged)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path readableFile = tempDir.Path() / "broken.json";
+    const std::filesystem::path binaryFile = tempDir.Path() / "binary.json";
+    WriteBinaryFile(readableFile, R"json({ "pages": ["../pages/Radar.JSON")json");
+    WriteBinaryFile(binaryFile, std::string("{ \"pages\": [") + std::string(1U, '\0') + "radar.json");
+
+    EXPECT_EQ(editor::ProbeScanErrorFile(readableFile, "radar.json"), editor::ScanErrorMention::Present);
+    EXPECT_EQ(editor::ProbeScanErrorFile(readableFile, "engine.json"), editor::ScanErrorMention::Absent);
+    // Nothing below was found in a file: the name may be there, which a refusal must not state as a fact.
+    EXPECT_EQ(editor::ProbeScanErrorFile(binaryFile, "radar.json"), editor::ScanErrorMention::Unknown);
+    EXPECT_EQ(editor::ProbeScanErrorFile(tempDir.Path(), "radar.json"), editor::ScanErrorMention::Unknown);
+    EXPECT_EQ(editor::ProbeScanErrorFile(tempDir.Path() / "absent.json", "radar.json"),
+              editor::ScanErrorMention::Unknown);
+    EXPECT_EQ(editor::ProbeScanErrorFile(readableFile, ""), editor::ScanErrorMention::Unknown);
+}
+
 TEST(AssetReferenceIndexServiceTests, BuildIndexReportsWindowWhosePageListIsNotAnArray)
 {
     ScopedTempDir tempDir;
@@ -716,4 +737,265 @@ TEST(AssetReferenceIndexServiceTests, TotalJsonBudgetStopsTheScanWithAnIncomplet
     EXPECT_EQ(error->impact, editor::AssetScanErrorImpact::ReferencesMayBeIncomplete);
     EXPECT_EQ(error->message, editor::internal::StoppedScanMessage(budget));
     EXPECT_EQ(index.missingAssets.size(), 2U) << "two pages fit the total budget, the third stops the scan";
+}
+
+// ST-01, ST-02, ST-13: every part of the tree that the walk does not read is reported, and only that.
+
+namespace
+{
+/**
+ * @brief Creates a symbolic link to a folder.
+ * @return `false` when the platform refuses it (Windows without the symbolic link privilege): the caller skips.
+ */
+bool CreateFolderLink(const std::filesystem::path& target, const std::filesystem::path& link)
+{
+    std::error_code error;
+    std::filesystem::create_directory_symlink(target, link, error);
+    return !error;
+}
+
+/**
+ * @brief Creates a symbolic link to a file, which may not exist.
+ * @return `false` when the platform refuses it: the caller skips.
+ */
+bool CreateFileLink(const std::filesystem::path& target, const std::filesystem::path& link)
+{
+    std::error_code error;
+    std::filesystem::create_symlink(target, link, error);
+    return !error;
+}
+
+/** @brief Says whether @p text contains @p part. */
+bool Contains(const std::string& text, const std::string& part)
+{
+    return text.find(part) != std::string::npos;
+}
+} // namespace
+
+TEST(AssetTreeWalkTests, WindowBehindAFolderLinkIsReportedAsNotScanned)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    const std::filesystem::path outsideFolder = tempDir.Path() / "outside";
+    WriteTextFile(assetRoot / "windows" / "current.json", R"({"pages":["../pages/radar.json"]})");
+    WriteTextFile(assetRoot / "pages" / "radar.json", R"({"name":"Radar","staticReticles":[]})");
+    WriteTextFile(outsideFolder / "other.json", R"({"pages":["../assets/pages/radar.json"]})");
+    const std::filesystem::path link = assetRoot / "linked";
+    if (!CreateFolderLink(outsideFolder, link))
+    {
+        GTEST_SKIP() << "symbolic links to folders cannot be created here";
+    }
+
+    const editor::AssetReferenceIndex index = editor::internal::BuildAssetReferenceIndex(
+        editor::AssetReferenceIndexRequest {assetRoot}, editor::internal::AssetTreeScanBudget {});
+
+    const editor::AssetScanError* notScanned = editor::internal::FindStoppedScanError(index, assetRoot);
+    ASSERT_NE(notScanned, nullptr) << "the window behind the link was neither scanned nor reported";
+    EXPECT_TRUE(Contains(notScanned->message, std::filesystem::absolute(link).lexically_normal().string()))
+        << notScanned->message;
+    EXPECT_EQ(index.pages.size(), 1U) << "the link is not followed: only the window inside the tree is indexed";
+}
+
+TEST(AssetTreeWalkTests, FolderLinkToAnAncestorEndsWithoutRevisitingTheTree)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    WriteTextFile(assetRoot / "windows" / "current.json", R"({"pages":["../pages/radar.json"]})");
+    WriteTextFile(assetRoot / "pages" / "radar.json", R"({"name":"Radar","staticReticles":[]})");
+    const std::filesystem::path loop = assetRoot / "windows" / "up";
+    if (!CreateFolderLink(assetRoot, loop))
+    {
+        GTEST_SKIP() << "symbolic links to folders cannot be created here";
+    }
+
+    const editor::AssetReferenceIndex index = editor::internal::BuildAssetReferenceIndex(
+        editor::AssetReferenceIndexRequest {assetRoot}, editor::internal::AssetTreeScanBudget {});
+
+    const editor::AssetScanError* notScanned = editor::internal::FindStoppedScanError(index, assetRoot);
+    ASSERT_NE(notScanned, nullptr) << "the link was skipped without a word";
+    EXPECT_TRUE(Contains(notScanned->message, std::filesystem::absolute(loop).lexically_normal().string()))
+        << notScanned->message;
+    EXPECT_NE(notScanned->message, editor::internal::StoppedScanMessage(editor::internal::AssetTreeScanBudget {}))
+        << "the loop must not be walked until the entry budget runs out";
+    EXPECT_EQ(index.pages.size(), 1U) << "the window is indexed once";
+}
+
+TEST(AssetTreeWalkTests, DanglingJsonLinkIsReportedOnTheLinkWithItsMissingTarget)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = tempDir.Path() / "assets";
+    WriteTextFile(assetRoot / "windows" / "current.json", R"({"pages":["../pages/radar.json"]})");
+    WriteTextFile(assetRoot / "pages" / "radar.json", R"({"name":"Radar","staticReticles":[]})");
+    const std::filesystem::path danglingJson = assetRoot / "windows" / "dangling.json";
+    const std::filesystem::path danglingText = assetRoot / "notes.txt";
+    if (!CreateFileLink("gone.json", danglingJson) || !CreateFileLink("gone.txt", danglingText))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+
+    const editor::AssetReferenceIndex index = editor::internal::BuildAssetReferenceIndex(
+        editor::AssetReferenceIndexRequest {assetRoot}, editor::internal::AssetTreeScanBudget {});
+
+    const editor::AssetScanError* error = FindScanError(index, danglingJson);
+    ASSERT_NE(error, nullptr) << "a JSON name whose file cannot be read may be a window";
+    EXPECT_EQ(error->impact, editor::AssetScanErrorImpact::ReferencesMayBeIncomplete);
+    EXPECT_TRUE(Contains(error->message, "Symbolic link to a missing target 'gone.json'")) << error->message;
+    EXPECT_EQ(FindScanError(index, danglingText), nullptr) << "a name the scan never reads is not an error";
+    EXPECT_EQ(editor::internal::FindStoppedScanError(index, assetRoot), nullptr)
+        << "the walk itself went through the whole tree";
+    EXPECT_EQ(index.errors.size(), 1U);
+}
+
+namespace
+{
+/**
+ * @brief Reads folders from the disk, except the first folder below the root, whose read fails after a given
+ * number of entries.
+ * @note Stands for a folder without read permission or a share that drops during the read, which a test
+ * running as root cannot produce with `chmod`. Failing the first folder read leaves every other folder to be
+ * read after the failure, whatever order the file system lists them in.
+ */
+class FolderReaderFailingOnTheFirstFolder final : public editor::internal::AssetTreeFolderReader
+{
+public:
+    /**
+     * @param root Root of the walk; read from the disk, unless @p failRoot.
+     * @param entriesBeforeFailure Entries returned before the failure.
+     * @param failedFolder Receives the folder whose read failed.
+     * @param failRoot Fails the root itself instead of the first folder below it.
+     */
+    FolderReaderFailingOnTheFirstFolder(const std::filesystem::path& root,
+                                        const std::size_t entriesBeforeFailure,
+                                        std::filesystem::path& failedFolder,
+                                        const bool failRoot = false)
+        : root_(std::filesystem::absolute(root).lexically_normal()),
+          entriesBeforeFailure_(entriesBeforeFailure),
+          failedFolder_(failedFolder),
+          failRoot_(failRoot)
+    {
+    }
+
+    [[nodiscard]] editor::internal::AssetTreeFolderRead ReadFolder(
+        const std::filesystem::path& folder,
+        const std::size_t maxEntries,
+        std::vector<std::filesystem::directory_entry>& entries) const override
+    {
+        const bool isRoot = std::filesystem::absolute(folder).lexically_normal() == root_;
+        if (!failedFolder_.empty() || isRoot != failRoot_)
+        {
+            return disk_.ReadFolder(folder, maxEntries, entries);
+        }
+
+        failedFolder_ = std::filesystem::absolute(folder).lexically_normal();
+        editor::internal::AssetTreeFolderRead read =
+            disk_.ReadFolder(folder, (std::min)(maxEntries, entriesBeforeFailure_), entries);
+        read.truncated = false;
+        read.error = std::make_error_code(std::errc::permission_denied);
+        return read;
+    }
+
+private:
+    editor::internal::FileSystemFolderReader disk_;
+    std::filesystem::path root_;
+    std::size_t entriesBeforeFailure_;
+    std::filesystem::path& failedFolder_;
+    bool failRoot_;
+};
+
+/** @brief Page `radar.json` at the root and three folders holding two windows each that list it. */
+std::filesystem::path WriteThreeWindowFolders(const std::filesystem::path& base)
+{
+    const std::filesystem::path assetRoot = base / "assets";
+    WriteTextFile(assetRoot / "radar.json", R"({"name":"Radar","staticReticles":[]})");
+    for (const char* folder : {"a", "b", "c"})
+    {
+        for (const char* window : {"w1.json", "w2.json"})
+        {
+            WriteTextFile(assetRoot / folder / window, R"({"pages":["../radar.json"]})");
+        }
+    }
+    return assetRoot;
+}
+
+/** @brief Text of the injected read failure. */
+std::string PermissionDeniedText()
+{
+    return std::make_error_code(std::errc::permission_denied).message();
+}
+} // namespace
+
+TEST(AssetTreeWalkTests, FolderThatCannotBeReadMakesTheScanIncompleteAndTheWalkGoesOn)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = WriteThreeWindowFolders(tempDir.Path());
+    std::filesystem::path failedFolder;
+    const FolderReaderFailingOnTheFirstFolder reader(assetRoot, 0U, failedFolder);
+
+    const editor::AssetReferenceIndex index = editor::internal::BuildAssetReferenceIndex(
+        editor::AssetReferenceIndexRequest {assetRoot}, editor::internal::AssetTreeScanBudget {}, reader);
+
+    ASSERT_FALSE(failedFolder.empty()) << "the fixture must fail one folder";
+    const editor::AssetScanError* notScanned = editor::internal::FindStoppedScanError(index, assetRoot);
+    ASSERT_NE(notScanned, nullptr) << "the windows of the unreadable folder were skipped without a word";
+    EXPECT_EQ(notScanned->message,
+              "The folder '" + failedFolder.string() + "' could not be read, so the files in it were not scanned: " +
+                  PermissionDeniedText());
+    EXPECT_EQ(index.pages.size(), 4U) << "the two other folders, read after the failure, are still scanned";
+}
+
+TEST(AssetTreeWalkTests, FolderReadInPartMakesTheScanIncompleteAndKeepsWhatWasRead)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = WriteThreeWindowFolders(tempDir.Path());
+    std::filesystem::path failedFolder;
+    const FolderReaderFailingOnTheFirstFolder reader(assetRoot, 1U, failedFolder);
+
+    const editor::AssetReferenceIndex index = editor::internal::BuildAssetReferenceIndex(
+        editor::AssetReferenceIndexRequest {assetRoot}, editor::internal::AssetTreeScanBudget {}, reader);
+
+    ASSERT_FALSE(failedFolder.empty()) << "the fixture must fail one folder";
+    const editor::AssetScanError* notScanned = editor::internal::FindStoppedScanError(index, assetRoot);
+    ASSERT_NE(notScanned, nullptr) << "an iteration error in the middle of a folder ended its read silently";
+    EXPECT_EQ(notScanned->message,
+              "The folder '" + failedFolder.string() +
+                  "' could only be read in part, so some of the files in it were not scanned: " + PermissionDeniedText());
+    EXPECT_EQ(index.pages.size(), 5U) << "the window read before the failure and the other folders are scanned";
+}
+
+TEST(AssetTreeWalkTests, RootThatCannotBeReadIsAStoppedScan)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = WriteThreeWindowFolders(tempDir.Path());
+    std::filesystem::path failedFolder;
+    const FolderReaderFailingOnTheFirstFolder reader(assetRoot, 0U, failedFolder, true);
+
+    const editor::AssetReferenceIndex index = editor::internal::BuildAssetReferenceIndex(
+        editor::AssetReferenceIndexRequest {assetRoot}, editor::internal::AssetTreeScanBudget {}, reader);
+
+    const editor::AssetScanError* notScanned = editor::internal::FindStoppedScanError(index, assetRoot);
+    ASSERT_NE(notScanned, nullptr);
+    EXPECT_EQ(notScanned->message, "Unable to enumerate asset root: " + PermissionDeniedText());
+    EXPECT_TRUE(index.pages.empty());
+}
+
+TEST(AssetTreeWalkTests, ReaderIsNeverAskedForMoreEntriesThanTheBudgetLeaves)
+{
+    ScopedTempDir tempDir;
+    const std::filesystem::path assetRoot = WriteThreeWindowFolders(tempDir.Path());
+    // 3 folders and 7 files: the walk stops inside the tree, and says so, at every budget below 10.
+    for (std::size_t maxEntries = 0U; maxEntries < 10U; ++maxEntries)
+    {
+        editor::internal::AssetTreeScanMeter meter(editor::internal::AssetTreeScanBudget {maxEntries, 1024U, 1024U});
+        const editor::internal::AssetTreeJsonListing listing =
+            editor::internal::ListAssetTreeJsonFiles(assetRoot, meter, editor::internal::FileSystemFolderReader {});
+        EXPECT_TRUE(listing.stopped) << maxEntries;
+        EXPECT_EQ(meter.RemainingEntries(), 0U) << maxEntries;
+    }
+
+    editor::internal::AssetTreeScanMeter exact(editor::internal::AssetTreeScanBudget {10U, 1024U, 1024U});
+    const editor::internal::AssetTreeJsonListing complete =
+        editor::internal::ListAssetTreeJsonFiles(assetRoot, exact, editor::internal::FileSystemFolderReader {});
+    EXPECT_FALSE(complete.stopped);
+    EXPECT_TRUE(complete.errors.empty());
+    EXPECT_EQ(complete.files.size(), 7U);
 }
