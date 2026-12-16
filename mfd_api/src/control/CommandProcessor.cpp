@@ -21,6 +21,7 @@
 #include "mfd/control/internal/CommandIdentifierHelpers.h"
 #include "mfd/control/internal/CommandTraits.h"
 #include "mfd/control/internal/CommandWorkBudget.h"
+#include "mfd/control/internal/DynamicReticleAlias.h"
 #include "mfd/core/internal/CompositeKey.h"
 #include "mfd/ipc/ExchangeChannel.h"
 #include "mfd/model/Reticle.h"
@@ -75,11 +76,6 @@ bool WouldExceedBudget(const std::size_t current,
                        const std::size_t limit) noexcept
 {
     return increment > limit || current > limit - increment;
-}
-
-std::string MakeRuntimeDynamicReticleAlias(const RuntimeDynamicId runtimeReticleId)
-{
-    return "__runtime_dynamic_" + std::to_string(runtimeReticleId);
 }
 
 /**
@@ -1011,7 +1007,7 @@ bool CommandProcessor::ResolveGeneratedDynamicReticle(DynamicReticleHandle& targ
     {
         if (target.reticleId.empty())
         {
-            target.reticleId = MakeRuntimeDynamicReticleAlias(target.runtimeReticleId);
+            target.reticleId = detail::MakeRuntimeDynamicReticleAlias(target.runtimeReticleId);
         }
 
         return true;
@@ -1225,7 +1221,7 @@ struct CommandProcessor::IdentifierResolver
         {
             if (state.runtimeReticleId != 0 && state.reticleId.empty())
             {
-                state.reticleId = MakeRuntimeDynamicReticleAlias(state.runtimeReticleId);
+                state.reticleId = detail::MakeRuntimeDynamicReticleAlias(state.runtimeReticleId);
             }
 
             if ((state.runtimeReticleId == 0 && state.reticleId.empty()) ||

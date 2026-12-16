@@ -6771,6 +6771,527 @@ TEST(LatestBatchPublisherTests, UnprovableAddressingsNeverMoveAnUpsertPastARemov
     }
 }
 
+namespace
+{
+/**
+ * @brief Where a publisher's batches go: in process, or through a CommandClient with or without
+ * transport map. LatestBatchPublisher(config) and the generated UDP transport use a client without
+ * map, which resolves the page by generated id alone.
+ */
+enum class DeliveryPath
+{
+    InProcess,
+    MappedWire,
+    MaplessWire
+};
+
+const char* DeliveryPathName(const DeliveryPath path)
+{
+    switch (path)
+    {
+    case DeliveryPath::InProcess:
+        return "in process";
+    case DeliveryPath::MappedWire:
+        return "over the wire, client with transport map";
+    case DeliveryPath::MaplessWire:
+        return "over the wire, client without transport map";
+    }
+    return "unknown path";
+}
+
+/** @brief Datagrams a CommandClient sends for @p batch, or nothing when it refuses the batch. */
+std::optional<std::vector<std::string>> TrySerializeThroughCommandClient(const mfd::CommandBatch& batch,
+                                                                         const bool withTransportMap)
+{
+    std::vector<std::string> payloads;
+    std::unique_ptr<mfd::CommandClient> client =
+        withTransportMap ? std::make_unique<mfd::CommandClient>(std::make_unique<RecordingChannel>(payloads),
+                                                                MakeLifecycleTransportMap())
+                         : std::make_unique<mfd::CommandClient>(std::make_unique<RecordingChannel>(payloads));
+    if (!client->SendBatch(batch))
+    {
+        return std::nullopt;
+    }
+    return payloads;
+}
+
+/** @brief Applies @p batch to @p runtime through @p path; false when the client or the runtime refuses it. */
+bool ApplyThroughPath(LifecycleRuntime& runtime, const mfd::CommandBatch& batch, const DeliveryPath path)
+{
+    if (path == DeliveryPath::InProcess)
+    {
+        return runtime.Apply(batch);
+    }
+    const std::optional<std::vector<std::string>> payloads =
+        TrySerializeThroughCommandClient(batch, path == DeliveryPath::MappedWire);
+    if (!payloads.has_value())
+    {
+        return false;
+    }
+    for (const std::string& payload : *payloads)
+    {
+        if (!runtime.ApplyPayload(payload))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * @brief Applies @p warmup then @p frames one by one, and the batches the publisher delivers behind
+ * a held send, through each of @p paths, and compares the dynamic reticles per path.
+ */
+void ExpectSequentialStateThroughPaths(const mfd::CommandBatch& warmup,
+                                       const std::vector<mfd::CommandBatch>& frames,
+                                       const std::vector<DeliveryPath>& paths)
+{
+    std::vector<mfd::CommandBatch> submitted {warmup};
+    submitted.insert(submitted.end(), frames.begin(), frames.end());
+    const std::vector<mfd::CommandBatch> offered = PublishBehindAHeldSend(warmup, frames);
+    for (const DeliveryPath path : paths)
+    {
+        SCOPED_TRACE(DeliveryPathName(path));
+        LifecycleRuntime sequential;
+        for (const mfd::CommandBatch& frame : submitted)
+        {
+            ASSERT_TRUE(ApplyThroughPath(sequential, frame, path)) << "invalid test frames: " << sequential.LastError();
+        }
+        LifecycleRuntime coalesced;
+        for (const mfd::CommandBatch& batch : offered)
+        {
+            EXPECT_TRUE(ApplyThroughPath(coalesced, batch, path)) << "a delivered batch was refused: " << coalesced.LastError();
+        }
+        EXPECT_EQ(coalesced.DynamicReticles(), sequential.DynamicReticles());
+    }
+}
+
+/** @brief Every path a target on a page given by @p pageId can take: none without map lacks a page id. */
+std::vector<DeliveryPath> PathsForPageId(const mfd::TransportId pageId)
+{
+    if (pageId == 0U)
+    {
+        return {DeliveryPath::InProcess, DeliveryPath::MappedWire};
+    }
+    return {DeliveryPath::InProcess, DeliveryPath::MappedWire, DeliveryPath::MaplessWire};
+}
+
+/** @brief A dynamic reticle target of the lifecycle page with a name and a runtime id, as generated clients give. */
+mfd::DynamicReticleHandle FullLifecycleTarget(const mfd::TransportId pageId,
+                                              const std::string& reticleId,
+                                              const mfd::RuntimeDynamicId runtimeReticleId)
+{
+    return mfd::DynamicReticleHandle {kLifecyclePage, reticleId, pageId, runtimeReticleId};
+}
+
+/**
+ * @brief Sets fields whose template default a recreation must restore, none addressed by primitive
+ * name: a client without transport map refuses primitive names.
+ */
+mfd::ReticlePatch MakeHiddenRecolouredPatch()
+{
+    mfd::ReticlePatch patch;
+    patch.visible = false;
+    patch.color = mfd::ColorRgba {255, 0, 0, 255};
+    patch.scale = mfd::Vec2 {3.0f, 3.0f};
+    return patch;
+}
+
+/**
+ * @brief Upsert, upsert, removal and recreation of two addressings @p first and @p second of one
+ * addressing shape, behind a held send, through @p paths. The warmup uses the same shape, so every
+ * key of the unsent batch has one shape.
+ */
+void ExpectOrderOfTwoAddressingsOfOneShape(const mfd::DynamicReticleHandle& first,
+                                           const mfd::DynamicReticleHandle& second,
+                                           const mfd::DynamicReticleHandle& warmupTarget,
+                                           const std::vector<DeliveryPath>& paths)
+{
+    const mfd::CommandBatch warmup =
+        MakeLifecycleBatchOf(MakeLifecycleUpsert(warmupTarget, kBoxTemplate, MakePositionPatch(0.3f)));
+    std::vector<mfd::CommandBatch> frames;
+    frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(first, kTrackTemplate, MakeHiddenRecolouredPatch())));
+    frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(second, kTrackTemplate, MakePositionPatch(0.4f))));
+    frames.push_back(MakeLifecycleBatchOf(mfd::RemoveDynamicReticleCommand {second}));
+    frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(first, kTrackTemplate, MakeMovePatch())));
+    frames.push_back(MakeLifecycleBatch());
+    ExpectSequentialStateThroughPaths(warmup, frames, paths);
+}
+} // namespace
+
+/**
+ * @brief F04 (round 5): two names sharing one runtime id on one page are one reticle over the wire,
+ * where CommandClient sends the runtime id. Upsert of `a`, upsert of `b`, removal of `b`, then
+ * recreation through `a`: the removal stays a barrier between the two upserts of `a`. Every key has
+ * one addressing shape (page, name and runtime id; with and without the page id of generated
+ * clients). In process, and through clients with and without transport map.
+ */
+TEST(LatestBatchPublisherTests, TwoNamesSharingOneRuntimeIdKeepTheirLifecycleOrder)
+{
+    for (const mfd::TransportId pageId : {mfd::TransportId {0U}, kLifecyclePageId})
+    {
+        SCOPED_TRACE(pageId == 0U ? "page by name" : "page by name and generated id");
+        ExpectOrderOfTwoAddressingsOfOneShape(FullLifecycleTarget(pageId, "a", 7U),
+                                              FullLifecycleTarget(pageId, "b", 7U),
+                                              FullLifecycleTarget(pageId, "warm", 900U),
+                                              PathsForPageId(pageId));
+    }
+}
+
+/**
+ * @brief F04 (round 5), the frames of the finding: upsert through `a`, removal through `b`, then
+ * recreation through `a`, both names on one runtime id. Over the wire this is one reticle created,
+ * removed and created again; in process `b` names no reticle, so only the wire paths apply them.
+ */
+TEST(LatestBatchPublisherTests, RemovalThroughAnotherNameOfOneRuntimeIdIsABarrierOverTheWire)
+{
+    for (const mfd::TransportId pageId : {mfd::TransportId {0U}, kLifecyclePageId})
+    {
+        SCOPED_TRACE(pageId == 0U ? "page by name" : "page by name and generated id");
+        std::vector<mfd::CommandBatch> frames;
+        frames.push_back(MakeLifecycleBatchOf(
+            MakeLifecycleUpsert(FullLifecycleTarget(pageId, "a", 7U), kTrackTemplate, MakeHiddenRecolouredPatch())));
+        frames.push_back(MakeLifecycleBatchOf(mfd::RemoveDynamicReticleCommand {FullLifecycleTarget(pageId, "b", 7U)}));
+        frames.push_back(MakeLifecycleBatchOf(
+            MakeLifecycleUpsert(FullLifecycleTarget(pageId, "a", 7U), kTrackTemplate, MakeMovePatch())));
+        frames.push_back(MakeLifecycleBatch());
+        std::vector<DeliveryPath> paths {DeliveryPath::MappedWire};
+        if (pageId != 0U)
+        {
+            paths.push_back(DeliveryPath::MaplessWire);
+        }
+        ExpectSequentialStateThroughPaths(
+            MakeLifecycleBatchOf(MakeLifecycleUpsert(FullLifecycleTarget(pageId, "warm", 900U), kBoxTemplate, {})),
+            frames,
+            paths);
+    }
+}
+
+/**
+ * @brief F04 (round 5): one name with two runtime ids on one page is one reticle in process, where
+ * CommandProcessor resolves the name. Upsert through runtime id 5, upsert and removal through
+ * runtime id 6, then recreation through runtime id 5: the removal stays a barrier. In process, and
+ * through clients with and without transport map.
+ */
+TEST(LatestBatchPublisherTests, OneNameWithTwoRuntimeIdsKeepsItsLifecycleOrder)
+{
+    for (const mfd::TransportId pageId : {mfd::TransportId {0U}, kLifecyclePageId})
+    {
+        SCOPED_TRACE(pageId == 0U ? "page by name" : "page by name and generated id");
+        ExpectOrderOfTwoAddressingsOfOneShape(FullLifecycleTarget(pageId, "a", 5U),
+                                              FullLifecycleTarget(pageId, "a", 6U),
+                                              FullLifecycleTarget(pageId, "warm", 900U),
+                                              PathsForPageId(pageId));
+    }
+}
+
+/**
+ * @brief R5-P1-1: a client without transport map resolves the page by generated id alone and never
+ * checks the page name, so two addressings that differ only by the page name on one page id are one
+ * reticle. Upsert through `Radar`, removal through `Elsewhere` on the same page id and runtime id,
+ * recreation through `Radar`: the removal stays a barrier. Both the shape without reticle name and
+ * the generated shape (here with two names). In process and with a transport map the page name
+ * `Elsewhere` is refused, so only that path applies the frames.
+ */
+TEST(LatestBatchPublisherTests, PageNamesOfOnePageIdAreOnePageWithoutTransportMap)
+{
+    const mfd::DynamicReticleHandle shapes[][2] = {
+        {{kLifecyclePage, {}, kLifecyclePageId, 7U}, {"Elsewhere", {}, kLifecyclePageId, 7U}},
+        {{kLifecyclePage, "a", kLifecyclePageId, 7U}, {"Elsewhere", "b", kLifecyclePageId, 7U}}};
+    for (const auto& addressings : shapes)
+    {
+        SCOPED_TRACE(addressings[0].reticleId.empty() ? "page and runtime id" : "page, name and runtime id");
+        const mfd::DynamicReticleHandle& radar = addressings[0];
+        const mfd::DynamicReticleHandle& elsewhere = addressings[1];
+        mfd::DynamicReticleHandle warm = radar;
+        warm.runtimeReticleId = 900U;
+        if (!warm.reticleId.empty())
+        {
+            warm.reticleId = "warm";
+        }
+        std::vector<mfd::CommandBatch> frames;
+        frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(radar, kTrackTemplate, MakeHiddenRecolouredPatch())));
+        frames.push_back(MakeLifecycleBatchOf(mfd::RemoveDynamicReticleCommand {elsewhere}));
+        frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(radar, kTrackTemplate, MakeMovePatch())));
+        frames.push_back(MakeLifecycleBatch());
+        ExpectSequentialStateThroughPaths(MakeLifecycleBatchOf(MakeLifecycleUpsert(warm, kBoxTemplate, {})),
+                                          frames,
+                                          {DeliveryPath::MaplessWire});
+    }
+}
+
+/**
+ * @brief R5 (review): in process, a name that spells the alias of a runtime id (in any letter case)
+ * is the reticle of that runtime id. Upsert through runtime id 7, removal through the name
+ * `__runtime_dynamic_7` or ` __RUNTIME_DYNAMIC_7`, recreation through runtime id 7: the removal stays
+ * a barrier. Over the wire the name derives another runtime id, so only the in-process path applies
+ * the frames. The alias spelling is CommandProcessor's own (`mfd/control/internal/DynamicReticleAlias.h`).
+ */
+TEST(LatestBatchPublisherTests, RemovalThroughTheAliasNameOfARuntimeIdIsABarrierInProcess)
+{
+    for (const char* aliasName : {"__runtime_dynamic_7", " __RUNTIME_DYNAMIC_7"})
+    {
+        SCOPED_TRACE(aliasName);
+        const mfd::DynamicReticleHandle byRuntimeId = GeneratedLifecycleTarget(7U);
+        std::vector<mfd::CommandBatch> frames;
+        frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(byRuntimeId, kTrackTemplate, MakeHiddenRecolouredPatch())));
+        frames.push_back(MakeLifecycleBatchOf(mfd::RemoveDynamicReticleCommand {NamedLifecycleTarget(aliasName)}));
+        frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(byRuntimeId, kTrackTemplate, MakeMovePatch())));
+        frames.push_back(MakeLifecycleBatch());
+        ExpectSequentialStateThroughPaths(
+            MakeLifecycleBatchOf(MakeLifecycleUpsert(GeneratedLifecycleTarget(900U), kBoxTemplate, {})),
+            frames,
+            {DeliveryPath::InProcess});
+    }
+}
+
+/**
+ * @brief R5 (review): two names whose 63-bit wire ids collide (found by a cycle search) are one
+ * reticle over the wire: CommandClient derives the same runtime id for both. Upsert through one,
+ * removal through the other, recreation through the first: the removal stays a barrier. In process
+ * the second name names no reticle, so only the wire paths apply the frames.
+ */
+TEST(LatestBatchPublisherTests, NamesSharingAWireIdKeepTheirLifecycleOrderOverTheWire)
+{
+    for (const mfd::TransportId pageId : {mfd::TransportId {0U}, kLifecyclePageId})
+    {
+        SCOPED_TRACE(pageId == 0U ? "page by name" : "page by name and generated id");
+        const mfd::DynamicReticleHandle first {kLifecyclePage, "n20xfmy3jga5a", pageId, 0U};
+        const mfd::DynamicReticleHandle second {kLifecyclePage, "igzjejqelsn0c", pageId, 0U};
+        ASSERT_EQ(WireRuntimeIdOf(NamedLifecycleTarget(first.reticleId)), WireRuntimeIdOf(NamedLifecycleTarget(second.reticleId)));
+        std::vector<mfd::CommandBatch> frames;
+        frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(first, kTrackTemplate, MakeHiddenRecolouredPatch())));
+        frames.push_back(MakeLifecycleBatchOf(mfd::RemoveDynamicReticleCommand {second}));
+        frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(first, kTrackTemplate, MakeMovePatch())));
+        frames.push_back(MakeLifecycleBatch());
+        std::vector<DeliveryPath> paths {DeliveryPath::MappedWire};
+        if (pageId != 0U)
+        {
+            paths.push_back(DeliveryPath::MaplessWire);
+        }
+        const mfd::DynamicReticleHandle warm {kLifecyclePage, "warm", pageId, 0U};
+        ExpectSequentialStateThroughPaths(MakeLifecycleBatchOf(MakeLifecycleUpsert(warm, kBoxTemplate, {})), frames, paths);
+    }
+}
+
+/**
+ * @brief R5 (verification): through a mapped client, a name on a page given by id only (no page name
+ * in the waiting frames) gets the wire id derived from the page name of the map. Two colliding names,
+ * one on the page by id only and one on the page by name only, are one reticle. Created through one
+ * spelling, removed through the other, created again: the removal stays a barrier, and the merged
+ * batch is never refused. The same two names both on the page by id only are a documented residual:
+ * without the map, the publisher cannot know the page name they collide under, so it does not
+ * group them (see the handbook, "Generated API").
+ */
+TEST(LatestBatchPublisherTests, NamesCollidingUnderTheMapPageNameKeepTheirLifecycleOrder)
+{
+    const mfd::DynamicReticleHandle byPageId {"", "n20xfmy3jga5a", kLifecyclePageId, 0U};
+    const mfd::DynamicReticleHandle byPageName {kLifecyclePage, "igzjejqelsn0c", 0U, 0U};
+    const std::pair<mfd::DynamicReticleHandle, mfd::DynamicReticleHandle> spellings[] = {{byPageId, byPageName},
+                                                                                         {byPageName, byPageId}};
+    for (const auto& [created, removed] : spellings)
+    {
+        SCOPED_TRACE(created.pageId == 0U ? "created by page name" : "created by page id");
+        std::vector<mfd::CommandBatch> frames;
+        frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(created, kTrackTemplate, MakeHiddenRecolouredPatch())));
+        frames.push_back(MakeLifecycleBatchOf(mfd::RemoveDynamicReticleCommand {removed}));
+        frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(created, kTrackTemplate, MakeMovePatch())));
+        frames.push_back(MakeLifecycleBatch());
+        const mfd::DynamicReticleHandle warm {"", "warm", kLifecyclePageId, 0U};
+        ExpectSequentialStateThroughPaths(MakeLifecycleBatchOf(MakeLifecycleUpsert(warm, kBoxTemplate, {})),
+                                          frames,
+                                          {DeliveryPath::MappedWire});
+    }
+
+    // Both names on the page given by id only: detected when a waiting frame gives the page name
+    // `Radar` (here through another reticle; the held warmup is no waiting frame).
+    const mfd::DynamicReticleHandle otherByPageId {"", "igzjejqelsn0c", kLifecyclePageId, 0U};
+    std::vector<mfd::CommandBatch> frames;
+    frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(NamedLifecycleTarget("x"), kBoxTemplate, {})));
+    frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(byPageId, kTrackTemplate, MakeHiddenRecolouredPatch())));
+    frames.push_back(MakeLifecycleBatchOf(mfd::RemoveDynamicReticleCommand {otherByPageId}));
+    frames.push_back(MakeLifecycleBatchOf(MakeLifecycleUpsert(byPageId, kTrackTemplate, MakeMovePatch())));
+    frames.push_back(MakeLifecycleBatch());
+    ExpectSequentialStateThroughPaths(
+        MakeLifecycleBatchOf(MakeLifecycleUpsert(NamedLifecycleTarget("warm"), kBoxTemplate, {})), frames, {DeliveryPath::MappedWire});
+}
+
+namespace
+{
+/**
+ * @brief One frame moving one reticle on each of @p pageNames pages given by name only, and
+ * @p idOnlyNames reticles on the lifecycle page given by generated id only.
+ */
+mfd::CommandBatch MakePagesByNameAndByIdFrame(const std::size_t pageNames, const std::size_t idOnlyNames, const std::size_t frame)
+{
+    mfd::CommandBatch batch = MakeLifecycleBatch();
+    const float x = 0.001f * static_cast<float>(frame);
+    for (std::size_t page = 0U; page < pageNames; ++page)
+    {
+        const mfd::DynamicReticleHandle target {"page" + std::to_string(page), "k" + std::to_string(page), 0U, 0U};
+        batch.commands.push_back(MakeLifecycleUpsert(target, kTrackTemplate, MakePositionPatch(x)));
+    }
+    for (std::size_t name = 0U; name < idOnlyNames; ++name)
+    {
+        const mfd::DynamicReticleHandle target {"", "u" + std::to_string(name), kLifecyclePageId, 0U};
+        batch.commands.push_back(MakeLifecycleUpsert(target, kTrackTemplate, MakePositionPatch(x)));
+    }
+    return batch;
+}
+} // namespace
+
+/**
+ * @brief R5-V-B: names on a page given by id only (no page name in the waiting frames) are compared
+ * under each page name the frames give, within a budget linear in the reticles that real layouts stay
+ * far below. 10 pages by name and 50 names by page id, 40 frames behind a held send: every reticle
+ * still folds, the waiting frame stays one frame. Past the budget (not reached here) such reticles
+ * keep their submission order and the waiting frame grows until the cap (handbook, "Generated API").
+ */
+TEST(LatestBatchPublisherTests, NamesOnPagesByIdOnlyStillFoldBesideManyPagesByName)
+{
+    for (const std::size_t pageNames : {2U, 10U, 60U})
+    {
+        SCOPED_TRACE(std::to_string(pageNames) + " page names");
+        std::vector<mfd::CommandBatch> frames;
+        for (std::size_t frame = 1U; frame <= 40U; ++frame)
+        {
+            frames.push_back(MakePagesByNameAndByIdFrame(pageNames, 50U, frame));
+        }
+        const std::vector<mfd::CommandBatch> offered =
+            PublishBehindAHeldSend(MakePagesByNameAndByIdFrame(pageNames, 50U, 0U), frames);
+        EXPECT_LE(CountUnitsAfterTheFirstBatch(offered), pageNames + 50U) << "the waiting frame grew with the frames";
+    }
+}
+
+namespace
+{
+/**
+ * @brief Draws lifecycle frames over the addressings of F04: names sharing a runtime id, one name on
+ * two runtime ids, a name spelling the alias of a runtime id, runtime ids and names alone, on pages
+ * spelled by name, by id, by both, and by a page name that disagrees with the id. One value per draw
+ * from the raw `std::mt19937` output: the same frames on every compiler (R4V4-05).
+ */
+class SharedIdentityFrameDraw
+{
+public:
+    explicit SharedIdentityFrameDraw(const std::uint32_t seed) : generator_(seed) {}
+
+    std::size_t Next(const std::size_t bound) { return static_cast<std::size_t>(generator_() % bound); }
+
+    mfd::CommandBatch Frame()
+    {
+        mfd::CommandBatch frame = MakeLifecycleBatch();
+        const std::size_t commandCount = 1U + Next(2U);
+        for (std::size_t command = 0U; command < commandCount; ++command)
+        {
+            frame.commands.push_back(Command());
+        }
+        return frame;
+    }
+
+private:
+    struct PageSpelling
+    {
+        const char* page;
+        mfd::TransportId pageId;
+    };
+    struct Reticle
+    {
+        const char* name;
+        mfd::RuntimeDynamicId runtimeReticleId;
+    };
+
+    mfd::UserCommand Command()
+    {
+        static const PageSpelling kPages[] = {
+            {kLifecyclePage, 0U}, {kLifecyclePage, kLifecyclePageId}, {"", kLifecyclePageId}, {" radar ", kLifecyclePageId},
+            {"Elsewhere", kLifecyclePageId}};
+        static const Reticle kReticles[] = {
+            {"a", 7U}, {"b", 7U}, {"a", 8U}, {"c", 9U}, {"__runtime_dynamic_9", 10U}, {"", 9U}, {"d", 0U}, {"A", 7U}};
+        const PageSpelling page = kPages[Next(std::size(kPages))];
+        const std::size_t kind = Next(5U);
+        if (kind == 4U)
+        {
+            mfd::UpsertDynamicReticlesCommand bulk = MakeLifecycleBulkUpsert(kTrackTemplate);
+            bulk.page = page.page;
+            bulk.pageId = page.pageId;
+            for (std::size_t entry = 0U; entry < 2U; ++entry)
+            {
+                const Reticle reticle = kReticles[Next(std::size(kReticles))];
+                bulk.reticles.push_back(mfd::DynamicReticleState {reticle.name, reticle.runtimeReticleId, Patch()});
+            }
+            return bulk;
+        }
+        const Reticle reticle = kReticles[Next(std::size(kReticles))];
+        const mfd::DynamicReticleHandle target {page.page, reticle.name, page.pageId, reticle.runtimeReticleId};
+        if (kind == 3U)
+        {
+            return mfd::RemoveDynamicReticleCommand {target};
+        }
+        return MakeLifecycleUpsert(target, kTrackTemplate, Patch());
+    }
+
+    mfd::ReticlePatch Patch()
+    {
+        mfd::ReticlePatch patch;
+        const std::size_t step = Next(20U);
+        patch.position = mfd::Vec2 {0.01f * static_cast<float>(step), 0.0f};
+        if (Next(4U) == 0U)
+        {
+            patch.visible = false;
+        }
+        return patch;
+    }
+
+    std::mt19937 generator_;
+};
+} // namespace
+
+/**
+ * @brief R5 (review), property: random lifecycle frames over the addressings of F04 and R5-P1-1,
+ * bulks included. For each path (in process, client with map, client without map), the frames that
+ * path accepts one by one are published behind a held send, and the delivered batches end in the
+ * state of one-by-one execution on that path. Fixed seed and sizes.
+ */
+TEST(LatestBatchPublisherTests, SharedIdentitiesKeepTheLifecycleOrderOnEveryPath)
+{
+    SharedIdentityFrameDraw draw(20261216U);
+    const mfd::CommandBatch warmup =
+        MakeLifecycleBatchOf(MakeLifecycleUpsert(FullLifecycleTarget(kLifecyclePageId, "warm", 900U), kBoxTemplate, {}));
+    std::size_t acceptedFrames = 0U;
+    for (std::size_t caseIndex = 0U; caseIndex < 40U && !testing::Test::HasFailure(); ++caseIndex)
+    {
+        std::vector<mfd::CommandBatch> drawn;
+        for (std::size_t frame = 0U; frame < 14U; ++frame)
+        {
+            drawn.push_back(draw.Frame());
+        }
+        for (const DeliveryPath path : {DeliveryPath::InProcess, DeliveryPath::MappedWire, DeliveryPath::MaplessWire})
+        {
+            SCOPED_TRACE("case " + std::to_string(caseIndex) + ", " + DeliveryPathName(path));
+            LifecycleRuntime sequential;
+            ASSERT_TRUE(ApplyThroughPath(sequential, warmup, path));
+            std::vector<mfd::CommandBatch> accepted;
+            for (const mfd::CommandBatch& frame : drawn)
+            {
+                if (ApplyThroughPath(sequential, frame, path))
+                {
+                    accepted.push_back(frame);
+                }
+            }
+            acceptedFrames += accepted.size();
+            LifecycleRuntime coalesced;
+            for (const mfd::CommandBatch& batch : PublishBehindAHeldSend(warmup, accepted))
+            {
+                EXPECT_TRUE(ApplyThroughPath(coalesced, batch, path)) << "a delivered batch was refused: " << coalesced.LastError();
+            }
+            EXPECT_EQ(coalesced.DynamicReticles(), sequential.DynamicReticles());
+        }
+    }
+    // Each path must accept enough frames for the property to mean something.
+    EXPECT_GT(acceptedFrames, 600U);
+}
+
 /**
  * @brief V2-02: one addressing; the first upsert names its template only, the next ones also give
  * its generated id; the label is written by name, by generated id, then by name. The generated-id

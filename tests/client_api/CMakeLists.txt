@@ -83,6 +83,78 @@ gtest_discover_tests(client_api_tests
     PROPERTIES TIMEOUT 30
     DISCOVERY_TIMEOUT 60)
 
+# The identity analysis of the publisher is internal to mfd_client_api. This target compiles it with
+# its operation counters (MFD_CLIENT_COUNT_IDENTITY_OPERATIONS) and checks it against the pairwise
+# reference; it does not link the library, so the program holds one definition of it.
+add_executable(client_api_identity_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/DynamicTargetIdentityTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/DynamicTargetGroupingReference.cpp
+    ${MFD_ROOT_DIR}/mfd_client_api/src/DynamicTargetIdentity.cpp)
+mfd_configure_test_runtime_output(client_api_identity_tests)
+target_include_directories(client_api_identity_tests
+    PRIVATE
+        ${MFD_ROOT_DIR}/mfd_client_api/src
+        ${MFD_COMMON_API_PUBLIC_INCLUDE_DIR})
+target_compile_definitions(client_api_identity_tests PRIVATE MFD_CLIENT_COUNT_IDENTITY_OPERATIONS)
+mfd_private_library(client_api_identity_tests GTest::gtest_main)
+target_compile_features(client_api_identity_tests PRIVATE cxx_std_17)
+mfd_enable_target_warnings(client_api_identity_tests)
+if(WIN32)
+    add_custom_command(
+        TARGET client_api_identity_tests
+        POST_BUILD
+        COMMAND
+            ${CMAKE_COMMAND}
+            "-DDEST_DIR=$<TARGET_FILE_DIR:client_api_identity_tests>"
+            "-DRUNTIME_DLLS=$<JOIN:$<TARGET_RUNTIME_DLLS:client_api_identity_tests>,$<SEMICOLON>>"
+            -P
+            "${MFD_ROOT_DIR}/cmake/CopyRuntimeDependencies.cmake"
+        VERBATIM)
+endif()
+gtest_discover_tests(client_api_identity_tests
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:client_api_identity_tests>"
+    PROPERTIES TIMEOUT 30
+    DISCOVERY_TIMEOUT 60)
+
+# Measurement of the identity grouping against the pairwise reference (handbook, "Generated API"). It
+# prints figures and is not a behaviour test: the `local` label keeps it out of the `*-ci` presets.
+# Built without the operation counters, as the library is; build in Release to compare.
+add_executable(client_api_identity_benchmark
+    ${CMAKE_CURRENT_SOURCE_DIR}/DynamicTargetIdentityBenchmark.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/DynamicTargetGroupingReference.cpp
+    ${MFD_ROOT_DIR}/mfd_client_api/src/DynamicTargetIdentity.cpp)
+target_include_directories(client_api_identity_benchmark
+    PRIVATE
+        ${MFD_ROOT_DIR}/mfd_client_api/src
+        ${MFD_COMMON_API_PUBLIC_INCLUDE_DIR})
+target_compile_features(client_api_identity_benchmark PRIVATE cxx_std_17)
+mfd_enable_target_warnings(client_api_identity_benchmark)
+add_test(NAME ClientApiIdentityBenchmark COMMAND client_api_identity_benchmark)
+set_tests_properties(ClientApiIdentityBenchmark PROPERTIES LABELS "benchmark;local" TIMEOUT 600 RUN_SERIAL TRUE)
+
+# Measurement of one publisher submission while the worker is busy (handbook, "Generated API"),
+# same convention as the identity benchmark.
+add_executable(client_api_publisher_benchmark
+    ${CMAKE_CURRENT_SOURCE_DIR}/LatestBatchPublisherBenchmark.cpp)
+mfd_configure_test_runtime_output(client_api_publisher_benchmark)
+target_link_libraries(client_api_publisher_benchmark PRIVATE mfd::client)
+target_compile_features(client_api_publisher_benchmark PRIVATE cxx_std_17)
+mfd_enable_target_warnings(client_api_publisher_benchmark)
+if(WIN32)
+    add_custom_command(
+        TARGET client_api_publisher_benchmark
+        POST_BUILD
+        COMMAND
+            ${CMAKE_COMMAND}
+            "-DDEST_DIR=$<TARGET_FILE_DIR:client_api_publisher_benchmark>"
+            "-DRUNTIME_DLLS=$<JOIN:$<TARGET_RUNTIME_DLLS:client_api_publisher_benchmark>,$<SEMICOLON>>"
+            -P
+            "${MFD_ROOT_DIR}/cmake/CopyRuntimeDependencies.cmake"
+        VERBATIM)
+endif()
+add_test(NAME ClientApiPublisherBenchmark COMMAND client_api_publisher_benchmark)
+set_tests_properties(ClientApiPublisherBenchmark PROPERTIES LABELS "benchmark;local" TIMEOUT 600 RUN_SERIAL TRUE)
+
 add_custom_target(client_api_tests_run
     COMMAND $<TARGET_FILE:client_api_tests>
     DEPENDS client_api_tests
