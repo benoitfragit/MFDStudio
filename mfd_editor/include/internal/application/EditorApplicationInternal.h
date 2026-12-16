@@ -22,6 +22,7 @@
 
 #include <imgui.h>
 
+#include "internal/EditorAssetIdentifier.h"
 #include "mfd/io/JsonLoader.h"
 #include "mfd/model/PageDefinition.h"
 
@@ -169,31 +170,8 @@ inline bool ReticleHasFillCapablePrimitive(const mfd::ReticleGroup& reticle) noe
                        });
 }
 
-/**
- * @brief Returns whether one reticle-library id already exists after normalization.
- * @param library Reticle library to inspect.
- * @param id Candidate authored template id.
- * @return `true` when the candidate collides with an existing key or reticle id after normalization.
- */
-inline bool ReticleLibraryIdExistsNormalized(const mfd::ReticleLibrary& library, const std::string_view id) noexcept
-{
-    const std::string normalizedId = mfd::NormalizePageName(id);
-    if (normalizedId.empty())
-    {
-        return false;
-    }
-
-    for (const auto& entry : library)
-    {
-        if (mfd::NormalizePageName(entry.first) == normalizedId ||
-            mfd::NormalizePageName(entry.second.id) == normalizedId)
-        {
-            return true;
-        }
-    }
-
-    return false;
-}
+/** @brief Normalized "is this template id taken" lookup, defined once for the application and the rename service. */
+using editor::internal::ReticleLibraryIdExistsNormalized;
 
 /**
  * @brief Generates one library reticle id that stays unique after normalization.

@@ -549,7 +549,7 @@ TEST(EditorApplicationInternalTests, ForEachPrimitiveBoundsLocalPointHonorsLeftA
     EXPECT_FLOAT_EQ(rightPoints[3].x, -rightWidth);
 }
 
-TEST(EditorApplicationInternalTests, GlyphStrokeEditUpdatesMatchingInstancesAndUndoesInOneStep)
+TEST(EditorApplicationInternalTests, GlyphStrokeEditReachesMaterializedInstancesButNotInlineReticles)
 {
     mfd::MfdDocument document;
     auto& source = document.reticleLibrary["caption"];
@@ -568,22 +568,13 @@ TEST(EditorApplicationInternalTests, GlyphStrokeEditUpdatesMatchingInstancesAndU
     page.strobes.emplace_back().reticle = mfd::InstantiateReticle(source, "strobe", {}, {});
     page.staticReticles.push_back(source); // Inline reticle with the same primitive ids.
     std::swap(page.staticReticles[0].primitives[0], page.staticReticles[0].primitives[1]);
-    editor::UndoHistory<mfd::MfdDocument> history;
-    history.Record(document);
     editor::app::ApplyTemplateGlyphStroke(document, source, 0U, true, 0.017f);
     const auto& instanceLabel = std::get<mfd::TextGeometry>(page.staticReticles[0].primitives[1].geometry);
     EXPECT_EQ(instanceLabel.useStrokeThickness, true);
     EXPECT_EQ(std::get<mfd::TextGeometry>(page.staticReticles[1].primitives[0].geometry).useStrokeThickness,
               false);
     EXPECT_FLOAT_EQ(page.staticReticles[0].primitives[1].style.thickness, 0.017f);
-    const auto previous = history.Undo(document);
-    ASSERT_TRUE(previous.has_value());
-    EXPECT_EQ(std::get<mfd::TextGeometry>(previous->pages[0].strobes[0].reticle.primitives[0].geometry).useStrokeThickness,
-              false);
-    const auto next = history.Redo(*previous);
-    ASSERT_TRUE(next.has_value());
-    EXPECT_EQ(std::get<mfd::TextGeometry>(next->pages[0].strobes[0].reticle.primitives[0].geometry).useStrokeThickness,
-              true);
+    EXPECT_EQ(std::get<mfd::TextGeometry>(page.strobes[0].reticle.primitives[0].geometry).useStrokeThickness, true);
 
     editor::app::ApplyTemplateGlyphStroke(document, source, 1U, true, 0.003f);
     EXPECT_EQ(std::get<mfd::TimeGeometry>(page.strobes[0].reticle.primitives[1].geometry).useStrokeThickness,

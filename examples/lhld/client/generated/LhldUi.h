@@ -2413,6 +2413,9 @@ public:
 private:
     RuntimeFeedbackState feedbackState_ {};
     bool resetPending_ = false;
+    // Set when a submission is refused: the publisher built nothing, so Run() keeps the staged
+    // changes dirty until a submission is accepted and builds them.
+    bool stagedChangesPending_ = false;
     WindowDisplay window_ {};
     RadarMockupPage radar_;
     SmsMockupPage sms_;

@@ -13,13 +13,19 @@
 #include "EditorDocumentSerializer.h"
 #include "EditorPageRenameService.h"
 #include "internal/EditorAssetTreeScanBudget.h"
+#include "internal/EditorRenameExecution.h"
 #include "mfd/io/JsonLoader.h"
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <ostream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -1076,3 +1082,579 @@ TEST(PageRenameServiceTests, JsonAboveTheScanBudgetBlocksTheRenameAndNamesTheFil
               std::string::npos)
         << plan.error;
 }
+
+namespace
+{
+/**
+ * @brief Reads every regular file below one folder, and where every symbolic link below it leads.
+ * @return File contents keyed by path, and link targets keyed by link path followed by " ->": two equal
+ * snapshots prove that nothing was written, created or removed, and that no link became a regular file.
+ * A link to a file is listed twice: as a link, and with the content of the file it leads to.
+ */
+std::map<std::string, std::string> SnapshotTree(const std::filesystem::path& root)
+{
+    std::map<std::string, std::string> snapshot;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::recursive_directory_iterator(root))
+    {
+        if (entry.is_symlink())
+        {
+            snapshot.emplace(entry.path().generic_string() + " ->",
+                             std::filesystem::read_symlink(entry.path()).generic_string());
+        }
+        if (entry.is_regular_file())
+        {
+            snapshot.emplace(entry.path().generic_string(), ReadTextFile(entry.path()));
+        }
+    }
+
+    return snapshot;
+}
+
+/**
+ * @brief An open window saved exactly as it is loaded: pages Main (default) and Other.
+ * @note Each test changes the document only, or the files only, before planning a page rename.
+ */
+class PageRenameOpenDocumentTests : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        assetRoot_ = tempDir_.Path() / "assets";
+        windowFile_ = assetRoot_ / "windows" / "current.json";
+        mainFile_ = assetRoot_ / "pages" / "main.json";
+        otherFile_ = assetRoot_ / "pages" / "other.json";
+        WriteTextFile(windowFile_,
+                      R"json({"reticleLibraryFolder":"../reticles","pages":["../pages/main.json","../pages/other.json"],"defaultPage":"Main"})json");
+        WriteTextFile(mainFile_, R"json({"name":"Main","layers":[{"id":"layer"}],"staticReticles":[]})json");
+        WriteTextFile(otherFile_, R"json({"name":"Other","layers":[{"id":"layer"}],"staticReticles":[]})json");
+        std::filesystem::create_directories(assetRoot_ / "reticles");
+        std::tie(loaded_, files_) = MakeLoadedWindow(windowFile_, {{mainFile_, "Main", true}, {otherFile_, "Other", false}});
+    }
+
+    /** @brief Removes one page from the open window without saving, as "Remove from window" does. */
+    void RemovePageFromTheDocument(const std::size_t pageIndex)
+    {
+        loaded_.document.pages.erase(loaded_.document.pages.begin() + static_cast<std::ptrdiff_t>(pageIndex));
+        files_.pageFiles.erase(files_.pageFiles.begin() + static_cast<std::ptrdiff_t>(pageIndex));
+    }
+
+    [[nodiscard]] editor::RenamePagePlan PlanRename(const int pageIndex, const std::string& newPageName) const
+    {
+        return service_.BuildPlan(loaded_, files_, editor::RenamePageRequest {pageIndex, newPageName, assetRoot_});
+    }
+
+    /**
+     * @brief Plans the rename, expects a refusal and proves that the refused plan cannot write anything.
+     * @return The refused plan.
+     */
+    [[nodiscard]] editor::RenamePagePlan PlanExpectingRefusalWithoutAnyWrite(const int pageIndex,
+                                                                             const std::string& newPageName)
+    {
+        const std::map<std::string, std::string> before = SnapshotTree(assetRoot_);
+        const std::string nameBefore = loaded_.document.pages[static_cast<std::size_t>(pageIndex)].name;
+
+        const editor::RenamePagePlan plan = PlanRename(pageIndex, newPageName);
+        EXPECT_FALSE(plan.canExecute) << "'" << newPageName << "' was accepted";
+        std::string error;
+        EXPECT_FALSE(service_.Execute(plan, loaded_, files_, nullptr, &error));
+
+        EXPECT_EQ(SnapshotTree(assetRoot_), before) << "a refused rename must not write, create or remove a file";
+        EXPECT_EQ(loaded_.document.pages[static_cast<std::size_t>(pageIndex)].name, nameBefore);
+        return plan;
+    }
+
+    /** @brief Path spelling used by the service in its messages. */
+    [[nodiscard]] static std::string Shown(const std::filesystem::path& file)
+    {
+        return std::filesystem::absolute(file).lexically_normal().string();
+    }
+
+    ScopedTempDir tempDir_;
+    std::filesystem::path assetRoot_;
+    std::filesystem::path windowFile_;
+    std::filesystem::path mainFile_;
+    std::filesystem::path otherFile_;
+    mfd::LoadedWindowConfiguration loaded_;
+    editor::EditorFileLayout files_;
+    editor::PageRenameService service_;
+};
+} // namespace
+
+// ED-03: the page list of the open window is compared on disk and in the editor.
+
+TEST_F(PageRenameOpenDocumentTests, PageListedOnlyByTheSavedWindowWithTheNewNameBlocksTheRename)
+{
+    // "Other" is removed from the window in the editor and the window is not saved: on disk it still lists it.
+    RemovePageFromTheDocument(1U);
+
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, "Other");
+
+    EXPECT_EQ(plan.error, "Refusing the rename because one referenced window already contains page name 'Other'.");
+    ASSERT_EQ(plan.collisions.size(), 1U);
+    EXPECT_EQ(plan.collisions.front().windowFile.string(), Shown(windowFile_));
+    EXPECT_EQ(plan.collisions.front().conflictingPageFile.string(), Shown(otherFile_));
+}
+
+TEST_F(PageRenameOpenDocumentTests, SavedWindowThatDoesNotListTheRenamedPageBlocksTheRename)
+{
+    // The editor replaced main.json by a copy with the same page name and the window is not saved. Renaming
+    // the copy would rewrite the saved window's defaultPage, which still designates main.json.
+    const std::filesystem::path copyFile = assetRoot_ / "pages" / "copy.json";
+    WriteTextFile(copyFile, R"json({"name":"Main","layers":[{"id":"layer"}],"staticReticles":[]})json");
+    files_.pageFiles[0] = copyFile;
+
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, "Home");
+
+    EXPECT_EQ(plan.error,
+              "Save the current window before renaming this page globally because the window file on disk does not "
+              "list this page yet: " + Shown(windowFile_));
+    mfd::JsonLoader loader;
+    EXPECT_EQ(loader.LoadWindowConfigurationForAuthoring(windowFile_).document.pages.front().name, "Main")
+        << "the saved window must still load with its own default page";
+}
+
+TEST_F(PageRenameOpenDocumentTests, SavedWindowWhosePageListCannotBeScannedBlocksTheRename)
+{
+    // Another program replaced the page list by an object: what the saved window lists is unknown.
+    WriteTextFile(windowFile_, R"json({"pages":{"first":"../pages/main.json"},"defaultPage":"Main"})json");
+
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, "Home");
+
+    EXPECT_EQ(plan.error,
+              "Save or reload the current window before renaming this page globally because its window file on disk "
+              "could not be scanned: " + Shown(windowFile_) + " (Window pages field must be a JSON array)");
+}
+
+TEST_F(PageRenameOpenDocumentTests, PageListedOnlyByTheSavedWindowThatCannotBeReadBlocksTheRename)
+{
+    RemovePageFromTheDocument(1U);
+    // The page the saved window still lists is truncated: nothing proves it does not carry the new name.
+    WriteTextFile(otherFile_, R"json({"name":"Hom)json");
+
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, "Home");
+
+    EXPECT_EQ(plan.error.find("Save or reload the current window before renaming this page globally because page JSON '" +
+                              Shown(otherFile_) + "', which only the saved window still lists, could not be read: "),
+              0U)
+        << plan.error;
+}
+
+TEST_F(PageRenameOpenDocumentTests, UnsavedPageListChangesAroundTheRenamedPageDoNotBlock)
+{
+    // "Other" removed and a new page added, both unsaved: the saved window still lists main.json, and the
+    // page it lists only on disk does not carry the new name.
+    RemovePageFromTheDocument(1U);
+    AddPage(loaded_, files_, assetRoot_ / "pages" / "draft.json", "Draft", false);
+
+    const editor::RenamePagePlan plan = PlanRename(0, "Home");
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    EXPECT_TRUE(plan.collisions.empty());
+    std::string error;
+    ASSERT_TRUE(service_.Execute(plan, loaded_, files_, nullptr, &error)) << error;
+
+    mfd::JsonLoader loader;
+    const mfd::LoadedWindowConfiguration reloaded = loader.LoadWindowConfigurationForAuthoring(windowFile_);
+    ASSERT_EQ(reloaded.document.pages.size(), 2U);
+    EXPECT_EQ(reloaded.document.pages[0].name, "Home");
+    EXPECT_TRUE(reloaded.document.pages[0].defaultPage);
+    EXPECT_EQ(loaded_.document.pages[0].name, "Home");
+}
+
+TEST_F(PageRenameOpenDocumentTests, UnsavedPageOfTheOpenWindowWithTheNewNameStillCollides)
+{
+    AddPage(loaded_, files_, assetRoot_ / "pages" / "draft.json", "Draft", false);
+
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, "draft");
+
+    EXPECT_EQ(plan.error, "Refusing the rename because one referenced window already contains page name 'draft'.");
+    ASSERT_EQ(plan.collisions.size(), 1U) << "a page listed on disk and in the editor is reported once";
+}
+
+// ED-01, related note: a commit whose cleanup fails is a committed rename, not a failed one.
+
+namespace
+{
+/** @brief Commit fault injection: no backup file can be removed once the transaction is committed. */
+void FailBackupCleanup(const editor::internal::FileCommitPoint point, const std::filesystem::path& path)
+{
+    if (point == editor::internal::FileCommitPoint::Cleanup &&
+        path.filename().string().find(".mfd_backup_") != std::string::npos)
+    {
+        throw std::runtime_error("backup locked");
+    }
+}
+
+/** @brief Commit fault injection: no staged file can be promoted, so the transaction is rolled back. */
+void FailPromotion(const editor::internal::FileCommitPoint point, const std::filesystem::path&)
+{
+    if (point == editor::internal::FileCommitPoint::Promote)
+    {
+        throw std::runtime_error("promotion refused");
+    }
+}
+} // namespace
+
+TEST_F(PageRenameOpenDocumentTests, CleanupFailureAfterTheCommitStillRenamesTheOpenDocument)
+{
+    const editor::RenamePagePlan plan = PlanRename(0, "Home");
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    editor::RenamePageResult result;
+    std::string error = "not cleared";
+    mfd::AssetFileRevisions revisions;
+
+    const bool renamed =
+        editor::internal::ExecutePageRename(plan, loaded_, files_, &result, &error, &revisions, FailBackupCleanup);
+
+    // The files are committed. A reported failure would keep the old name in the document, and the next
+    // Save would write it back over a project whose windows already use the new one.
+    EXPECT_TRUE(renamed) << error;
+    EXPECT_TRUE(error.empty()) << error;
+    EXPECT_EQ(json::parse(ReadTextFile(mainFile_)).at("name").get<std::string>(), "Home");
+    EXPECT_EQ(json::parse(ReadTextFile(windowFile_)).at("defaultPage").get<std::string>(), "Home");
+    EXPECT_EQ(loaded_.document.pages[0].name, "Home");
+    EXPECT_EQ(loaded_.document.pages[0].normalizedName, "home");
+    EXPECT_EQ(result.warning.find("Assets committed, but transaction cleanup was incomplete:"), 0U) << result.warning;
+    EXPECT_NE(result.warning.find("backup locked"), std::string::npos) << result.warning;
+    EXPECT_EQ(result.modifiedFiles.size(), 2U);
+    ASSERT_EQ(revisions.size(), 2U) << "the watcher needs the revisions of the files the rename wrote";
+    EXPECT_EQ(revisions.at(Shown(mainFile_)).fingerprint,
+              mfd::MakeAssetFileRevision(ReadTextFile(mainFile_), {}).fingerprint);
+    EXPECT_EQ(revisions.at(Shown(windowFile_)).fingerprint,
+              mfd::MakeAssetFileRevision(ReadTextFile(windowFile_), {}).fingerprint);
+}
+
+TEST_F(PageRenameOpenDocumentTests, RolledBackCommitLeavesTheOpenDocumentAndTheFilesUntouched)
+{
+    const editor::RenamePagePlan plan = PlanRename(0, "Home");
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    const std::map<std::string, std::string> before = SnapshotTree(assetRoot_);
+    editor::RenamePageResult result;
+    std::string error;
+    mfd::AssetFileRevisions revisions;
+
+    EXPECT_FALSE(editor::internal::ExecutePageRename(plan, loaded_, files_, &result, &error, &revisions, FailPromotion));
+
+    EXPECT_NE(error.find("promotion refused"), std::string::npos) << error;
+    EXPECT_EQ(SnapshotTree(assetRoot_), before);
+    EXPECT_EQ(loaded_.document.pages[0].name, "Main");
+    EXPECT_TRUE(revisions.empty());
+    EXPECT_TRUE(result.warning.empty());
+}
+
+TEST(GlobalRenameStatusTests, CommittedRenameReportsLeftoverTransactionFilesAfterItsSummary)
+{
+    EXPECT_EQ(editor::internal::DescribeCommittedRename("Page 'Main' renamed to 'Home'.", {}),
+              "Page 'Main' renamed to 'Home'.");
+    EXPECT_EQ(editor::internal::DescribeCommittedRename("Page 'Main' renamed to 'Home'.", "Assets committed, but X"),
+              "Page 'Main' renamed to 'Home'. Warning: Assets committed, but X");
+}
+
+// A scan error refusal says what is known: a file that names the page, a file that could not be checked,
+// or a scan that was cut short.
+
+namespace
+{
+/**
+ * @brief Creates JSON files that exhaust the total JSON budget of one scan, without writing their bytes.
+ * @note Each file is admitted alone (it has the per-file budget size); together they exceed the total
+ * budget, so the scan stops on the scanned root whatever the enumeration order.
+ */
+void CreateJsonFilesExceedingTheScanBudget(const std::filesystem::path& folder)
+{
+    const std::uintmax_t fileBytes = editor::internal::kMaxScannedJsonFileBytes;
+    const std::uintmax_t fileCount = editor::internal::kMaxScannedJsonBytes / fileBytes + 1U;
+    for (std::uintmax_t fileIndex = 0U; fileIndex < fileCount; ++fileIndex)
+    {
+        const std::filesystem::path file = folder / ("filler_" + std::to_string(fileIndex) + ".json");
+        WriteTextFile(file, "");
+        std::filesystem::resize_file(file, fileBytes);
+    }
+}
+} // namespace
+
+TEST_F(PageRenameOpenDocumentTests, ScanErrorOnAFileThatCannotBeCheckedDoesNotClaimAMention)
+{
+    // Binary content: the file cannot be decoded, so whether it names the page file is unknown.
+    const std::filesystem::path binaryFile = assetRoot_ / "windows" / "binary.json";
+    WriteTextFile(binaryFile, std::string("{\"pages\":[") + std::string(1U, '\0'));
+
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, "Home");
+
+    EXPECT_EQ(plan.error.find(
+                  "Safe global rename requires valid window JSON files under the scanned assets root. Fix this file "
+                  "first because it could not be checked for a mention of 'main.json' and may be a window listing "
+                  "this page. Scan error: " + Shown(binaryFile) + " ("),
+              0U)
+        << plan.error;
+}
+
+TEST_F(PageRenameOpenDocumentTests, ScanCutShortIsReportedAsAnIncompleteScanNotAsAFileToFix)
+{
+    CreateJsonFilesExceedingTheScanBudget(assetRoot_ / "data");
+
+    const editor::RenamePagePlan plan = PlanRename(0, "Home");
+
+    EXPECT_FALSE(plan.canExecute);
+    EXPECT_EQ(plan.error,
+              "Safe global rename requires a complete scan of the assets root. The scan was cut short, so a window "
+              "listing this page may be missing from this review. Scan error: " + Shown(assetRoot_) + " (" +
+                  editor::internal::StoppedScanMessage(editor::internal::AssetTreeScanBudget {}) + ")");
+}
+
+// ST-02, ST-13: a link that the scan cannot read through refuses the rename and says which link.
+
+namespace
+{
+/** @brief Creates a symbolic link; `false` when the platform refuses it (the caller skips). */
+bool CreateLink(const std::filesystem::path& target, const std::filesystem::path& link, const bool toFolder)
+{
+    std::error_code error;
+    if (toFolder)
+    {
+        std::filesystem::create_directory_symlink(target, link, error);
+    }
+    else
+    {
+        std::filesystem::create_symlink(target, link, error);
+    }
+    return !error;
+}
+} // namespace
+
+TEST_F(PageRenameOpenDocumentTests, WindowReachedOnlyThroughAFolderLinkBlocksTheRename)
+{
+    // The window outside the tree lists the page and names it as default page: a rename must rewrite it.
+    const std::filesystem::path outsideWindow = tempDir_.Path() / "outside" / "other.json";
+    WriteTextFile(outsideWindow, R"json({"pages":["../assets/pages/main.json"],"defaultPage":"Main"})json");
+    const std::filesystem::path link = assetRoot_ / "linked";
+    if (!CreateLink(outsideWindow.parent_path(), link, true))
+    {
+        GTEST_SKIP() << "symbolic links to folders cannot be created here";
+    }
+    const std::string outsideBefore = ReadTextFile(outsideWindow);
+
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, "Home");
+
+    EXPECT_EQ(plan.error.find("Safe global rename requires a complete scan of the assets root. The scan was cut "
+                              "short, so a window listing this page may be missing from this review. Scan error: " +
+                              Shown(assetRoot_) + " ("),
+              0U)
+        << plan.error;
+    EXPECT_NE(plan.error.find(Shown(link)), std::string::npos) << "the refusal names the link: " << plan.error;
+    EXPECT_EQ(ReadTextFile(outsideWindow), outsideBefore);
+}
+
+TEST_F(PageRenameOpenDocumentTests, DanglingJsonLinkBlocksTheRenameWithItsTrueReason)
+{
+    const std::filesystem::path danglingLink = assetRoot_ / "windows" / "dangling.json";
+    if (!CreateLink("gone.json", danglingLink, false))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, "Home");
+
+    EXPECT_EQ(plan.error.find(
+                  "Safe global rename requires valid window JSON files under the scanned assets root. Fix this file "
+                  "first because it could not be checked for a mention of 'main.json' and may be a window listing "
+                  "this page. Scan error: " + Shown(danglingLink) + " (Symbolic link to a missing target 'gone.json'"),
+              0U)
+        << plan.error;
+}
+
+TEST_F(PageRenameOpenDocumentTests, DanglingLinkThatIsNotJsonDoesNotBlockTheRename)
+{
+    if (!CreateLink("gone.txt", assetRoot_ / "notes.txt", false))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+
+    const editor::RenamePagePlan plan = PlanRename(0, "Home");
+
+    EXPECT_TRUE(plan.canExecute) << "the scan never reads such a name, so it hides nothing: " << plan.error;
+}
+
+// F03 (PR #161): a rename that would write through a link is refused by its review, which names the link
+// and where it leads. Replacing the link with a regular file would leave the file it leads to unchanged.
+
+namespace
+{
+/** @brief Tells whether @p path is still a symbolic link that leads to @p target. */
+bool IsLinkTo(const std::filesystem::path& path, const std::filesystem::path& target)
+{
+    std::error_code error;
+    return std::filesystem::is_symlink(std::filesystem::symlink_status(path, error)) &&
+           std::filesystem::read_symlink(path, error) == target && !error;
+}
+} // namespace
+
+TEST_F(PageRenameOpenDocumentTests, WindowToRewriteThroughALinkLeadingOutsideTheRootBlocksTheReview)
+{
+    // The window names the page as its default page: the rename must rewrite it, and it is a link.
+    const std::filesystem::path outsideWindow = tempDir_.Path() / "outside" / "other.json";
+    WriteTextFile(outsideWindow, R"json({"pages":["../pages/main.json"],"defaultPage":"Main"})json");
+    const std::filesystem::path link = assetRoot_ / "windows" / "other.json";
+    if (!CreateLink(outsideWindow, link, false))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+    const std::string outsideBefore = ReadTextFile(outsideWindow);
+
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, "Home");
+
+    EXPECT_NE(plan.error.find("'" + Shown(link) + "' is a symbolic link to '" + outsideWindow.string() + "'"),
+              std::string::npos)
+        << plan.error;
+    EXPECT_TRUE(IsLinkTo(link, outsideWindow));
+    EXPECT_EQ(ReadTextFile(outsideWindow), outsideBefore);
+}
+
+TEST_F(PageRenameOpenDocumentTests, PageFileThatIsALinkToAnotherFileOfTheTreeBlocksTheReview)
+{
+    // Two paths of the tree lead to one page: the open window lists the link, the scan also reads the target.
+    const std::filesystem::path sharedPage = assetRoot_ / "shared" / "main.json";
+    WriteTextFile(sharedPage, ReadTextFile(mainFile_));
+    std::filesystem::remove(mainFile_);
+    if (!CreateLink("../shared/main.json", mainFile_, false))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+    // Another window lists the target: the refusal is about the link, and never advises to list it.
+    WriteTextFile(assetRoot_ / "windows" / "second.json",
+                  R"json({"pages":["../shared/main.json"],"defaultPage":"Main"})json");
+
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, "Home");
+
+    EXPECT_EQ(plan.error.find("'" + Shown(mainFile_) + "' is a symbolic link to '" + Shown(sharedPage) + "'"), 0U)
+        << plan.error;
+    EXPECT_TRUE(IsLinkTo(mainFile_, "../shared/main.json"));
+}
+
+TEST_F(PageRenameOpenDocumentTests, WindowListingThePageThroughALinkBlocksTheReview)
+{
+    // The second window reaches the renamed page through a link: a rename by path would not rewrite it.
+    const std::filesystem::path alias = assetRoot_ / "pages" / "main_alias.json";
+    if (!CreateLink("main.json", alias, false))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+    const std::filesystem::path secondWindow = assetRoot_ / "windows" / "second.json";
+    WriteTextFile(secondWindow, R"json({"pages":["../pages/main_alias.json"],"defaultPage":"Main"})json");
+
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, "Home");
+
+    EXPECT_NE(plan.error.find("'" + Shown(secondWindow) + "' lists this page as '" + Shown(alias) + "'"),
+              std::string::npos)
+        << plan.error;
+    EXPECT_TRUE(IsLinkTo(alias, "main.json"));
+}
+
+TEST_F(PageRenameOpenDocumentTests, LinkedWindowThatNeedsNoRewriteIsReadAndKeptThroughARollback)
+{
+    // A link is read like the file it leads to; only a write through it is refused.
+    const std::filesystem::path outsideWindow = tempDir_.Path() / "outside" / "viewer.json";
+    WriteTextFile(outsideWindow,
+                  R"json({"pages":["../pages/main.json","../pages/other.json"],"defaultPage":"Other"})json");
+    const std::filesystem::path link = assetRoot_ / "windows" / "viewer.json";
+    if (!CreateLink(outsideWindow, link, false))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+    const std::string outsideBefore = ReadTextFile(outsideWindow);
+    const std::map<std::string, std::string> before = SnapshotTree(assetRoot_);
+    const editor::RenamePagePlan plan = PlanRename(0, "Home");
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    std::string error;
+
+    EXPECT_FALSE(editor::internal::ExecutePageRename(plan, loaded_, files_, nullptr, &error, nullptr, FailPromotion));
+
+    EXPECT_NE(error.find("promotion refused"), std::string::npos) << error;
+    EXPECT_EQ(SnapshotTree(assetRoot_), before);
+    EXPECT_EQ(loaded_.document.pages[0].name, "Main");
+    EXPECT_TRUE(service_.Execute(plan, loaded_, files_, nullptr, &error)) << error;
+    EXPECT_TRUE(IsLinkTo(link, outsideWindow));
+    EXPECT_EQ(ReadTextFile(outsideWindow), outsideBefore);
+    EXPECT_EQ(json::parse(ReadTextFile(windowFile_)).at("defaultPage").get<std::string>(), "Home");
+}
+
+TEST_F(PageRenameOpenDocumentTests, FolderTurnedIntoALinkAfterTheReviewIsRefusedByTheCommit)
+{
+    const editor::RenamePagePlan plan = PlanRename(0, "Home");
+    ASSERT_TRUE(plan.canExecute) << plan.error;
+    // Between the review and the confirmation, the windows folder moves out of the tree and a link replaces it.
+    const std::filesystem::path movedWindows = tempDir_.Path() / "outside" / "windows";
+    std::filesystem::create_directories(movedWindows.parent_path());
+    std::filesystem::rename(windowFile_.parent_path(), movedWindows);
+    if (!CreateLink(movedWindows, windowFile_.parent_path(), true))
+    {
+        GTEST_SKIP() << "symbolic links to folders cannot be created here";
+    }
+    const std::map<std::string, std::string> before = SnapshotTree(assetRoot_);
+    const std::string movedWindowBefore = ReadTextFile(movedWindows / "current.json");
+    std::string error;
+
+    EXPECT_FALSE(service_.Execute(plan, loaded_, files_, nullptr, &error));
+
+    EXPECT_NE(error.find("The folder '" + Shown(windowFile_.parent_path()) + "' on the path of '" + Shown(windowFile_) +
+                         "' is a symbolic link to '" + movedWindows.string() + "'"),
+              std::string::npos)
+        << error;
+    EXPECT_EQ(SnapshotTree(assetRoot_), before);
+    EXPECT_EQ(ReadTextFile(movedWindows / "current.json"), movedWindowBefore);
+    EXPECT_EQ(loaded_.document.pages[0].name, "Main");
+}
+
+// ED-06: the new name obeys the rule of Save.
+
+namespace
+{
+/** @brief One new page name that a global rename must refuse, with the reason shown to the user. */
+struct RefusedPageName
+{
+    std::string label;
+    std::string newPageName;
+    std::string expectedError;
+};
+
+void PrintTo(const RefusedPageName& refused, std::ostream* stream)
+{
+    *stream << "new page name '" << refused.newPageName << "'";
+}
+
+std::string NonPortablePageNameRefusal(const std::string& newPageName)
+{
+    return "Page name is not a portable asset identifier: " + newPageName +
+           " (it cannot be '.' or '..', contain < > : \" / \\ | ? * or a control character, end with a space or a dot, "
+           "or be a reserved device name such as con, nul, com1 or lpt1)";
+}
+
+class PageRenameRefusedNameTests : public PageRenameOpenDocumentTests,
+                                   public ::testing::WithParamInterface<RefusedPageName>
+{
+};
+
+std::string RefusedPageNameLabel(const ::testing::TestParamInfo<RefusedPageName>& info)
+{
+    return info.param.label;
+}
+} // namespace
+
+TEST_P(PageRenameRefusedNameTests, NameThatSaveWouldRejectIsRefusedWithoutAnyWrite)
+{
+    const editor::RenamePagePlan plan = PlanExpectingRefusalWithoutAnyWrite(0, GetParam().newPageName);
+
+    EXPECT_EQ(plan.error, GetParam().expectedError);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    PortableIdentifier,
+    PageRenameRefusedNameTests,
+    ::testing::Values(
+        RefusedPageName {"Slash", "a/b", NonPortablePageNameRefusal("a/b")},
+        RefusedPageName {"ParentFolderWithBackslash", "..\\x", NonPortablePageNameRefusal("..\\x")},
+        RefusedPageName {"ParentFolderWithSlash", "../x", NonPortablePageNameRefusal("../x")},
+        RefusedPageName {"ReservedDeviceName", "con", NonPortablePageNameRefusal("con")},
+        RefusedPageName {"TrailingDot", "x.", NonPortablePageNameRefusal("x.")},
+        RefusedPageName {"OnlySpaces", "   ", "The new page name cannot be empty."},
+        RefusedPageName {"TrailingSpace", "x ", NonPortablePageNameRefusal("x ")}),
+    RefusedPageNameLabel);

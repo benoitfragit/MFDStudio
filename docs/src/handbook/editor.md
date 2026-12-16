@@ -173,6 +173,43 @@ The page import review (**Import page**) follows the same rules: one scan of the
 source folder per request instead of one per frame, **Rescan**, a new scan when
 the editor window regains focus, and a comparison when you confirm.
 
+A new page name or template id must be a name that Save accepts. It cannot be
+`.` or `..`, contain `< > : " / \ | ? *` or a control character, end with a
+space or a dot, or be a reserved device name such as `con`, `nul`, `com1` or
+`lpt1`. The name is judged as typed: a name that ends with a space is refused,
+not trimmed. With **Rename template JSON file too**, the renamed file always
+stays in the reticle library folder of the window.
+
+A new template id must also be free. The rename is refused when another template
+of the open window already uses it, saved or not, and when a template file under
+the scanned tree already answers to it. A template file without an `id` field is
+known by its file name, exactly as when the window is loaded.
+
+A global rename writes files at once, so the saved files and the open window
+must agree on what it touches. It is refused, with a reason that starts with
+**Save or reload the current window** or **Save the current window**, when:
+
+- a page of the open window still references the renamed template on disk but
+  no longer in the editor (an instance deleted and not saved yet);
+- a page that uses the renamed template in the editor also uses a reticle
+  template or a widget definition that is not saved yet: the rename writes that
+  page from the editor, and the saved window would reference a missing file;
+- the saved JSON of a page of the open window cannot be read and may still
+  reference the renamed template;
+- the saved window file does not list the renamed page yet, or its page list
+  cannot be read;
+- a page that only the saved window still lists (removed in the editor and not
+  saved yet) already carries the new page name, or cannot be read.
+
+Cancel the review, save or reload the window, then open the review again. Other
+unsaved edits do not block a rename. A reticle rename writes the pages of the
+open window that use the template from the editor, so their unsaved edits are
+saved with it; a page rename only changes the name fields of the saved files.
+The check covers the existence of the templates and widget definitions those
+pages use, not their content: save first when such a page depends on an unsaved
+change made inside another template, for example an instance that clips with a
+primitive just added to its template.
+
 Global page and reticle renames scan one asset tree, resolved in this order:
 
 1. the nearest parent folder named `assets`;
@@ -197,8 +234,30 @@ rename, because references could be missing from the review. Keep the window, it
 pages and its reticles in a dedicated folder rather than in a folder shared with
 unrelated files.
 
+The scan never skips a part of the tree in silence. Each of the following is a
+scan error on the scanned root that names the folder or the link, and blocks the
+rename like a bound reached:
+
+- a folder that cannot be opened (no read permission, a share that is not
+  reachable) or whose listing fails part way; the other folders are still
+  scanned, so the review lists everything else it found;
+- a symbolic link or a Windows junction that leads to a folder. Such links are
+  never followed: they may lead out of the project, back into it, or into a
+  folder that other projects share and that a rename would rewrite without
+  scanning those projects. Move the files behind the link into the scanned tree,
+  or remove the link, then rename;
+- an entry whose type or link target cannot be read.
+
+A link named `*.json` whose target does not exist is a scan error on that link
+("Symbolic link to a missing target ..."): the file it names may be a window that
+is only unreachable for now. Restore the target or remove the link. Dangling links
+with any other name are ignored, like every file the scan never reads. A link
+named `*.json` that leads to a file is read like that file, but a rename that
+must rewrite or delete it is refused (see [Symbolic links](#symbolic-links)).
+
 Page import and **Highlight usages** read the same bounded scan and say so when it
-was cut short. Importing a page that uses reticle templates is refused when the
+was cut short, which includes a folder that could not be read and a link to a
+folder. Importing a page that uses reticle templates is refused when the
 scan of its source folder did not reach the end of the tree: the reason shown is
 the scan error and the folder, not a missing template. Put the page and its
 reticles in a dedicated folder and import again. A page that uses no reticle
@@ -209,7 +268,8 @@ reads *No scanned page uses ...* instead of *No page currently uses ...* when it
 found none: pages of other windows may use the template without being listed, so
 do not delete it on that basis.
 
-Apart from the two bounds above, which always block, a scan error blocks the
+Apart from the bounds and the unread folders and links above, which always block,
+a scan error blocks the
 rename only when it can hide a reference to the renamed asset: the file could not
 be read or one of its reference lists is malformed, and its content mentions the
 page file or the template being renamed. Invalid files
@@ -225,6 +285,11 @@ slashes still counts as a mention. A file that cannot be decoded reliably (binar
 or UTF-16 content, a truncated escape) blocks the rename until it is fixed. When
 the renamed file name contains non-ASCII letters, only an invalid file whose
 content is pure ASCII is treated as unrelated.
+
+The refusal states what is known. It quotes the name found in the file ("it
+mentions ..."), or says that the file could not be checked, or, when the scan was
+cut short, that references may be missing from the review; in that last case
+the scanned root is named and no single file has to be fixed.
 
 The **Pages** and **Reticle library** headers show live counts of entries passing
 the current filter, and a line near the filter surfaces pending validation
@@ -498,6 +563,84 @@ secondary restore/removal errors are reported together. A cleanup error after
 all promotions explicitly says **Assets committed** and retains the affected
 transaction paths; it never rolls back a transaction whose backups were already
 partly cleaned. Preserve any reported backup until the document is verified.
+
+For a global rename such a cleanup error is a warning, not a failure: the files
+already carry the new name, so the open window is renamed too, the Undo history
+is cleared and the surveillance takes the written files as its references. The
+status bar shows the usual summary followed by **Warning: Assets committed, but
+transaction cleanup was incomplete** and the files that were left behind. A
+rename whose transaction was rolled back still changes neither the files nor the
+open window. Save reports the same cleanup error as a failed save.
+
+### Symbolic links
+
+The transactional writer never writes or deletes a file through a symbolic link.
+Renaming a staged file over a link replaces the link itself: it becomes a separate
+regular file, and the file it led to keeps its old content. A rollback that
+restores a backup over the link does the same.
+
+Save serializes the window, every page, every reticle template and every widget
+definition of the window, edited or not, but only a file whose bytes change is
+written. A file that already holds exactly the serialized bytes (read through the
+link when it is one) is left as it is, with its modification time: a template
+shared between projects through a link does not block the Save of a window that
+did not change it.
+
+Every file is written where the system opens the path the document names, never
+at another file. A widget definition is written at the path its page names, like
+pages and templates, not at the file a link there leads to. A path such as
+`pages/../widgets/lamp.json` keeps its `..` when `pages` is a link: on Linux and
+macOS, `pages/..` is then the parent of the folder the link leads to, and folding
+the path to `widgets/lamp.json` would name another file. Windows folds `..`
+before it follows links, so there every program, the loader and Save included,
+opens `widgets/lamp.json`, and the link before the `..` is not seen (not verified
+on Windows). A definition that no page uses any more is written at the path it
+was loaded from; the loader keeps that path, link included, when a link lies on
+it. Relative image paths in a definition are written against the folder of the
+file that was read, as the loader reads them, so a definition reached through a
+link that nobody edited keeps its bytes and does not block Save.
+
+Before anything is staged, Save, a global rename and a widget asset write refuse:
+
+- a file to write (whose content changes) or to delete that is a symbolic link,
+  dangling or not. The message names the link and the file it leads to:
+  *'...' is a symbolic link to '...'*. Nothing is written and the open window
+  keeps its unsaved changes: replace the link with the file itself (or remove
+  it), then save again;
+- a folder between the asset root and such a file that is a symbolic link, a
+  junction or any other entry that is not a plain folder. A global rename uses
+  the scanned assets root; Save and **Recover** use the authored asset root of
+  the window (the nearest folder named `assets`, else the parent of its `windows`
+  folder, else the window folder). The root is recognized whatever its spelling
+  (`.`, `..`, a link above it, or its resolved form). The root itself and the
+  folders above it are not checked, so a project opened through a link to its
+  folder still works. A
+  file behind a linked folder that keeps its bytes is not written, so it does not
+  block Save. Save creates a missing folder only once this check has passed.
+
+The rename review shows this refusal before you confirm, with the message of the
+writer, so a reviewed rename is not refused afterwards for a link that was
+already there. A page rename is also refused when a window lists the renamed page
+through another path that leads to the same file, such as a link to the page:
+renames find windows by the page path they list, so that window would keep the
+old name. Replace the link with the file itself, or make the window list the page
+file directly, then rename again. A `*.json` link that the rename does not need
+to rewrite is only read, and stays as it is.
+
+Hard links are not detected when a file is written: the name written gets the new
+content and the other names of the file keep the old one. On Windows, junctions
+and other reparse points are refused as far as the standard library reports them
+as something other than a plain file or folder; this has not been verified on
+Windows. Recovery snapshots are not assets and are not checked.
+
+A widget definition that no page uses any more and that was loaded through a link
+to a folder, with no `..` after that link, is known by its resolved file only.
+It is written there, in place: no link is replaced and no other file is written,
+but the folder link is not reported.
+
+The links are checked once, before the first file is staged. A link that another
+program creates during the few milliseconds of a save or a rename is not detected:
+the editor assumes that no other program writes the project while it saves.
 
 Undo and Redo keep the same history and selection semantics. When their history
 stack is empty, the editor reports that immediately without copying the document.

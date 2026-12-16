@@ -12,10 +12,10 @@ How it is used:
 - A check names the finding that taught it, so the example stays findable.
 - A check that a tool now enforces is removed and replaced by a pointer to the tool.
 
-Finding identifiers refer to the two review passes of pull request #159 (December 2026), to the round-4
-findings of the maintainer on pull requests #159 and #161, and to the reviews of their corrections. The
-review reports are not part of the repository: the [table at the end of this page](#finding-identifiers) says
-in one line what each identifier was.
+Finding identifiers refer to the two review passes of pull request #159 and to its adversarial stress
+pass (December 2026), to the round-4 findings of the maintainer on pull requests #159 and #161, and to
+the reviews of their corrections. The review reports are not part of the repository: the
+[table at the end of this page](#finding-identifiers) says in one line what each identifier was.
 
 ## Control flow and state
 
@@ -39,6 +39,9 @@ in one line what each identifier was.
   `X:\main.json` but not `X:\windows\main.json`.)
 - **`f(x)` and `x` are never two arguments of one call when `f` modifies `x`.** The evaluation order
   is unspecified; use two statements. (found in a test of this pass, by a mutation that stayed green)
+- **Fuzz seeds: one random draw per statement.** Two draws in the arguments of one call, or in one
+  expression, are evaluated in an unspecified order, so a "fixed seed" gives other inputs on MSVC, Clang
+  and GCC and a printed figure cannot be reproduced. Draw into named locals first. (R4V4-05)
 
 ## Numbers and geometry
 
@@ -89,6 +92,45 @@ in one line what each identifier was.
 - **A "blocked until the next event" flag set after a failure checks whether that event already
   happened during the failed operation.** Capture a generation when the work is taken and compare it on
   failure; an unconditional `blocked = true` loses a wake-up that arrived meanwhile. (R4-F02)
+- **A coalescer folds deltas within one lifecycle only.** A removal (or any command that ends an
+  instance) is a barrier: the commands before it and after it address different instances, so
+  "latest wins" across it changes the result. Check both directions: removal then recreation must keep
+  the removal ahead of the recreation, and creation then removal must not leave a removal of an
+  instance the runtime never received (a refused command rolls back its whole batch). Protect the
+  coalescer with a property test that applies the coalesced batches and the submitted frames one by one
+  to a real runtime under random busy, failed and successful sends, and compares the end states. A test
+  that asserts "the earlier command is not sent" is a red flag here. (R4-F01)
+  - The lifecycle key follows the identity the runtime resolves on every path a command may be sent
+    through (in process and over the wire), not the spelling of the command: normalized page and reticle
+    names, a page by name or by id, a reticle by name or by generated runtime id. Where the coalescer
+    cannot prove that two spellings differ, it keeps their order; set-level commands and template
+    identity (name or id) follow the same rule as reticles. (R4C-01, R4F-02, R4F-04)
+  - Every fold rule cites how the runtime resolves the target and is keyed the same way: normalized or
+    exact name (reticle and page names are normalized, container names are exact), a page used or
+    ignored (a static reticle by generated id ignores its page), a name against a generated id. A fold
+    keyed differently from the runtime is unsafe or useless. Each command kind is covered, not only
+    reticles: strobes, page views and updates that address no target need the same growth test.
+    (R4V4-03)
+  - Every part a split delivers is a state the client could see: check what each intermediate part shows
+    (a recreation separated from its removal must not display a "ghost"), not only the end state. (R4C-02)
+  - The property generator mixes addressing forms, letter case, set-level commands, id-only templates and
+    bulks above the split size; a generator that cannot produce the case cannot see the defect. (R4C-03,
+    R4F-04)
+  - "Keep the order when identity is unprovable" must stay bounded: test the mixes that trigger it with
+    thousands of frames during an outage, and bound the delivered command count and the cost of one
+    submission (entries scanned or allocations). The bound is a hard cap with a refusal, never a fold
+    that is exact only below some count: a fold past a bound broke the order it was meant to keep
+    (R4V3-01, R4V3-02, R4V4-01). (R4F-02)
+  - A fold rule added to fix a bound is verified against the runtime's whole-batch refusal: one refused
+    command rolls back every command of the merged batch, unrelated reticles and removals included. Apply
+    the coalesced batches to a real runtime in the test (an end-state oracle), with a send that succeeds,
+    and check that no fold moves an upsert past a removal of another addressing, or moves an id map into
+    an entry whose template carries no generated id. A test whose sends all fail checks sizes only.
+    (R4V4-01, R4V4-02, R4V4-06)
+  - The end-state oracle compares the whole runtime state, not one component: static reticles, every
+    strobe (each selected in turn), containers (each page activated), page views and the window, against
+    a fresh replay of the accepted frames, through the real threaded publisher. An oracle that compares
+    dynamic reticles only cannot see a fold of another command kind. (R4V4-06)
 - **A delta is applied to the state it was computed against.** A patch built as "what differs from
   state A" and applied to a scene that holds state B keeps the values of B wherever A and the wanted
   state agree. Build the delta against what the target holds now, or send the complete state.
@@ -118,6 +160,18 @@ in one line what each identifier was.
 - **A flag "blocked until the next submission" is cleared by every outcome of a submission, not only by
   acceptance.** Test each outcome (accepted, refused, made from a callback) against a persistent failure
   and against a recovery. (R4D-01)
+- **A cap on a queue refuses merges, never a lone item, and never loses committed content.** Check, for
+  each command kind, N accepted and N + 1 refused; that a refusal leaves the queue identical and wakes a
+  blocked retry once; and that an item submitted when nothing is queued is accepted whatever its size
+  (a refusal there can never be retried successfully). Then follow every refusal path back to the
+  caller: when the caller has already committed its "last sent" state (a builder callback that clears
+  dirty flags), a refusal after that commit loses the content for good. Refuse before the commit, or
+  keep the built content. Prove "no loss" through the public client path (generated API), not only
+  through the raw overload. (R4V5-01)
+  - Prove it through the client's documented loop (`ui.Run()`, stage, submit), not only with
+    back-to-back submissions: a per-cycle reset such as `ClearDirty()` drops what a refusal left
+    staged. Cover every handle kind the loop resets (static reticle, strobe, widget, dynamic delta).
+    (R4V6-01)
 - **Applying a test-hygiene rule means applying it to the whole file.** When a rule such as "an
   always-failing transport has a runaway guard" or "a spin wait has an iteration bound" is added, grep the
   existing tests of the file for `return false;` transports and `while`/`wait_for` polls in the same
@@ -164,6 +218,64 @@ in one line what each identifier was.
   caller: each one refuses with the reason given by the scan, or marks its own output as incomplete.
   "Not found" after a scan cut short is not "absent". (V2E-04: page import reported a missing
   template, usage highlight reported an unused one)
+- **A tree walk that feeds a write reports every part of the tree it did not read.** Grep
+  `skip_permission_denied` and every `directory_options`: a skipped folder is a silent truncation. Check
+  what `increment(ec)` does on error (with libstdc++ the iterator becomes the end: the rest of the tree is
+  dropped), and that a failure in one folder neither ends the walk nor goes unreported. Decide explicitly
+  what a link to a folder, a Windows junction and a dangling link do, and write it in the handbook. Test
+  with a folder link, a link loop, a dangling `*.json` link and an unreadable folder; when the test may run
+  as root, where `chmod 000` restricts nothing, inject the failure through a folder-reader seam and keep
+  one run as an unprivileged user (`setpriv --reuid=65534`). (ST-01, ST-02, ST-13)
+- **A write that renames a staged file over its target checks the target with `symlink_status()` first.**
+  `rename()` replaces a symbolic link with the staged file: the link becomes a regular copy, the file it led
+  to keeps the old content, and a rollback that renames the backup back does the same. `is_regular_file()`
+  and `exists()` follow the link and see nothing wrong. Test every write, deletion and rollback path with a
+  link to a file inside and outside the root, a dangling link, a link and its target in one transaction and
+  a folder turned into a link after the review, and compare `read_symlink` and the bytes after each refusal.
+  The review that shows the plan applies the same check as the writer, or the user confirms and then fails.
+  (R4-F03)
+- **A reference matched by path is also matched by file.** Two lexically different paths can lead to one
+  file (a link, a hard link): a rename that finds its referrers with `PathsEqual` misses the ones that go
+  through the other path. Compare with `std::filesystem::equivalent()` before deciding that a reference is
+  unrelated. (R4-F03)
+- **A per-file refusal in a writer is checked against what each caller writes.** Save serializes every
+  file of the window, edited or not: a refusal on one file blocked every Save until unchanged files left
+  the transaction. Compare the bytes first (size, then blocks), and let a skipped file still publish its
+  revision, read from the file as it is. Test a Save that edits another file while the refused one is
+  unchanged, and one that edits it. Grep the callers for paths resolved before the writer
+  (`weakly_canonical`, `canonical`, `relative`): a check made on the named path never sees a link that was
+  already resolved. (R4C-04)
+- **Checks are ordered so that the refusal names the real cause.** `exists()` follows a link, so an
+  existence test placed before the link check answered "already exists" for a link. A check made before
+  staging leaves a window until the promotion: say so where the behaviour is documented. (R4C-05)
+- **A path is never folded lexically before the system resolves it.** `lexically_normal()` folds `link/..`
+  into the folder that holds the link, which is not where the system goes: a write or a link check on the
+  folded path lands on, or examines, another file. Keep `..` in the paths handed to a writer and its checks,
+  key revisions by the resolved folder, and test with a folder link followed by `..` and a different file at
+  the folded path; byte-compare every file of the tree and its links after the operation. (R4F-01)
+- **Every entry point of a writer applies the same checks**: a global rename, Save, **Recover**, and
+  definitions that no page names any more. Where a loader resolved a path (`weakly_canonical`), it keeps the
+  named path wherever a link lies on it, or the writer never sees the link. Each entry point has its own
+  test: a mutant that passes an empty root at one of them must turn a test red. (R4F-05, R4V3-04)
+- **A spelling kept for the writer is not the base of what is serialized.** Relative paths inside a file
+  are written against the folder of the file that was read, as the loader read them; test an unchanged
+  item that holds a relative path and is reached through a link. (R4V3-03)
+- **A prefix test normalizes the root once, where it enters, and accepts every spelling of it**: the
+  lexical root, else the first part of the path that resolves to the resolved root. Test the root and the
+  file spelled with `.`, with `..`, through a link above the root and in resolved form; a check that
+  returns "not under the root" for a spelling skips itself in silence. (R4V3-05)
+- **Path rules that differ by platform are stated per platform, and their tests detect the behaviour.**
+  POSIX follows a link before `..`; Windows folds `..` first. A test that depends on it checks at run
+  time (`equivalent` on the two candidate files) and skips with the reason, instead of failing or
+  passing by accident on the other platform. (R4V3-06)
+- **A walk over leading parts of a path starts from `root_path()`, never from the first element.** On
+  Windows the first element of `C:\a\b` is `C:`, which resolves against the current folder of that drive.
+  Build prefixes from `root_path()` and `relative_path()`, and test the helper on Linux with lexical
+  inputs: no candidate equals the root path or a root name alone. (R4V4-07)
+- **A refusal quotes the cause the scan recorded, not one inferred from where it was recorded.** A
+  scan error on a dangling link read as "this file mentions the page" sent the user looking for a
+  mention that does not exist. (ST-13)
+
 - **A background cost is measured before and after, per cycle and per arm**, with the tree sizes and
   file sizes stated. A "re-read everything" step triggered by every save is reviewed against the
   revisions the caller already holds and the baselines the watcher already holds. (R4-F05, R4E-01)
@@ -237,9 +349,28 @@ in one line what each identifier was.
 - **Tests that the hosted CI excludes are listed in the pull request with where they were run.** The
   `*-ci` test presets exclude the labels `gpu` and `local` and every `CanvasTextRenderTests` case.
   (TD-06)
+- **After a rebase that merges several fixes, run the complete test binaries of every file the merged
+  fixes touch**, not only those of your own change: a test of another fix was left red by a rebase.
+  (R4-F01, R4F-03)
+- **A test that counts attempts or inspects "the last attempt" states the batching rule it relies on.**
+  Derive the expected counts from the production constants (`kMaxAtomicCommandWorkUnits`), and compare
+  the concatenated delivered content with the submitted content, not one attempt with the whole queue.
+  A split or a merge change then shows up as a precise difference and not as "12 vs 5". (R4F-03)
+- **Retries and drains are bounded differently.** "At most one attempt per event" holds for failed
+  sends; a successful partial send legitimately continues until the queue is empty, bounded by its size.
+  Tests and runaway guards allow the drain and still catch a loop. (R4F-03)
+- **A comparison by blocks is tested with a difference after its first block**, and a claim about
+  allocations is measured on the inputs that change it (names of 16 characters or more defeat the short
+  string buffer). (R4F-06)
 - **A test whose transport or resource always fails counts attempts and stops a runaway loop**, and
   every `while` that waits for a state has an iteration bound. A busy-loop or never-reached-state
   mutation must turn the test red, not hang the suite. (R4-F02, R4-F04)
+- **A helper that needs a class's private state is a member or a named friend, never a duck-typed
+  `template<typename ImplType>`.** Grep both spellings, `template <typename` and `template<typename`,
+  on the diff. (R4V6-03)
+- **A test driver that waits on `Flush()` from a helper thread keeps one waiter at a time.** Joining
+  a second waiter while the worker is held in a send blocks until the send's guard expires: the send
+  then fails on its own, the test turns slow and its interleaving changes silently. (R4V4-06)
 
 ## Documentation
 
@@ -252,17 +383,36 @@ in one line what each identifier was.
   or a paragraph elsewhere. Grep the old numbers. (TD-01, R4B-03)
 - **A Doxygen block inserted above an existing declaration is checked for what it now attaches to.**
   (TD-12)
+- **A documented count says what it counts, in the unit of the constant.** "16 changes" against a
+  constant of 16 segments was off by one. Derive the documented figure from the code and test it at the
+  boundary. (R4V3-02)
+- **A claim of exactness lists what it does not cover, and a rationale is checked against every
+  input.** "The end state equals one-by-one execution" must name the orders that are not kept (the
+  creation and draw order of dynamic reticles, a strobe magnet); "everything fits" must hold for every
+  kind a client can send, dynamic instances included. When a change adds a refusal, re-read every
+  "accepted"/"only after" contract and every "submit it again" advice it touches. A bound on kept
+  or merged items counts every producer that can race (concurrent builders), and "accepted once X
+  is delivered" holds only if nothing else can be queued meanwhile. (R4V5-02, R4V6-02)
+- **A verification's findings all get a row here and a check, in the same change.** The proposals of
+  a fix report are applied, or rejected with a reason; a risk recorded without a fix is listed as
+  open. (R4V4-04, R4V5-03)
 - **Every public header added by a change carries `@file`, and every function `@param` and
   `@return`.** (TD-12)
 
 ## Finding identifiers
 
 Prefixes: `RS` runtime and stream, `ED` editor, `AP` API LEVEL 1 pipeline, `TD` tests and documentation
-(first review pass); `V2R` and `V2E` are the second pass, on the corrections of the first. `R4-` marks
-the round-4 findings of the maintainer on pull requests #159 and #161; `R4A-`, `R4B-`, `R4C-`, `R4D-`
-and `R4E-` mark the findings of the independent reviews of the round-4 corrections, one letter per review
-report; `R4V-` marks the findings of the verification of the round-4 fixes, and `R4V2-` those of the
-second verification, of the fixes of the `R4V-` findings.
+(first review pass); `V2R` and `V2E` are the second pass, on the corrections of the first; `ST` is the
+adversarial stress pass that followed. `R4-` marks the round-4 findings of the maintainer on pull
+requests #159 and #161; `R4A-`, `R4B-`, `R4C-`, `R4D-`, `R4E-` and `R4F-` mark the findings of the
+independent reviews of the round-4 corrections, one letter per review report; `R4V-` marks the
+findings of the verification of the round-4 fixes, and `R4V2-` those of the second verification, of
+the fixes of the `R4V-` findings; `R4V3-` marks the findings of the verification of the #161 round-4
+fixes (its `N3` to `N6` are `R4V3-03` to `R4V3-06`); `R4V4-` marks the findings of the final
+verification of #161 (its `V2-01` to `V2-07` are `R4V4-01` to `R4V4-07`); `R4V5-` marks the
+findings of the verification of the unsent-batch cap (its `N3-1` to `N3-3` are `R4V5-01` to
+`R4V5-03`), and `R4V6-` those of its re-verification (its `N4-1` to `N4-3` are `R4V6-01` to
+`R4V6-03`).
 
 | Identifier | Finding |
 | --- | --- |
@@ -298,6 +448,10 @@ second verification, of the fixes of the `R4V-` findings.
 | V2R-03 | The fix for authored text used as ImGui labels was applied to one selector and not to its siblings |
 | V2R-04 | A limit stated in the reference page was missing from the public headers and the tooltips |
 | V2R-05 | This checklist cited identifiers that resolved to nothing, and one check was worded for the first ABI tail only |
+| ST-01 | An unreadable folder was skipped in silence by the asset scan: both global renames ran on a partial tree and left a window naming the old page |
+| ST-02 | A window reached only through a link to a folder was neither scanned nor reported, so a rename on disk was partial |
+| ST-13 | A dangling `*.json` link blocked every page rename with a refusal that did not say it was a dangling link |
+| R4-F01 | The publisher reduced a pending removal followed by an upsert of the same dynamic reticle to the upsert: the removed instance was patched instead of recreated, or refused for another template |
 | R4-F02 | A batch submitted during a failed send stayed pending until a third submission; `Flush()` returned without sending it |
 | R4-F04 | Same as RS-04, fixed in code with a bounded release of the idle retained generation; Windows hardware run pending |
 | R4-F05 | The asset watcher re-hashed up to 512 unchanged files every second and re-read the whole tree after every save |
@@ -329,3 +483,34 @@ second verification, of the fixes of the `R4V-` findings.
 | R4D-03 | No test pinned when the undisplayed stream generation is released first |
 | R4D-04 | Older always-failing publisher tests spun until the ctest timeout under a generation mutant |
 | R4D-05 | Stream status texts promised states that did not hold after Stop |
+| R4-F03 | A global rename wrote through a `*.json` link: the link became a regular copy, the file it led to kept the old name, and a rollback did not restore the link |
+| R4C-01 | The publisher's lifecycle key split one reticle addressed two ways (page name or id, letter case, name or runtime id), and the removal barrier was lost |
+| R4C-02 | The 512-unit split could separate the existence-only upsert from its removal: a removed reticle was displayed for a send interval or more |
+| R4C-03 | The sequential-versus-coalesced property test could not generate R4C-01 or R4C-02 |
+| R4C-04 | After R4-F03, one unchanged linked template blocked every Save, while widget definitions were written at the file their link led to |
+| R4C-05 | A link at the place of a new file was refused as "already exists"; the check-then-rename window was documented only in Doxygen |
+| R4F-01 | Save wrote a widget definition into another file: `pages/../widgets/x.json` was folded lexically while `pages` was a folder link, on every Save of such a window |
+| R4F-02 | One reticle addressed by runtime id on a page addressed by name made the coalescer carry every command: an unbounded queue and a submission cost growing with it |
+| R4F-03 | Three publisher tests of #159 were left red after the rebase on the 512-unit split |
+| R4F-04 | Set-level commands and template identity did not follow the identity rule of R4C-01; the handbook over-claimed sequential equivalence |
+| R4F-05 | A widget definition that no page named any more was written through a link |
+| R4F-06 | R4C-01 to R4C-03 had no check or row here, an allocation claim held for short names only, and the block comparison of R4C-04 was tested on one block |
+| R4V3-01 | Primitive name/id writes on one dynamic reticle were kept as one ordered entry per conflicting upsert: an unbounded queue during an outage, while the documentation claimed a bound whatever the mix |
+| R4V3-02 | Beyond the ordered-segment bound, a removal through an addressing that already held one was dropped: a reticle the client removed stayed displayed; the documented limit was off by one |
+| R4V3-03 | After R4F-05, an unchanged widget definition reached through a file link, with a relative image, blocked every Save: its image path was serialized against the link folder |
+| R4V3-04 | The folder check of Recover had no test: a mutant passing no root survived |
+| R4V3-05 | An asset root or a file spelled with `.` (or through a link above the root) made the folder check skip itself |
+| R4V3-06 | Tests assumed that `..` follows links (POSIX only; Windows folds `..` first), and three publisher tests rely on a 5 s hold that a slow Debug build may exceed |
+| R4V4-01 | Beyond the bound of unprovable addressings, a folded upsert moved past a removal of another addressing: the runtime refused the whole merged batch, and unrelated reticles and removals were lost |
+| R4V4-02 | A fold moved the generated-id maps into an earlier entry whose template carried no generated id: the in-process runtime refused the whole batch |
+| R4V4-03 | Strobe, page view and unaddressed static or container updates grew by one pending entry per frame, while the documentation claimed a bound whatever the number of frames |
+| R4V4-04 | The handbook's remaining limits and this checklist missed findings (R4V3-01, R4V3-02, the R4-F01d proposals), and a timing risk was recorded without a fix |
+| R4V4-05 | A fuzz generator drew several random values inside one call's arguments: the fixed seed gave different frames per compiler |
+| R4V4-06 | The new fuzz test made every send fail and never applied a batch to a runtime, so R4V4-01 and R4V4-02 passed it |
+| R4V4-07 | The resolved-root fallback started its prefixes at `C:` on Windows, which resolves to the current folder of the drive: Save could check folders above the asset root (by reading, unverified on Windows) |
+| R4V5-01 | The unsent-batch cap refused a frame above it even when nothing was unsent; through `SubmitLatest(BatchBuilder)` and the generated API, the builder had already committed the client's last-sent state, so the content was lost for good |
+| R4V5-02 | The new documentation over-claimed: exactness ignored the creation and draw order of dynamic reticles, the cap rationale claimed every target fits, the `BatchBuilder` contract and "submit it again" advice ignored the refusals |
+| R4V5-03 | This checklist lacked the cap and refusal rules, rows R4V3-01 and R4V3-02, checks for R4V4-03 and R4V4-04, and the fix report's proposals |
+| R4V6-01 | Under the documented `ui.Run()` loop, a change staged in a generated frame refused before building was dropped by `Run()`'s `ClearDirty()`: static, strobe, widget values and dynamic deltas never reached the runtime |
+| R4V6-02 | Two statements of the kept-frame contract were inexact: "at most one" kept builder frame (racing builders merge into it) and "accepted once the waiting frame is delivered" (a kept frame or another submission can be unsent then) |
+| R4V6-03 | Four helpers reached the publisher's private state through duck-typed `template<typename ImplType>` functions, which the AGENTS grep (with a space) missed |

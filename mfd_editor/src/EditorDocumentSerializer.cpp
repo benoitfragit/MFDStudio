@@ -4,6 +4,7 @@
  * Repository: https://github.com/benoitfragit/MFDStudio
  */
 #include "EditorDocumentSerializer.h"
+#include "internal/EditorAssetIdentifier.h"
 #include "internal/EditorFileCommit.h"
 
 #include "mfd/apilevel1/ContainerJson.h"
@@ -31,6 +32,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -1501,7 +1503,10 @@ bool IsPathWithinRoot(const std::filesystem::path& candidate, const std::filesys
 
     return !relative.is_absolute() && *relative.begin() != "..";
 }
+} // namespace
 
+namespace internal
+{
 bool IsPortableAssetIdentifier(const std::string_view identifier)
 {
     if (identifier.empty() || identifier == "." || identifier == ".." ||
@@ -1532,6 +1537,25 @@ bool IsPortableAssetIdentifier(const std::string_view identifier)
     return std::find(reservedNames.begin(), reservedNames.end(), stem) == reservedNames.end();
 }
 
+std::string NonPortablePageNameMessage(const std::string_view pageName)
+{
+    return "Page name is not a portable asset identifier: " + std::string(pageName);
+}
+
+std::string NonPortableTemplateIdMessage(const std::string_view templateId)
+{
+    return "Template id is not a portable asset identifier: " + std::string(templateId);
+}
+
+std::string PortableAssetIdentifierRule()
+{
+    return " (it cannot be '.' or '..', contain < > : \" / \\ | ? * or a control character, end with a space or a dot, "
+           "or be a reserved device name such as con, nul, com1 or lpt1)";
+}
+} // namespace internal
+
+namespace
+{
 std::filesystem::path FindAuthoredAssetRoot(const mfd::LoadedWindowConfiguration& loaded)
 {
     std::filesystem::path current = std::filesystem::absolute(loaded.window.sourceFile).parent_path();
@@ -1562,16 +1586,16 @@ void ValidateSaveTargets(const mfd::LoadedWindowConfiguration& loaded,
 {
     for (const mfd::PageDefinition& page : loaded.document.pages)
     {
-        if (!IsPortableAssetIdentifier(page.name))
+        if (!internal::IsPortableAssetIdentifier(page.name))
         {
-            throw std::runtime_error("Page name is not a portable asset identifier: " + page.name);
+            throw std::runtime_error(internal::NonPortablePageNameMessage(page.name));
         }
     }
     for (const auto& entry : loaded.document.reticleLibrary)
     {
-        if (!IsPortableAssetIdentifier(entry.first))
+        if (!internal::IsPortableAssetIdentifier(entry.first))
         {
-            throw std::runtime_error("Template id is not a portable asset identifier: " + entry.first);
+            throw std::runtime_error(internal::NonPortableTemplateIdMessage(entry.first));
         }
     }
 
@@ -1611,10 +1635,15 @@ void ValidateSaveTargets(const mfd::LoadedWindowConfiguration& loaded,
     }
 }
 
+/**
+ * @brief Writes the serialized files of one document as one transaction.
+ * @param assetRoot Authored asset root: every folder between it and a file that changes must be a plain folder.
+ */
 void SaveFilesTransactionally(const std::vector<std::pair<std::filesystem::path, json>>& files,
                               const std::vector<std::filesystem::path>& removedFiles,
-                              const std::map<std::filesystem::path, std::string>& resources = {},
-                              mfd::AssetFileRevisions* revisions = nullptr)
+                              const std::map<std::filesystem::path, std::string>& resources,
+                              mfd::AssetFileRevisions* revisions,
+                              const std::filesystem::path& assetRoot)
 {
     std::vector<internal::AssetFileWrite> writes;
     writes.reserve(files.size());
@@ -1640,15 +1669,22 @@ void SaveFilesTransactionally(const std::vector<std::pair<std::filesystem::path,
         }
         else writes.push_back({resource.first, resource.second, false});
     }
-    // Serialization and path validation finish before any live asset is changed.
+    // Serialization and path validation finish before any live asset is changed. A missing folder is created
+    // only where no link lies on the way: a file in a folder still to create is a new file, so it is written.
     for (const internal::AssetFileWrite& write : writes)
     {
-        if (write.target.has_parent_path())
+        std::error_code error;
+        if (write.target.has_parent_path() && !std::filesystem::exists(write.target.parent_path(), error))
         {
+            const std::string linkRefusal = internal::DescribeLinkOnAssetPath(write.target, assetRoot);
+            if (!linkRefusal.empty())
+            {
+                throw std::runtime_error(linkRefusal);
+            }
             std::filesystem::create_directories(write.target.parent_path());
         }
     }
-    internal::CommitAssetFiles(writes, removedFiles, {}, revisions);
+    internal::CommitAssetFiles(writes, removedFiles, {}, revisions, assetRoot);
 }
 
 std::optional<std::string> TryReadTemplateId(const std::filesystem::path& path)
@@ -1667,6 +1703,21 @@ std::optional<std::string> TryReadTemplateId(const std::filesystem::path& path)
     }
 
     return node.at("id").get<std::string>();
+}
+
+/**
+ * @brief Spelling of a path a page names, for writing.
+ * @param named Absolute path as the page names it, `..` included.
+ * @param resolved The file it resolves to.
+ * @return @p named lexically normalized when that still designates @p resolved; otherwise @p named unchanged,
+ * which a writer opens as the system resolves it.
+ */
+std::filesystem::path PathAsNamed(const std::filesystem::path& named, const std::filesystem::path& resolved)
+{
+    const std::filesystem::path lexical = named.lexically_normal();
+    std::error_code error;
+    const std::filesystem::path lexicalResolved = std::filesystem::weakly_canonical(lexical, error);
+    return !error && lexicalResolved == resolved ? lexical : named;
 }
 
 std::string MakeNormalizedGenericPathKey(const std::filesystem::path& path)
@@ -1717,7 +1768,11 @@ std::vector<std::pair<std::filesystem::path, json>> CollectEditorDocumentFiles(
                           layout.pageFiles[index].parent_path()));
     }
 
-    std::unordered_map<std::string, json> widgetFiles;
+    // Keyed by the resolved file, which identifies a definition; written at the path the page names, like pages
+    // and templates, so that the commit sees a link there instead of writing at the file it leads to. That path
+    // keeps its `..` when folding it would name another file (a folder link before it): the commit then writes
+    // the file the system opens, the one that was loaded, and refuses the linked folder.
+    std::unordered_map<std::string, std::pair<std::filesystem::path, json>> widgetFiles;
     for (std::size_t pageIndex = 0; pageIndex < loaded.document.pages.size(); ++pageIndex)
     {
         for (const auto& widget : loaded.document.pages[pageIndex].widgets)
@@ -1727,8 +1782,10 @@ std::vector<std::pair<std::filesystem::path, json>> CollectEditorDocumentFiles(
             if (path != std::filesystem::weakly_canonical(widget.definition->sourceFile))
                 throw std::runtime_error("Widget definition path does not match its loaded identity: " + widget.id);
             const json definition = mfd::api1::SerializeWidgetDefinition(*widget.definition, SerializeInlineReticle);
-            const auto entry = widgetFiles.emplace(path.generic_string(), definition);
-            if (!entry.second && entry.first->second != definition)
+            const std::filesystem::path namedPath =
+                PathAsNamed(std::filesystem::absolute(layout.pageFiles[pageIndex].parent_path()) / widget.definitionFile, path);
+            const auto entry = widgetFiles.emplace(path.generic_string(), std::make_pair(namedPath, definition));
+            if (!entry.second && entry.first->second.second != definition)
                 throw std::runtime_error("Conflicting shared widget definitions: " + path.string());
         }
     }
@@ -1739,10 +1796,11 @@ std::vector<std::pair<std::filesystem::path, json>> CollectEditorDocumentFiles(
         const auto relative = std::filesystem::relative(definition->sourceFile, root).generic_string();
         const auto path = mfd::api1::ResolveWidgetAsset(root, root, relative);
         const json serialized = mfd::api1::SerializeWidgetDefinition(*definition, SerializeInlineReticle);
-        const auto entry = widgetFiles.emplace(path.generic_string(), serialized);
-        if (!entry.second && entry.first->second != serialized) throw std::runtime_error("Conflicting widget library definition.");
+        // Not normalized: the loader keeps the named path, `..` and link included, whenever a link lies on it.
+        const auto entry = widgetFiles.emplace(path.generic_string(), std::make_pair(definition->sourceFile, serialized));
+        if (!entry.second && entry.first->second.second != serialized) throw std::runtime_error("Conflicting widget library definition.");
     }
-    for (const auto& entry : widgetFiles) files.emplace_back(entry.first, entry.second);
+    for (const auto& entry : widgetFiles) files.emplace_back(entry.second.first, entry.second.second);
 
     std::vector<std::string> templateIds;
     templateIds.reserve(loaded.document.reticleLibrary.size());
@@ -1904,7 +1962,7 @@ bool SaveEditorDocument(const mfd::LoadedWindowConfiguration& loaded,
             }
         }
 
-        SaveFilesTransactionally(files, removedFiles, layout.stagedResources, revisions);
+        SaveFilesTransactionally(files, removedFiles, layout.stagedResources, revisions, FindAuthoredAssetRoot(loaded));
 
         if (error != nullptr)
         {
@@ -2029,9 +2087,8 @@ bool RestoreRecoveryBundle(const std::string& bundleJson,
             {
                 throw std::runtime_error("Recovery bundle path escapes the asset root: " + bundledTarget.string());
             }
-            std::filesystem::path target = bundledTarget.is_absolute()
-                                               ? bundledTarget.lexically_normal()
-                                               : (assetRoot / bundledTarget).lexically_normal();
+            // Not folded lexically: `folder/..` names another file than the system opens when `folder` is a link.
+            std::filesystem::path target = bundledTarget.is_absolute() ? bundledTarget : assetRoot / bundledTarget;
             const std::string targetKey = Lowercase(std::filesystem::weakly_canonical(target).generic_string());
             if (!targetKeys.insert(targetKey).second)
             {
@@ -2059,7 +2116,7 @@ bool RestoreRecoveryBundle(const std::string& bundleJson,
                 resources.emplace(target, std::move(bytes));
             }
         }
-        SaveFilesTransactionally(targets, {}, resources);
+        SaveFilesTransactionally(targets, {}, resources, nullptr, assetRoot);
 
         windowFile = recoveredWindowFile;
         if (error != nullptr)

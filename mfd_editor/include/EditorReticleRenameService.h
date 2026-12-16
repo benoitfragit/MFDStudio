@@ -116,6 +116,11 @@ struct RenameReticleResult
     bool renamedTemplateFile = false;
     /** @brief Indicates whether the current in-memory editor document was resynchronized. */
     bool updatedCurrentDocument = false;
+    /**
+     * @brief Set when the rename is applied but its transaction left backup or staging files behind.
+     * @note The files and the document carry the new id; the text lists what could not be removed.
+     */
+    std::string warning {};
 };
 
 /**
@@ -130,6 +135,15 @@ public:
      * @param files Current authored file layout tracked by the editor.
      * @param request Requested rename inputs.
      * @return Pure plan describing whether the rename can execute safely.
+     * @note Refused, with the reason in `RenameReticlePlan::error`, when the new id as typed is not a name
+     * Save accepts, when a template of the open document or a template file of the scanned tree already
+     * answers to it (a file without `id` is known by its file name, as for the loader), and when the open
+     * document and its saved files disagree on what the rename touches: a page that still references the
+     * template on disk only, or a page the rename rewrites from the document that uses a reticle template
+     * or a widget definition without a file on disk.
+     * @note Pages of the open window that reference the template are serialized from the document, with
+     * their unsaved edits. Only the existence of what they use is checked, not that its saved content is
+     * up to date.
      */
     [[nodiscard]] RenameReticlePlan BuildPlan(const mfd::LoadedWindowConfiguration& loaded,
                                               const EditorFileLayout& files,
@@ -144,6 +158,9 @@ public:
      * @param error Optional output populated when execution fails.
      * @param revisions Optional revisions of committed writes; unchanged on failure.
      * @return `true` when the rename was applied.
+     * @note A transaction that is committed but leaves backup or staging files behind is not a failure:
+     * the files and the document carry the new id, and `result->warning` lists what was left.
+     * @note Refuses a plan whose requested id was taken by another template of the document since the review.
      */
     bool Execute(const RenameReticlePlan& plan,
                  mfd::LoadedWindowConfiguration& loaded,

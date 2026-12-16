@@ -882,3 +882,280 @@ TEST(GeneratedUiCompiledApiTests, ExposedTextPrimitiveOffersDecorationSettersInT
     }
     EXPECT_EQ(decoratedPrimitives, 1U);
 }
+
+namespace
+{
+/** @brief Send callback double refusing one send, chosen by its 1-based index, and recording the others. */
+class OneRefusedSendTransport
+{
+public:
+    explicit OneRefusedSendTransport(const std::size_t refusedSend) : refusedSend_(refusedSend) {}
+
+    bool Send(const mfd::CommandBatch& batch)
+    {
+        std::lock_guard lock(mutex_);
+        ++sendCount_;
+        if (sendCount_ == refusedSend_)
+        {
+            return false;
+        }
+
+        accepted_.push_back(batch);
+        return true;
+    }
+
+    std::vector<mfd::CommandBatch> Accepted()
+    {
+        std::lock_guard lock(mutex_);
+        return accepted_;
+    }
+
+private:
+    std::mutex mutex_;
+    const std::size_t refusedSend_;
+    std::size_t sendCount_ = 0U;
+    std::vector<mfd::CommandBatch> accepted_;
+};
+
+/** @brief Returns the only dynamic reticle state of a generated batch, or nullptr when it has none or several. */
+const mfd::DynamicReticleState* FindOnlyDynamicState(const mfd::CommandBatch& batch)
+{
+    const auto* upsert = FindCommand<mfd::UpsertDynamicReticlesCommand>(batch.commands);
+    return upsert != nullptr && upsert->reticles.size() == 1U ? &upsert->reticles.front() : nullptr;
+}
+
+/** @brief Counts the primitive patches of one dynamic state that switch the `crossed` decoration on. */
+std::size_t CountCrossedPrimitives(const mfd::DynamicReticleState& state)
+{
+    std::size_t count = 0U;
+    for (const auto& entry : state.patch.primitivePatchesById)
+    {
+        if (entry.second.textDecoration.crossed == std::optional<bool> {true})
+        {
+            ++count;
+        }
+    }
+
+    return count;
+}
+
+/** @brief Counts the primitive patches of one dynamic state that carry the given text. */
+std::size_t CountPrimitiveTexts(const mfd::DynamicReticleState& state, const std::string& text)
+{
+    std::size_t count = 0U;
+    for (const auto& entry : state.patch.primitivePatchesById)
+    {
+        if (entry.second.text == std::optional<std::string> {text})
+        {
+            ++count;
+        }
+    }
+
+    return count;
+}
+} // namespace
+
+TEST(GeneratedUiCompiledApiTests, DynamicSetCrossedSurvivesARefusedSendFollowedByAMove)
+{
+    generated_ui_fixture::GeneratedUiFixture ui;
+    OneRefusedSendTransport transport(2U);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); });
+
+    auto& track = ui.Radar().DynamicGeometryTemplate().Create();
+    track.TrackLabel().SetText("A1");
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 1U));
+    publisher.Flush();
+
+    track.TrackLabel().SetCrossed(true);
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 2U)); // refused by the transport, kept as pending
+    publisher.Flush();
+
+    track.SetPosition({0.3f, 0.4f});
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 3U)); // merged with the pending frame
+    publisher.Flush();
+
+    // For the client the flag is published: staging it again emits nothing.
+    track.TrackLabel().SetCrossed(true);
+    track.SetPosition({0.5f, 0.6f});
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 4U));
+    publisher.Flush();
+
+    const std::vector<mfd::CommandBatch> accepted = transport.Accepted();
+    ASSERT_EQ(accepted.size(), 3U);
+    const mfd::DynamicReticleState* merged = FindOnlyDynamicState(accepted[1]);
+    ASSERT_NE(merged, nullptr);
+    EXPECT_TRUE(merged->patch.position.has_value());
+    EXPECT_EQ(CountCrossedPrimitives(*merged), 1U)
+        << "`crossed` never reaches the transport although the client believes it was sent";
+    const mfd::DynamicReticleState* later = FindOnlyDynamicState(accepted[2]);
+    ASSERT_NE(later, nullptr);
+    EXPECT_EQ(CountCrossedPrimitives(*later), 0U) << "a delivered flag is not sent again";
+}
+
+TEST(GeneratedUiCompiledApiTests, DynamicCreationStateSurvivesARefusedSendFollowedByAMove)
+{
+    generated_ui_fixture::GeneratedUiFixture ui;
+    OneRefusedSendTransport transport(1U);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); });
+
+    auto& track = ui.Radar().DynamicGeometryTemplate().Create();
+    track.TrackLabel().SetText("A1");
+    track.TrackLabel().SetCrossed(true);
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 1U)); // creation frame refused by the transport
+    publisher.Flush();
+
+    track.SetPosition({0.3f, 0.4f});
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 2U));
+    publisher.Flush();
+
+    const std::vector<mfd::CommandBatch> accepted = transport.Accepted();
+    ASSERT_EQ(accepted.size(), 1U);
+    const mfd::DynamicReticleState* created = FindOnlyDynamicState(accepted.front());
+    ASSERT_NE(created, nullptr);
+    EXPECT_TRUE(created->patch.position.has_value());
+    EXPECT_EQ(CountPrimitiveTexts(*created, "A1"), 1U) << "the creation state of the reticle is lost";
+    EXPECT_EQ(CountCrossedPrimitives(*created), 1U) << "the creation state of the reticle is lost";
+}
+
+namespace
+{
+/** @brief Counts the commands of one type that the accepted batches carry. */
+template <typename Command>
+std::size_t CountAcceptedCommands(const std::vector<mfd::CommandBatch>& accepted)
+{
+    std::size_t count = 0U;
+    for (const mfd::CommandBatch& batch : accepted)
+    {
+        for (const mfd::UserCommand& command : batch.commands)
+        {
+            if (std::holds_alternative<Command>(command))
+            {
+                ++count;
+            }
+        }
+    }
+
+    return count;
+}
+
+/** @brief Counts the primitive patches of the static updates of a batch that carry the given text. */
+std::size_t CountStaticPrimitiveTexts(const mfd::CommandBatch& batch, const std::string& text)
+{
+    std::size_t count = 0U;
+    for (const mfd::UserCommand& command : batch.commands)
+    {
+        const auto* update = std::get_if<mfd::UpdateReticleCommand>(&command);
+        if (update == nullptr)
+        {
+            continue;
+        }
+
+        for (const auto& entry : update->patch.primitivePatchesById)
+        {
+            if (entry.second.text == std::optional<std::string> {text})
+            {
+                ++count;
+            }
+        }
+    }
+
+    return count;
+}
+} // namespace
+
+TEST(GeneratedUiCompiledApiTests, WindowBrightnessSurvivesARefusedSendFollowedByAMove)
+{
+    generated_ui_fixture::GeneratedUiFixture ui;
+    OneRefusedSendTransport transport(2U);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); });
+
+    auto& track = ui.Radar().DynamicGeometryTemplate().Create();
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 1U));
+    publisher.Flush();
+
+    ui.Window().SetBrightness(0.5f);
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 2U)); // refused by the transport, kept as pending
+    publisher.Flush();
+
+    track.SetPosition({0.3f, 0.4f});
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 3U));
+    publisher.Flush();
+
+    ui.Window().SetBrightness(0.5f); // unchanged for the client: emits nothing
+    track.SetPosition({0.5f, 0.6f});
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 4U));
+    publisher.Flush();
+
+    const std::vector<mfd::CommandBatch> accepted = transport.Accepted();
+    ASSERT_EQ(accepted.size(), 3U);
+    const auto* display = FindCommand<mfd::UpdateWindowDisplayCommand>(accepted[1].commands);
+    ASSERT_NE(display, nullptr)
+        << "the brightness never reaches the transport although the client believes it was sent";
+    EXPECT_EQ(display->patch.brightness, std::optional<float> {0.5f});
+    EXPECT_EQ(CountAcceptedCommands<mfd::UpdateWindowDisplayCommand>(accepted), 1U);
+}
+
+TEST(GeneratedUiCompiledApiTests, StrobeActivationSurvivesARefusedSendFollowedByAMove)
+{
+    generated_ui_fixture::GeneratedUiFixture ui;
+    OneRefusedSendTransport transport(2U);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); });
+
+    auto& track = ui.Radar().DynamicGeometryTemplate().Create();
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 1U));
+    publisher.Flush();
+
+    ui.Radar().strobe.SetActive(true);
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 2U)); // refused by the transport, kept as pending
+    publisher.Flush();
+
+    track.SetPosition({0.3f, 0.4f});
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 3U));
+    publisher.Flush();
+
+    ui.Radar().strobe.SetActive(true); // unchanged for the client: emits nothing
+    track.SetPosition({0.5f, 0.6f});
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 4U));
+    publisher.Flush();
+
+    const std::vector<mfd::CommandBatch> accepted = transport.Accepted();
+    ASSERT_EQ(accepted.size(), 3U);
+    const auto* strobe = FindCommand<mfd::UpdateStrobeCommand>(accepted[1].commands);
+    ASSERT_NE(strobe, nullptr) << "the strobe activation never reaches the transport";
+    EXPECT_EQ(strobe->active, std::optional<bool> {true});
+    EXPECT_EQ(CountAcceptedCommands<mfd::UpdateStrobeCommand>(accepted), 1U);
+}
+
+TEST(GeneratedUiCompiledApiTests, StateStagedWithAResetSurvivesARefusedSendFollowedByAMove)
+{
+    generated_ui_fixture::GeneratedUiFixture ui;
+    OneRefusedSendTransport transport(1U);
+    mfd::client::LatestBatchPublisher publisher(
+        [&transport](const mfd::CommandBatch& batch) { return transport.Send(batch); });
+
+    ui.Initialize();
+    ui.Radar().SetStatusCaption("SYNC");
+    auto& track = ui.Radar().DynamicGeometryTemplate().Create();
+    track.TrackLabel().SetText("A1");
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 1U)); // resynchronisation frame refused by the transport
+    publisher.Flush();
+
+    track.SetPosition({0.3f, 0.4f});
+    ASSERT_TRUE(ui.SubmitLatest(publisher, 2U));
+    publisher.Flush();
+
+    const std::vector<mfd::CommandBatch> accepted = transport.Accepted();
+    ASSERT_EQ(accepted.size(), 1U);
+    ASSERT_FALSE(accepted.front().commands.empty());
+    EXPECT_TRUE(std::holds_alternative<mfd::ResetWindowCommand>(accepted.front().commands.front()));
+    EXPECT_EQ(CountStaticPrimitiveTexts(accepted.front(), "SYNC"), 1U)
+        << "the static state staged with the reset is lost";
+    const mfd::DynamicReticleState* created = FindOnlyDynamicState(accepted.front());
+    ASSERT_NE(created, nullptr);
+    EXPECT_TRUE(created->patch.position.has_value());
+    EXPECT_EQ(CountPrimitiveTexts(*created, "A1"), 1U) << "the dynamic state staged with the reset is lost";
+}

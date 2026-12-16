@@ -2414,6 +2414,10 @@ bool LhldUi::WindowReportedClosing() const noexcept
 
 void LhldUi::Run() noexcept
 {
+    if (stagedChangesPending_)
+    {
+        return;
+    }
     window_.ClearDirty();
     radar_.Run();
     sms_.Run();
@@ -2478,18 +2482,24 @@ mfd::CommandBatch LhldUi::BuildResetCommandBatch(const std::uint32_t sequence)
 
 bool LhldUi::SubmitLatest(mfd::client::LatestBatchPublisher& publisher, const std::uint32_t sequence)
 {
-    return publisher.SubmitLatest([this, sequence]()
+    const bool accepted = publisher.SubmitLatest([this, sequence]()
     {
+        stagedChangesPending_ = false;
         return BuildCommandBatch(sequence);
     });
+    stagedChangesPending_ = stagedChangesPending_ || !accepted;
+    return accepted;
 }
 
 bool LhldUi::SubmitReset(mfd::client::LatestBatchPublisher& publisher, const std::uint32_t sequence)
 {
-    return publisher.SubmitLatest([this, sequence]()
+    const bool accepted = publisher.SubmitLatest([this, sequence]()
     {
+        stagedChangesPending_ = false;
         return BuildResetCommandBatch(sequence);
     });
+    stagedChangesPending_ = stagedChangesPending_ || !accepted;
+    return accepted;
 }
 
 std::vector<mfd::UserCommand> LhldUi::BuildShutdownBatch(std::string statusText)
@@ -2520,10 +2530,13 @@ bool LhldUi::SubmitShutdown(mfd::client::LatestBatchPublisher& publisher,
                               const std::uint32_t sequence,
                               std::string statusText)
 {
-    return publisher.SubmitLatest([this, sequence, statusText = std::move(statusText)]() mutable
+    const bool accepted = publisher.SubmitLatest([this, sequence, statusText = std::move(statusText)]() mutable
     {
+        stagedChangesPending_ = false;
         return BuildShutdownCommandBatch(sequence, std::move(statusText));
     });
+    stagedChangesPending_ = stagedChangesPending_ || !accepted;
+    return accepted;
 }
 
 WindowDisplay& LhldUi::Window() noexcept

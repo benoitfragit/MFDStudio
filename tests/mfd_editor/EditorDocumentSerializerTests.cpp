@@ -11,6 +11,7 @@
 
 #include "EditorDocumentSerializer.h"
 #include "internal/application/EditorApplicationAuthoringSupport.h"
+#include "mfd/apilevel1/widgets/WidgetTypes.h"
 #include "mfd/io/JsonLoader.h"
 #include "mfd/ipc/UdpLimits.h"
 #include "mfd/model/RuntimeBudgets.h"
@@ -20,6 +21,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -1777,4 +1780,598 @@ TEST(EditorDocumentSerializerTests, RejectsTextDecorationFlagsThatAreNotBooleans
                 << key << " " << invalid;
         }
     }
+}
+
+// F03 (PR #161): Save goes through the asset commit, which never replaces a symbolic link with a regular file.
+
+TEST(EditorDocumentSerializerTests, SaveRefusesAPageFileThatIsALinkAndKeepsTheLinkAndItsTarget)
+{
+    ScopedTempDir tempDir;
+    const auto windowFile = tempDir.Path() / "window.json";
+    const auto pageFile = tempDir.Path() / "page.json";
+    const auto sharedPage = tempDir.Path() / "shared" / "page.json";
+    std::filesystem::create_directories(sharedPage.parent_path());
+    {
+        std::ofstream stream(sharedPage, std::ios::binary);
+        stream << R"json({"name":"Radar"})json";
+    }
+    std::error_code linkError;
+    std::filesystem::create_symlink(sharedPage, pageFile, linkError);
+    if (linkError)
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+
+    mfd::LoadedWindowConfiguration loaded;
+    loaded.window.sourceFile = windowFile;
+    loaded.window.title = "Demo";
+    loaded.window.reticleLibraryFolder = tempDir.Path() / "reticles";
+    mfd::PageDefinition page;
+    page.name = "Radar";
+    page.title = "Radar Page";
+    page.layers.push_back(mfd::PageLayerDefinition {"default"});
+    loaded.document.pages.push_back(std::move(page));
+    editor::EditorFileLayout layout;
+    layout.pageFiles.push_back(pageFile);
+
+    std::string error;
+    EXPECT_FALSE(editor::SaveEditorDocument(loaded, layout, &error));
+
+    EXPECT_NE(error.find("'" + pageFile.string() + "' is a symbolic link to '" + sharedPage.string() + "'"),
+              std::string::npos)
+        << error;
+    EXPECT_TRUE(std::filesystem::is_symlink(std::filesystem::symlink_status(pageFile)));
+    EXPECT_EQ(std::filesystem::read_symlink(pageFile, linkError), sharedPage) << linkError.message();
+    std::ifstream sharedStream(sharedPage, std::ios::binary);
+    EXPECT_EQ(std::string(std::istreambuf_iterator<char>(sharedStream), std::istreambuf_iterator<char>()),
+              R"json({"name":"Radar"})json");
+    EXPECT_FALSE(std::filesystem::exists(windowFile)) << "a refused transaction writes no file";
+}
+
+// R4C-04 (PR #161): Save writes every file of the window, but only a file whose bytes change goes through the
+// transaction. An unchanged file behind a link no longer blocks Save; an edited one is still refused.
+
+namespace
+{
+/** @brief Reads one file as bytes; empty when it cannot be opened. */
+std::string ReadBytes(const std::filesystem::path& file)
+{
+    std::ifstream stream(file, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+}
+
+/** @brief Writes one file as bytes, creating its folder. */
+void WriteBytes(const std::filesystem::path& file, const std::string& bytes)
+{
+    std::filesystem::create_directories(file.parent_path());
+    std::ofstream stream(file, std::ios::binary | std::ios::trunc);
+    stream << bytes;
+}
+
+/**
+ * @brief Moves @p file to @p sharedFile and leaves a symbolic link to it in its place.
+ * @return `false` when the platform refuses the link (the caller skips).
+ */
+bool ReplaceWithLinkTo(const std::filesystem::path& file, const std::filesystem::path& sharedFile)
+{
+    std::filesystem::create_directories(sharedFile.parent_path());
+    std::filesystem::rename(file, sharedFile);
+    std::error_code error;
+    std::filesystem::create_symlink(sharedFile, file, error);
+    if (error)
+    {
+        std::filesystem::rename(sharedFile, file);
+    }
+    return !error;
+}
+
+/** @brief Tells whether @p path is still a symbolic link that leads to @p target. */
+bool IsLinkTo(const std::filesystem::path& path, const std::filesystem::path& target)
+{
+    std::error_code error;
+    return std::filesystem::is_symlink(std::filesystem::symlink_status(path, error)) &&
+           std::filesystem::read_symlink(path, error) == target && !error;
+}
+} // namespace
+
+TEST(EditorDocumentSerializerTests, SaveSkipsAnUnchangedLinkedTemplateAndRefusesItOnceEdited)
+{
+    ScopedTempDir tempDir;
+    const auto windowFile = tempDir.Path() / "window.json";
+    const auto pageFile = tempDir.Path() / "page.json";
+    const auto templateFile = tempDir.Path() / "reticles" / "radar_track.json";
+    const auto sharedTemplate = tempDir.Path() / "shared" / "radar_track.json";
+
+    mfd::LoadedWindowConfiguration loaded;
+    loaded.window.sourceFile = windowFile;
+    loaded.window.title = "Demo";
+    loaded.window.reticleLibraryFolder = templateFile.parent_path();
+    mfd::PageDefinition page;
+    page.name = "Radar";
+    page.title = "Radar Page";
+    page.layers.push_back(mfd::PageLayerDefinition {"default"});
+    loaded.document.pages.push_back(std::move(page));
+    mfd::ReticleGroup templateReticle;
+    templateReticle.id = "radar_track";
+    mfd::Primitive primitive;
+    primitive.id = "track_label";
+    primitive.type = mfd::PrimitiveType::Text;
+    primitive.geometry = mfd::TextGeometry {"INIT", 0.04f, 0.002f};
+    templateReticle.primitives.push_back(std::move(primitive));
+    loaded.document.reticleLibrary.emplace("radar_track", std::move(templateReticle));
+    editor::EditorFileLayout layout;
+    layout.pageFiles.push_back(pageFile);
+    layout.templateFiles.emplace("radar_track", templateFile);
+    std::string error;
+    ASSERT_TRUE(editor::SaveEditorDocument(loaded, layout, &error)) << error;
+    if (!ReplaceWithLinkTo(templateFile, sharedTemplate))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+    const std::string sharedBefore = ReadBytes(sharedTemplate);
+
+    // Another page of the window is edited: the linked template is serialized again, byte for byte.
+    loaded.document.pages.front().title = "Edited title";
+    EXPECT_TRUE(editor::SaveEditorDocument(loaded, layout, &error)) << error;
+    EXPECT_TRUE(IsLinkTo(templateFile, sharedTemplate));
+    EXPECT_EQ(ReadBytes(sharedTemplate), sharedBefore);
+    EXPECT_NE(ReadBytes(pageFile).find("Edited title"), std::string::npos);
+
+    // The template itself is edited: writing it would replace the link, so nothing is written.
+    const std::string pageBefore = ReadBytes(pageFile);
+    loaded.document.pages.front().title = "Unsaved title";
+    std::get<mfd::TextGeometry>(loaded.document.reticleLibrary.at("radar_track").primitives.front().geometry).text = "EDIT";
+    EXPECT_FALSE(editor::SaveEditorDocument(loaded, layout, &error));
+    EXPECT_NE(error.find("'" + templateFile.string() + "' is a symbolic link to '" + sharedTemplate.string() + "'"),
+              std::string::npos)
+        << error;
+    EXPECT_TRUE(IsLinkTo(templateFile, sharedTemplate));
+    EXPECT_EQ(ReadBytes(sharedTemplate), sharedBefore);
+    EXPECT_EQ(ReadBytes(pageFile), pageBefore) << "a refused Save writes no file";
+}
+
+TEST(EditorDocumentSerializerTests, SaveTreatsAWidgetDefinitionBehindALinkLikeAPageOrATemplate)
+{
+    // Widget definitions used to be written at the file the link leads to; they now follow the rule of the others.
+    ScopedTempDir tempDir;
+    const auto assets = tempDir.Path() / "assets";
+    const auto windowFile = assets / "windows" / "window.json";
+    const auto definitionFile = assets / "widgets" / "lamp.json";
+    const auto sharedDefinition = assets / "shared" / "lamp.json";
+    WriteBytes(windowFile, R"json({"title":"Widgets","apiLevel":1,"reticleLibraryFolder":"../reticles",)json"
+                           R"json("pages":["../pages/Home.json"],"defaultPage":"Home"})json");
+    WriteBytes(assets / "pages" / "Home.json",
+               R"json({"name":"Home","layers":[{"id":"main"}],"widgets":[{"id":"Lamp","definition":"../widgets/lamp.json"}]})json");
+    WriteBytes(definitionFile,
+               R"json({"schemaVersion":1,"id":"lamp","type":"indicator","preferredSize":[0.28,0.1],)json"
+               R"json("hitRegion":{"position":[0,0],"size":[0.28,0.1]},"defaults":{"text":"FUEL OK"},)json"
+               R"json("visuals":[{"state":"normal","reticle":{"id":"lampVisual","elements":[)json"
+               R"json({"id":"Text","type":"text","text":"FUEL","height":0.03}]}}]})json");
+    std::filesystem::create_directories(assets / "reticles");
+    mfd::LoadedWindowConfiguration loaded;
+    ASSERT_NO_THROW(loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(windowFile));
+    editor::EditorFileLayout layout;
+    layout.pageFiles = loaded.window.pageFiles;
+    std::string error;
+    ASSERT_TRUE(editor::SaveEditorDocument(loaded, layout, &error)) << error;
+    if (!ReplaceWithLinkTo(definitionFile, sharedDefinition))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+    ASSERT_NO_THROW(loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(windowFile));
+    layout.pageFiles = loaded.window.pageFiles;
+    const std::string sharedBefore = ReadBytes(sharedDefinition);
+
+    EXPECT_TRUE(editor::SaveEditorDocument(loaded, layout, &error)) << "an unchanged definition is not written: " << error;
+    EXPECT_TRUE(IsLinkTo(definitionFile, sharedDefinition));
+    EXPECT_EQ(ReadBytes(sharedDefinition), sharedBefore);
+
+    ASSERT_FALSE(loaded.document.widgetLibrary.empty());
+    const auto edited = std::make_shared<mfd::api1::WidgetDefinition>(*loaded.document.widgetLibrary.front());
+    edited->defaults.text = "FUEL LOW";
+    loaded.document.widgetLibrary.front() = edited;
+    loaded.document.pages.front().widgets.front().definition = edited;
+    EXPECT_FALSE(editor::SaveEditorDocument(loaded, layout, &error));
+    EXPECT_NE(error.find("'" + definitionFile.string() + "' is a symbolic link to '" + sharedDefinition.string() + "'"),
+              std::string::npos)
+        << error;
+    EXPECT_TRUE(IsLinkTo(definitionFile, sharedDefinition));
+    EXPECT_EQ(ReadBytes(sharedDefinition), sharedBefore);
+}
+
+// R4F-01, R4F-05 (PR #161): Save never writes a file other than the one the document names, checks every folder
+// between the asset root and each file it writes, and treats every widget definition alike, used or not.
+
+namespace
+{
+/**
+ * @brief Reads every regular file below one folder, and where every symbolic link below it leads.
+ * @return Contents keyed by path and link targets keyed by link path followed by " ->": two equal snapshots
+ * prove that no file was written, created or removed and that no link changed.
+ */
+std::map<std::string, std::string> SnapshotTreeAndLinks(const std::filesystem::path& root)
+{
+    std::map<std::string, std::string> snapshot;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::recursive_directory_iterator(root))
+    {
+        if (entry.is_symlink())
+        {
+            snapshot.emplace(entry.path().generic_string() + " ->",
+                             std::filesystem::read_symlink(entry.path()).generic_string());
+        }
+        if (entry.is_regular_file())
+        {
+            snapshot.emplace(entry.path().generic_string(), ReadBytes(entry.path()));
+        }
+    }
+    return snapshot;
+}
+
+/**
+ * @brief Tells whether this system resolves @p named, which holds `..` after a folder link, to @p followed.
+ * @note POSIX follows the link first, so `link/..` is the parent of the folder the link leads to. Windows folds
+ * `..` lexically before it resolves anything, so the folded file is the file every program opens and there is
+ * no other file to protect. Tests of the POSIX case skip there with this reason.
+ */
+bool FollowsLinksBeforeParentReferences(const std::filesystem::path& named, const std::filesystem::path& followed)
+{
+    std::error_code error;
+    return std::filesystem::equivalent(named, followed, error) && !error;
+}
+
+/** @brief Skip reason of the tests that need @ref FollowsLinksBeforeParentReferences. */
+constexpr const char* kParentReferencesFoldedFirst =
+    "this system folds `..` before it follows links (Windows): the folded file is the file every program opens";
+
+/** @brief A widget definition file of one lamp whose default text is @p text. */
+std::string LampDefinition(const std::string& text)
+{
+    return R"json({"schemaVersion":1,"id":"lamp","type":"indicator","preferredSize":[0.28,0.1],)json"
+           R"json("hitRegion":{"position":[0,0],"size":[0.28,0.1]},"defaults":{"text":")json" +
+           text +
+           R"json("},"visuals":[{"state":"normal","reticle":{"id":"lampVisual","elements":[)json"
+           R"json({"id":"Text","type":"text","text":"FUEL","height":0.03}]}}]})json";
+}
+
+/** @brief Replaces the definition of the first library entry, and of the instances using it, by an edited copy. */
+void EditFirstWidgetDefinition(mfd::LoadedWindowConfiguration& loaded, const std::string& text)
+{
+    const auto edited = std::make_shared<mfd::api1::WidgetDefinition>(*loaded.document.widgetLibrary.front());
+    edited->defaults.text = text;
+    for (mfd::PageDefinition& page : loaded.document.pages)
+    {
+        for (mfd::api1::WidgetInstance& widget : page.widgets)
+        {
+            if (widget.definition == loaded.document.widgetLibrary.front())
+            {
+                widget.definition = edited;
+            }
+        }
+    }
+    loaded.document.widgetLibrary.front() = edited;
+}
+} // namespace
+
+TEST(EditorDocumentSerializerTests, SaveNeverWritesAWidgetDefinitionIntoAnotherFileBehindALinkedPageFolder)
+{
+    // The reviewer's scenario: `assets/pages` leads to `assets/variant/pages`, and the page names
+    // `../widgets/lamp.json`, which is `assets/variant/widgets/lamp.json` on POSIX. `assets/widgets/lamp.json` is
+    // another file. Windows folds `..` first and loads that other file; the page behind the link is refused alike.
+    ScopedTempDir tempDir;
+    const auto assets = tempDir.Path() / "assets";
+    const auto windowFile = assets / "windows" / "window.json";
+    const auto realPages = assets / "variant" / "pages";
+    const auto loadedDefinition = assets / "variant" / "widgets" / "lamp.json";
+    const auto otherDefinition = assets / "widgets" / "lamp.json";
+    WriteBytes(windowFile, R"json({"title":"Widgets","apiLevel":1,"reticleLibraryFolder":"../reticles",)json"
+                           R"json("pages":["../pages/Home.json"],"defaultPage":"Home"})json");
+    WriteBytes(realPages / "Home.json",
+               R"json({"name":"Home","layers":[{"id":"main"}],"widgets":[{"id":"Lamp","definition":"../widgets/lamp.json"}]})json");
+    WriteBytes(loadedDefinition, LampDefinition("VARIANT"));
+    WriteBytes(otherDefinition, LampDefinition("MAINLINE"));
+    std::filesystem::create_directories(assets / "reticles");
+    std::error_code linkError;
+    std::filesystem::create_directory_symlink(realPages, assets / "pages", linkError);
+    if (linkError)
+    {
+        GTEST_SKIP() << "symbolic links to folders cannot be created here";
+    }
+    mfd::LoadedWindowConfiguration loaded;
+    ASSERT_NO_THROW(loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(windowFile));
+    ASSERT_FALSE(loaded.document.widgetLibrary.empty());
+    editor::EditorFileLayout layout;
+    layout.pageFiles = loaded.window.pageFiles;
+    const std::map<std::string, std::string> before = SnapshotTreeAndLinks(tempDir.Path());
+    std::string error;
+
+    // Without an edit: Save normalizes the hand-written page, which lies behind the linked folder.
+    EXPECT_FALSE(editor::SaveEditorDocument(loaded, layout, &error));
+    EXPECT_NE(error.find("on the path of"), std::string::npos) << error;
+    EXPECT_EQ(SnapshotTreeAndLinks(tempDir.Path()), before);
+
+    // With an edited definition.
+    EditFirstWidgetDefinition(loaded, "EDITED");
+    EXPECT_FALSE(editor::SaveEditorDocument(loaded, layout, &error));
+    EXPECT_NE(error.find("The folder '" + (assets / "pages").string() + "' on the path of"), std::string::npos) << error;
+    EXPECT_EQ(SnapshotTreeAndLinks(tempDir.Path()), before) << "no file was written, and the other definition kept its bytes";
+}
+
+TEST(EditorDocumentSerializerTests, SaveRefusesALibraryOnlyWidgetDefinitionBehindALink)
+{
+    ScopedTempDir tempDir;
+    const auto assets = tempDir.Path() / "assets";
+    const auto windowFile = assets / "windows" / "window.json";
+    const auto definitionFile = assets / "widgets" / "lamp.json";
+    const auto sharedDefinition = assets / "shared" / "lamp.json";
+    WriteBytes(windowFile, R"json({"title":"Widgets","apiLevel":1,"reticleLibraryFolder":"../reticles",)json"
+                           R"json("pages":["../pages/Home.json"],"defaultPage":"Home"})json");
+    WriteBytes(assets / "pages" / "Home.json",
+               R"json({"name":"Home","layers":[{"id":"main"}],"widgets":[{"id":"Lamp","definition":"../widgets/lamp.json"}]})json");
+    WriteBytes(definitionFile, LampDefinition("FUEL OK"));
+    std::filesystem::create_directories(assets / "reticles");
+    mfd::LoadedWindowConfiguration loaded;
+    ASSERT_NO_THROW(loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(windowFile));
+    editor::EditorFileLayout layout;
+    layout.pageFiles = loaded.window.pageFiles;
+    std::string error;
+    ASSERT_TRUE(editor::SaveEditorDocument(loaded, layout, &error)) << error;
+    if (!ReplaceWithLinkTo(definitionFile, sharedDefinition))
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+    ASSERT_NO_THROW(loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(windowFile));
+    layout.pageFiles = loaded.window.pageFiles;
+    const std::map<std::string, std::string> before = SnapshotTreeAndLinks(tempDir.Path());
+
+    // The last instance is deleted in the editor, then the definition is edited.
+    loaded.document.pages.front().widgets.clear();
+    EditFirstWidgetDefinition(loaded, "FUEL LOW");
+    EXPECT_FALSE(editor::SaveEditorDocument(loaded, layout, &error)) << "the definition was written through the link";
+    EXPECT_NE(error.find("'" + definitionFile.string() + "' is a symbolic link to '" + sharedDefinition.string() + "'"),
+              std::string::npos)
+        << error;
+    EXPECT_EQ(SnapshotTreeAndLinks(tempDir.Path()), before);
+}
+
+TEST(EditorDocumentSerializerTests, SaveChecksTheFoldersBetweenTheAssetRootAndEveryFileItWrites)
+{
+    ScopedTempDir tempDir;
+    const auto assets = tempDir.Path() / "assets";
+    const auto windowFile = assets / "windows" / "window.json";
+    const auto pageFile = assets / "pages" / "radar.json";
+    const auto movedPages = assets / "shared" / "pages";
+    mfd::LoadedWindowConfiguration loaded;
+    loaded.window.sourceFile = windowFile;
+    loaded.window.title = "Demo";
+    loaded.window.reticleLibraryFolder = assets / "reticles";
+    mfd::PageDefinition page;
+    page.name = "Radar";
+    page.title = "Radar Page";
+    page.layers.push_back(mfd::PageLayerDefinition {"default"});
+    loaded.document.pages.push_back(std::move(page));
+    editor::EditorFileLayout layout;
+    layout.pageFiles.push_back(pageFile);
+    std::string error;
+    ASSERT_TRUE(editor::SaveEditorDocument(loaded, layout, &error)) << error;
+    std::filesystem::create_directories(movedPages.parent_path());
+    std::filesystem::rename(pageFile.parent_path(), movedPages);
+    std::error_code linkError;
+    std::filesystem::create_directory_symlink(movedPages, pageFile.parent_path(), linkError);
+    if (linkError)
+    {
+        GTEST_SKIP() << "symbolic links to folders cannot be created here";
+    }
+
+    // The page behind the linked folder keeps its bytes: only the window is written.
+    loaded.window.title = "Edited window";
+    EXPECT_TRUE(editor::SaveEditorDocument(loaded, layout, &error)) << error;
+    EXPECT_NE(ReadBytes(windowFile).find("Edited window"), std::string::npos);
+
+    // The page is edited: writing it through the linked folder is refused, and nothing is written.
+    const std::map<std::string, std::string> before = SnapshotTreeAndLinks(tempDir.Path());
+    loaded.window.title = "Unsaved window";
+    loaded.document.pages.front().title = "Edited page";
+    EXPECT_FALSE(editor::SaveEditorDocument(loaded, layout, &error));
+    EXPECT_NE(error.find("The folder '" + pageFile.parent_path().string() + "' on the path of '" + pageFile.string() +
+                         "' is a symbolic link to '" + movedPages.string() + "'"),
+              std::string::npos)
+        << error;
+    EXPECT_EQ(SnapshotTreeAndLinks(tempDir.Path()), before);
+}
+
+TEST(EditorDocumentSerializerTests, SaveWritesAnUnchangedPageBehindALinkedFolderNowhereAndRefusesItsEditedDefinition)
+{
+    // The page keeps its bytes, so only the widget definition decides: its named path `pages/../widgets/lamp.json`
+    // folds lexically into `assets/widgets/lamp.json`, another file, while the system opens the variant file.
+    ScopedTempDir tempDir;
+    const auto assets = tempDir.Path() / "assets";
+    const auto windowFile = assets / "windows" / "window.json";
+    const auto realPages = assets / "variant" / "pages";
+    const auto loadedDefinition = assets / "variant" / "widgets" / "lamp.json";
+    const auto otherDefinition = assets / "widgets" / "lamp.json";
+    WriteBytes(windowFile, R"json({"title":"Widgets","apiLevel":1,"reticleLibraryFolder":"../reticles",)json"
+                           R"json("pages":["../variant/pages/Home.json"],"defaultPage":"Home"})json");
+    WriteBytes(realPages / "Home.json",
+               R"json({"name":"Home","layers":[{"id":"main"}],"widgets":[{"id":"Lamp","definition":"../widgets/lamp.json"}]})json");
+    WriteBytes(loadedDefinition, LampDefinition("VARIANT"));
+    std::filesystem::create_directories(assets / "reticles");
+    mfd::LoadedWindowConfiguration loaded;
+    ASSERT_NO_THROW(loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(windowFile));
+    editor::EditorFileLayout layout;
+    layout.pageFiles = loaded.window.pageFiles;
+    std::string error;
+    ASSERT_TRUE(editor::SaveEditorDocument(loaded, layout, &error)) << error;
+    std::error_code linkError;
+    std::filesystem::create_directory_symlink(realPages, assets / "pages", linkError);
+    if (linkError)
+    {
+        GTEST_SKIP() << "symbolic links to folders cannot be created here";
+    }
+    WriteBytes(windowFile, R"json({"title":"Widgets","apiLevel":1,"reticleLibraryFolder":"../reticles",)json"
+                           R"json("pages":["../pages/Home.json"],"defaultPage":"Home"})json");
+    WriteBytes(otherDefinition, LampDefinition("MAINLINE"));
+    if (!FollowsLinksBeforeParentReferences(assets / "pages" / ".." / "widgets" / "lamp.json", loadedDefinition))
+    {
+        GTEST_SKIP() << kParentReferencesFoldedFirst;
+    }
+    ASSERT_NO_THROW(loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(windowFile));
+    layout.pageFiles = loaded.window.pageFiles;
+    const std::string loadedBefore = ReadBytes(loadedDefinition);
+    const std::string otherBefore = ReadBytes(otherDefinition);
+
+    // Nothing edited: the page and the definition keep their bytes and are not written.
+    EXPECT_TRUE(editor::SaveEditorDocument(loaded, layout, &error)) << error;
+    EXPECT_EQ(ReadBytes(loadedDefinition), loadedBefore);
+    EXPECT_EQ(ReadBytes(otherDefinition), otherBefore);
+
+    // The definition is edited: it would be written through the linked folder, so nothing is written.
+    const std::map<std::string, std::string> before = SnapshotTreeAndLinks(tempDir.Path());
+    EditFirstWidgetDefinition(loaded, "EDITED");
+    EXPECT_FALSE(editor::SaveEditorDocument(loaded, layout, &error));
+    EXPECT_NE(error.find("The folder '" + (assets / "pages").string() + "' on the path of"), std::string::npos) << error;
+    EXPECT_EQ(SnapshotTreeAndLinks(tempDir.Path()), before) << "no file was written, and the other definition kept its bytes";
+}
+
+// R4V3-N3, N4, N5 (PR #161): a definition read through a link serializes its images against the folder of the
+// file read; Recover checks folders as Save does; and no spelling of the root skips that check.
+
+namespace
+{
+/** @brief A lamp definition whose visual draws `img/lamp.png`, relative to the folder of the definition file. */
+std::string LampDefinitionWithImage(const std::string& text)
+{
+    return R"json({"schemaVersion":1,"id":"lamp","type":"indicator","preferredSize":[0.28,0.1],)json"
+           R"json("hitRegion":{"position":[0,0],"size":[0.28,0.1]},"defaults":{"text":")json" +
+           text +
+           R"json("},"visuals":[{"state":"normal","reticle":{"id":"lampVisual","elements":[)json"
+           R"json({"id":"Text","type":"text","text":"FUEL","height":0.03},)json"
+           R"json({"id":"Icon","type":"image","file":"img/lamp.png","size":0.05}]}}]})json";
+}
+
+/** @brief Keys of @p after whose value differs from @p before, added or removed keys included. */
+std::vector<std::string> ChangedEntries(const std::map<std::string, std::string>& before,
+                                        const std::map<std::string, std::string>& after)
+{
+    std::vector<std::string> changed;
+    for (const auto& entry : after)
+    {
+        const auto previous = before.find(entry.first);
+        if (previous == before.end() || previous->second != entry.second)
+        {
+            changed.push_back(entry.first);
+        }
+    }
+    for (const auto& entry : before)
+    {
+        if (after.find(entry.first) == after.end())
+        {
+            changed.push_back(entry.first);
+        }
+    }
+    return changed;
+}
+} // namespace
+
+TEST(EditorDocumentSerializerTests, SaveSkipsAnUnchangedLinkedDefinitionWithARelativeImage)
+{
+    ScopedTempDir tempDir;
+    const auto assets = tempDir.Path() / "assets";
+    const auto windowFile = assets / "windows" / "window.json";
+    const auto pageFile = assets / "pages" / "Home.json";
+    const auto sharedDefinition = assets / "shared" / "lamp.json";
+    WriteBytes(windowFile, R"json({"title":"Widgets","apiLevel":1,"reticleLibraryFolder":"../reticles",)json"
+                           R"json("pages":["../pages/Home.json"],"defaultPage":"Home"})json");
+    WriteBytes(pageFile,
+               R"json({"name":"Home","layers":[{"id":"main"}],"widgets":[{"id":"Lamp","definition":"../shared/lamp.json"}]})json");
+    WriteBytes(sharedDefinition, LampDefinitionWithImage("FUEL OK"));
+    WriteBytes(assets / "shared" / "img" / "lamp.png", "PNG");
+    std::filesystem::create_directories(assets / "reticles");
+    mfd::LoadedWindowConfiguration loaded;
+    ASSERT_NO_THROW(loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(windowFile));
+    editor::EditorFileLayout layout;
+    layout.pageFiles = loaded.window.pageFiles;
+    std::string error;
+    ASSERT_TRUE(editor::SaveEditorDocument(loaded, layout, &error)) << error;
+
+    // The page now names the definition through a file link in another folder than the definition's own.
+    std::error_code linkError;
+    std::filesystem::create_directories(assets / "widgets");
+    std::filesystem::create_symlink(sharedDefinition, assets / "widgets" / "lamp.json", linkError);
+    if (linkError)
+    {
+        GTEST_SKIP() << "symbolic links cannot be created here";
+    }
+    std::string page = ReadBytes(pageFile);
+    page.replace(page.find("../shared/lamp.json"), std::string("../shared/lamp.json").size(), "../widgets/lamp.json");
+    WriteBytes(pageFile, page);
+    ASSERT_NO_THROW(loaded = mfd::JsonLoader {}.LoadWindowConfigurationForAuthoring(windowFile));
+    layout.pageFiles = loaded.window.pageFiles;
+    const std::map<std::string, std::string> before = SnapshotTreeAndLinks(tempDir.Path());
+
+    // Only the window is edited: the definition serializes to the bytes it holds, image path included.
+    loaded.window.title = "Edited window";
+    EXPECT_TRUE(editor::SaveEditorDocument(loaded, layout, &error)) << error;
+    EXPECT_EQ(ChangedEntries(before, SnapshotTreeAndLinks(tempDir.Path())),
+              std::vector<std::string> {windowFile.generic_string()});
+}
+
+TEST(EditorDocumentSerializerTests, RecoverChecksTheFoldersBetweenTheAssetRootAndEveryFileItWrites)
+{
+    // `assets/pages` leads to `assets/variant`; a bundled page in it would be written through the link.
+    ScopedTempDir tempDir;
+    const auto assets = tempDir.Path() / "assets";
+    const auto variant = assets / "variant";
+    std::filesystem::create_directories(variant);
+    WriteBytes(assets / "windows" / "w.json", R"json({"title":"W"})json");
+    std::error_code linkError;
+    std::filesystem::create_directory_symlink(variant, assets / "pages", linkError);
+    if (linkError)
+    {
+        GTEST_SKIP() << "symbolic links to folders cannot be created here";
+    }
+    const std::map<std::string, std::string> before = SnapshotTreeAndLinks(tempDir.Path());
+    const std::string bundle =
+        R"json({"windowFile":"windows/w.json","files":[{"path":"pages/p.json","document":{"page":1}}]})json";
+
+    // R4V3-N5: the same root spelled three ways; none may skip the check.
+    for (const std::filesystem::path& root :
+         {assets, tempDir.Path() / "." / "assets", assets / "windows" / ".."})
+    {
+        std::filesystem::path windowFile;
+        std::string error;
+        EXPECT_FALSE(editor::RestoreRecoveryBundle(bundle, root, windowFile, &error)) << root.string();
+        EXPECT_NE(error.find("on the path of"), std::string::npos) << root.string() << ": " << error;
+        EXPECT_EQ(SnapshotTreeAndLinks(tempDir.Path()), before) << root.string();
+    }
+}
+
+TEST(EditorDocumentSerializerTests, RecoverRefusesAParentReferenceAfterALinkedFolder)
+{
+    // `assets/lnk/../x.json` is `outside/x.json` on POSIX: Recover would write outside the asset root.
+    ScopedTempDir tempDir;
+    const auto assets = tempDir.Path() / "assets";
+    const auto outside = tempDir.Path() / "outside";
+    std::filesystem::create_directories(outside / "deep");
+    WriteBytes(assets / "windows" / "w.json", R"json({"title":"W"})json");
+    WriteBytes(outside / "x.json", R"json({"keep":true})json");
+    std::error_code linkError;
+    std::filesystem::create_directory_symlink(outside / "deep", assets / "lnk", linkError);
+    if (linkError)
+    {
+        GTEST_SKIP() << "symbolic links to folders cannot be created here";
+    }
+    if (!FollowsLinksBeforeParentReferences(assets / "lnk" / ".." / "x.json", outside / "x.json"))
+    {
+        GTEST_SKIP() << kParentReferencesFoldedFirst;
+    }
+    const std::map<std::string, std::string> before = SnapshotTreeAndLinks(tempDir.Path());
+    const std::string bundle =
+        R"json({"windowFile":"windows/w.json","files":[{"path":"lnk/../x.json","document":{"evil":1}}]})json";
+    std::filesystem::path windowFile;
+    std::string error;
+
+    EXPECT_FALSE(editor::RestoreRecoveryBundle(bundle, assets, windowFile, &error));
+
+    EXPECT_NE(error.find("The folder '" + (assets / "lnk").string() + "' on the path of"), std::string::npos) << error;
+    EXPECT_EQ(SnapshotTreeAndLinks(tempDir.Path()), before);
 }
