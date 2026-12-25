@@ -22,6 +22,7 @@
 
 #include "CockpitUi.h"
 #include "MfdAvionicsControls.h"
+#include "MfdProjection.h"
 #include "MfdRadarSimulation.h"
 #include "mfd/control/CommandClient.h"
 #include "mfd/control/FeedbackTransport.h"
@@ -39,8 +40,6 @@ constexpr float kOsbButtonHeight = 26.0f;
 constexpr float kOsbGap = 5.0f;
 constexpr int kMinRenderSize = 256;
 constexpr int kMaxRenderSize = 1024;
-constexpr ImU32 kPageSelectButtonTextColor = IM_COL32(245, 232, 72, 255);
-constexpr ImU32 kPageSelectActiveTextColor = IM_COL32(8, 14, 8, 255);
 constexpr ImU32 kBezelBodyColor = IM_COL32(16, 18, 19, 255);
 constexpr ImU32 kBezelEdgeLightColor = IM_COL32(48, 52, 53, 255);
 constexpr ImU32 kBezelEdgeShadowColor = IM_COL32(5, 6, 7, 255);
@@ -113,6 +112,10 @@ const char* RadarOsbTooltip(const int osbOneBased) noexcept
         return "Step the search mode, or the scan pattern in air combat.";
     case 3:
         return "Toggle the Falcon 4:1 EXP display about the acquisition cursor.";
+    case 4:
+        return "Silence the radar, or resume normal operation.";
+    case 16:
+        return "Step the IFF interrogation mode.";
     case 17:
         return "Cycle the antenna bar scan; TWS selects a valid coupled scan pattern.";
     case 18:
@@ -199,6 +202,8 @@ const char* SensorOsbTooltip(const MfdPage page, const int osbOneBased) noexcept
     case MfdPage::GroundMap:
         switch (osbOneBased)
         {
+        case 4:
+            return "Silence the radar, or resume normal operation.";
         case 7:
             return "Freeze or resume the ground map.";
         case 9:
@@ -225,6 +230,8 @@ const char* SensorOsbTooltip(const MfdPage page, const int osbOneBased) noexcept
     case MfdPage::Wpn:
         switch (osbOneBased)
         {
+        case 1:
+            return "Toggle the weapon power.";
         case 2:
             return "Step the weapon delivery submode.";
         case 3:
@@ -567,22 +574,38 @@ void MfdApplication::ReadInputSource()
     radarControls_ = inputs_.radar;
     inputs_.activePage = activePage_;
     inputs_.formats = formatManager_.Selection();
+
+    // The source is authoritative: a control it refused must not stay pressed here.
+    avionicsControls_ = inputs_.avionics.controls;
+    if (avionicsControls_.acmSelected != airCombatActive_)
+    {
+        // Each mode family starts its own search, so a designation is not carried over.
+        airCombatActive_ = avionicsControls_.acmSelected;
+        ClearRadarBug();
+    }
 }
 
-void MfdApplication::UpdateDisplayedPage()
+void MfdApplication::SynchronizeMasterMode() noexcept
 {
     if (masterMode_ != displayedMasterMode_)
     {
         displayedMasterMode_ = masterMode_;
-        avionicsControls_.storesView = StoresView::Weapon;
+        ResetSecondaryViews(avionicsControls_);
         formatManager_.SetMasterMode(masterMode_);
+    }
+    if (avionicsControls_.storesView == StoresView::Weapon)
+    {
         SelectWeaponForMasterMode(stores_, masterMode_);
     }
+}
 
+void MfdApplication::UpdateDisplayedPage()
+{
     const MfdPage page = ResolveMfdPage(formatManager_.Selection(), masterMode_, avionicsControls_);
     if (page != activePage_)
     {
         activePage_ = page;
+        inputs_.activePage = page;
         offscreenView_.SetActivePage(MfdPageName(page));
     }
 }
@@ -619,10 +642,10 @@ void MfdApplication::StepRadarRange(const RadarRangeStep direction) noexcept
 
 void MfdApplication::ToggleRadarFieldOfView()
 {
-    if (radarControls_.submode == RadarSubmode::Stt)
+    if (radarControls_.submode == RadarSubmode::Stt || avionicsControls_.acmSelected)
     {
         radarControls_.fieldOfView = RadarFieldOfView::Normal;
-        SetStatus("EXP is unavailable in STT; the FCR remains in NORM.", true);
+        SetStatus("EXP is unavailable in STT and air combat; the FCR remains in NORM.", true);
         return;
     }
 
@@ -679,6 +702,16 @@ void MfdApplication::EnterSingleTargetTrack()
     radarControls_.submode = RadarSubmode::Stt;
     radarControls_.fieldOfView = RadarFieldOfView::Normal;
     SetStatus("Single-target track selected.", false);
+}
+
+void MfdApplication::UnbugRadarTrack()
+{
+    if (avionicsControls_.acmSelected)
+    {
+        SetStatus("Air combat reacquires at once; press OSB 1 to return to search.", true);
+        return;
+    }
+    ClearRadarBug();
 }
 
 void MfdApplication::ClearRadarBug() noexcept
@@ -777,9 +810,10 @@ void MfdApplication::DrawFrame(const float deltaSeconds)
     ImGui::End();
     cockpit::PopTheme();
 
-    UpdateDisplayedPage();
+    SynchronizeMasterMode();
     ApplyControlsToInputSource();
     ReadInputSource();
+    UpdateDisplayedPage();
     PublishFrame();
 
     PollFeedback();
@@ -820,8 +854,8 @@ void MfdApplication::DrawMfdUnit(const float deltaSeconds)
             const ImVec2 mouse = ImGui::GetMousePos();
             const float fracX = std::clamp((mouse.x - imageTopLeft.x) / imageSide, 0.0f, 1.0f);
             const float fracY = std::clamp((mouse.y - imageTopLeft.y) / imageSide, 0.0f, 1.0f);
-            radarControls_.cursorPosition.x = 2.0f * fracX - 1.0f;
-            radarControls_.cursorPosition.y = 1.0f - 2.0f * fracY;
+            radarControls_.cursorPosition =
+                RadarCursorFromDisplay(MfdVec2 {2.0f * fracX - 1.0f, 1.0f - 2.0f * fracY});
         }
     }
     else
@@ -917,12 +951,11 @@ void MfdApplication::HandleOsbPress(const int osbOneBased)
 {
     if (formatManager_.PressOsb(osbOneBased))
     {
-        avionicsControls_.hsdControlOpen = false;
+        ResetSecondaryViews(avionicsControls_);
         return;
     }
     if (ApplyAvionicsOsb(avionicsControls_, activePage_, osbOneBased))
     {
-        HandleAirCombatToggle();
         return;
     }
 
@@ -940,20 +973,20 @@ void MfdApplication::HandleOsbPress(const int osbOneBased)
     case MfdPage::Ag:
         HandleAirGroundOsb(osbOneBased);
         break;
+    case MfdPage::GroundMap:
+        if (osbOneBased == 4)
+        {
+            ToggleRadarOverride();
+        }
+        break;
     default:
         break;
     }
 }
 
-void MfdApplication::HandleAirCombatToggle() noexcept
+void MfdApplication::ToggleRadarOverride() noexcept
 {
-    if (avionicsControls_.acmSelected == airCombatActive_)
-    {
-        return;
-    }
-    airCombatActive_ = avionicsControls_.acmSelected;
-    // Each mode family starts its own search, so a designation is not carried over.
-    ClearRadarBug();
+    SetRadarRfEnabled(radarControls_.operatingState != RadarOperatingState::Operating);
 }
 
 void MfdApplication::HandleRadarOsb(const int osbOneBased)
@@ -966,6 +999,12 @@ void MfdApplication::HandleRadarOsb(const int osbOneBased)
         break;
     case 3:
         ToggleRadarFieldOfView();
+        break;
+    case 4:
+        ToggleRadarOverride();
+        break;
+    case 16:
+        radarControls_.iffMode = NextRadarIffMode(radarControls_.iffMode);
         break;
     case 17:
         CycleRadarBarScan();
@@ -1087,7 +1126,7 @@ void MfdApplication::HandleAirGroundOsb(const int osbOneBased) noexcept
 void MfdApplication::SelectFormat(const MfdFormat format) noexcept
 {
     formatManager_.ShowFormat(format);
-    avionicsControls_.hsdControlOpen = false;
+    ResetSecondaryViews(avionicsControls_);
 }
 
 void MfdApplication::StepSmsStation() noexcept
@@ -1516,7 +1555,7 @@ void MfdApplication::DrawRadarControls()
     ImGui::SameLine();
     if (PanelButton("UNBUG", ImVec2(buttonWidth, 30.0f), "Clear the bugged track and return to search."))
     {
-        ClearRadarBug();
+        UnbugRadarTrack();
     }
 
     DrawRadarEmissionControls();
@@ -1560,7 +1599,7 @@ void MfdApplication::DrawStoresControls()
     ImGui::SameLine();
     if (PanelButton("PROFILE", ImVec2(buttonWidth, 30.0f), "Cycle the SMS delivery profile."))
     {
-        stores_.profile = stores_.profile >= 3 ? 1 : stores_.profile + 1;
+        CycleAgProfile();
     }
     if (cockpit::ActionButton(
             "JETTISON SELECTED",

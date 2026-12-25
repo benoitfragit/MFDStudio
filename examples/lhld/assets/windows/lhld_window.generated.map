@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "mappingHash": "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb",
+  "mappingHash": "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9",
   "window": {
     "name": "lhld_window",
     "title": "LHLD",
@@ -1890,6 +1890,33 @@
       "primitiveId": "stpt",
       "normalizedPrimitiveId": "stpt",
       "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 14458277961649671056,
+      "ownerKind": "reticle",
+      "ownerId": 5922100256234274619,
+      "primitiveId": "left_limit",
+      "normalizedPrimitiveId": "left_limit",
+      "primitiveType": "line",
+      "exposed": true
+    },
+    {
+      "id": 2433454778250208750,
+      "ownerKind": "reticle",
+      "ownerId": 5922100256234274619,
+      "primitiveId": "range_cap",
+      "normalizedPrimitiveId": "range_cap",
+      "primitiveType": "arc",
+      "exposed": true
+    },
+    {
+      "id": 3032808061718174623,
+      "ownerKind": "reticle",
+      "ownerId": 5922100256234274619,
+      "primitiveId": "right_limit",
+      "normalizedPrimitiveId": "right_limit",
+      "primitiveType": "line",
       "exposed": true
     },
     {

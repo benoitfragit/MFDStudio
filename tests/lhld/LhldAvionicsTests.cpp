@@ -27,6 +27,7 @@ namespace
 constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
 constexpr float kInfinity = std::numeric_limits<float>::infinity();
 constexpr float kTolerance = 1.0e-4f;
+constexpr int kMenuHsdOsb = 7;
 
 constexpr std::array<lhld::MfdPage, 12> kPages {{
     lhld::MfdPage::Radar,
@@ -65,6 +66,22 @@ bool IsFinite(const lhld::MfdVec2 value)
 {
     return std::isfinite(value.x) && std::isfinite(value.y);
 }
+
+class SearchOnlySource final : public lhld::MfdInputSource
+{
+public:
+    void Reset() noexcept override {}
+    void ApplyRadarControls(const lhld::RadarSettings& controls) noexcept override { sample_.radar = controls; }
+    void SetMasterMode(const lhld::MasterMode mode) noexcept override { sample_.masterMode = mode; }
+    void SetStores(const lhld::StoresState& stores) noexcept override { sample_.stores = stores; }
+    void SetNavState(const lhld::NavState& nav) noexcept override { sample_.nav = nav; }
+    void Step(const float deltaSeconds) noexcept override { elapsedSeconds_ += deltaSeconds; }
+    const lhld::MfdInputSample& Inputs() const noexcept override { return sample_; }
+
+private:
+    lhld::MfdInputSample sample_ {};
+    float elapsedSeconds_ = 0.0f;
+};
 } // namespace
 
 TEST(LhldFormatManager, FormatButtonsShowTheirSlot)
@@ -90,7 +107,7 @@ TEST(LhldFormatManager, MenuAssignsAFormatToOneSlotOnly)
 {
     lhld::MfdFormatManager manager;
     manager.PressOsb(14);
-    ASSERT_TRUE(manager.PressOsb(lhld::MenuOsbForFormat(lhld::MfdFormat::Hsd)));
+    ASSERT_TRUE(manager.PressOsb(kMenuHsdOsb));
 
     const lhld::MfdFormatSelection& selection = manager.Selection();
     EXPECT_FALSE(selection.menuOpen);
@@ -403,4 +420,135 @@ TEST(LhldAvionicsSimulation, SilentRadarPublishesNoGroundReturns)
     {
         EXPECT_FALSE(groundReturn.active);
     }
+}
+
+TEST(LhldAvionicsControls, SecondaryViewsDoNotSurviveAnotherFormat)
+{
+    lhld::AvionicsControls controls;
+    controls.storesView = lhld::StoresView::SelectiveJettison;
+    controls.hsdControlOpen = true;
+    lhld::ResetSecondaryViews(controls);
+    EXPECT_EQ(controls.storesView, lhld::StoresView::Weapon);
+    EXPECT_FALSE(controls.hsdControlOpen);
+}
+
+TEST(LhldAvionicsProjection, RadarAndDatalinkVectorsAgree)
+{
+    lhld::OwnshipState ownship;
+    ownship.headingDeg = 15.0f;
+    lhld::RadarTrack radarTrack;
+    radarTrack.active = true;
+    radarTrack.headingDeg = 250.0f;
+    lhld::DatalinkTrack datalinkTrack = MakeDatalinkTrack(15.0f, 20.0f);
+    datalinkTrack.headingDeg = radarTrack.headingDeg;
+    const lhld::RadarSettings radar;
+    EXPECT_NEAR(lhld::ProjectRadarTrack(radarTrack, radar, ownship).rotationDegrees,
+                lhld::ProjectDatalinkOnRadar(datalinkTrack, radar, ownship).headingRotationDegrees,
+                1.0e-3f);
+}
+
+TEST(LhldAvionicsProjection, OverlaySymbolLeavesTheCursorToARadarTrack)
+{
+    lhld::RadarFrame frame;
+    frame.cursorPosition = lhld::MfdVec2 {0.1f, 0.2f};
+    EXPECT_FALSE(lhld::OverlayYieldsToRadarTrack(frame.cursorPosition, frame));
+    frame.tracks[0].visible = true;
+    frame.tracks[0].position = lhld::MfdVec2 {0.12f, 0.22f};
+    EXPECT_TRUE(lhld::OverlayYieldsToRadarTrack(frame.cursorPosition, frame));
+    EXPECT_FALSE(lhld::OverlayYieldsToRadarTrack(lhld::MfdVec2 {0.4f, 0.2f}, frame));
+}
+
+TEST(LhldAvionicsProjection, RadarVolumeFollowsScanAndRanges)
+{
+    lhld::RadarSettings radar;
+    radar.azimuthScanWidthDeg = 60.0f;
+    radar.rangeScaleNm = 40.0f;
+    lhld::NavState nav;
+    nav.rangeScaleNm = 80.0f;
+    const lhld::RadarVolumeView view = lhld::ProjectRadarVolume(radar, nav);
+    EXPECT_NEAR(view.radius, 0.5f * lhld::HsdOuterRingRadius(nav), kTolerance);
+    EXPECT_NEAR(view.startAngleDegrees, 60.0f, kTolerance);
+    EXPECT_NEAR(view.endAngleDegrees, 120.0f, kTolerance);
+    EXPECT_NEAR(view.leftEnd.x, -view.rightEnd.x, kTolerance);
+}
+
+TEST(LhldAvionicsProjection, HiddenRouteLayerRemovesSteerpointsAndLegs)
+{
+    lhld::MfdInputSample input = lhld::MfdRadarSimulation().Inputs();
+    input.avionics.controls.hsdLayers.route = false;
+    const lhld::MfdFrame frame = lhld::BuildMfdFrame(input);
+    for (const lhld::NavSymbolView& steerpoint : frame.nav.steerpoints)
+    {
+        EXPECT_FALSE(steerpoint.visible);
+    }
+    for (const lhld::FlightPlanLegView& leg : frame.nav.flightPlanLegs)
+    {
+        EXPECT_FALSE(leg.visible);
+    }
+}
+
+TEST(LhldProjection, PointedCursorIsDrawnUnderThePointer)
+{
+    lhld::MfdInputSample input;
+    const lhld::MfdVec2 pointer {0.2f, -0.3f};
+    input.radar.cursorPosition = lhld::RadarCursorFromDisplay(pointer);
+    const lhld::MfdVec2 drawn = lhld::BuildMfdFrame(input).radar.cursorPosition;
+    EXPECT_NEAR(drawn.x, pointer.x, kTolerance);
+    EXPECT_NEAR(drawn.y, pointer.y, kTolerance);
+}
+
+TEST(LhldAvionicsSimulation, AirCombatLeavesTheExpandedDisplay)
+{
+    lhld::MfdRadarSimulation simulation;
+    lhld::RadarSettings radar = simulation.Inputs().radar;
+    radar.fieldOfView = lhld::RadarFieldOfView::Expanded;
+    radar.cursorPosition = lhld::MfdVec2 {-0.9f, -0.9f};
+    simulation.ApplyRadarControls(radar);
+    lhld::AvionicsControls controls;
+    controls.acmSelected = true;
+    simulation.ApplyAvionicsControls(controls);
+    simulation.Step(0.02f);
+
+    EXPECT_EQ(simulation.Inputs().radar.fieldOfView, lhld::RadarFieldOfView::Normal);
+    ASSERT_GE(simulation.Inputs().radar.buggedTrack, 0);
+    EXPECT_TRUE(simulation.Inputs().tracks[static_cast<std::size_t>(simulation.Inputs().radar.buggedTrack)].active);
+}
+
+TEST(LhldAvionicsSimulation, ControlsTakeEffectWithoutAStep)
+{
+    lhld::MfdRadarSimulation simulation;
+    lhld::AvionicsControls controls;
+    controls.acmSelected = true;
+    simulation.ApplyAvionicsControls(controls);
+    for (const lhld::RadarTrack& track : simulation.Inputs().tracks)
+    {
+        EXPECT_FALSE(track.active);
+    }
+}
+
+TEST(LhldAvionicsSimulation, FrozenGroundMapHoldsItsReturns)
+{
+    lhld::MfdRadarSimulation simulation;
+    lhld::AvionicsControls controls;
+    controls.groundMap.frozen = true;
+    simulation.ApplyAvionicsControls(controls);
+    const float before = simulation.Inputs().avionics.groundReturns[0].rangeNm;
+    for (int step = 0; step < 50; ++step)
+    {
+        simulation.Step(0.1f);
+    }
+    EXPECT_FLOAT_EQ(simulation.Inputs().avionics.groundReturns[0].rangeNm, before);
+    controls.groundMap.frozen = false;
+    simulation.ApplyAvionicsControls(controls);
+    simulation.Step(0.1f);
+    EXPECT_NE(simulation.Inputs().avionics.groundReturns[0].rangeNm, before);
+}
+
+TEST(LhldInputSource, SourceWithoutAvionicsControlsKeepsItsSample)
+{
+    SearchOnlySource source;
+    lhld::AvionicsControls controls;
+    controls.acmSelected = true;
+    source.ApplyAvionicsControls(controls);
+    EXPECT_FALSE(source.Inputs().avionics.controls.acmSelected);
 }

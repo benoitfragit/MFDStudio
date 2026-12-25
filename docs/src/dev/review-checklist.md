@@ -63,6 +63,15 @@ the reviews of their corrections. The review reports are not part of the reposit
   another by rotation, assert that they agree for several headings, including one that is neither 0 nor
   180 degrees; runtime rotations are counterclockwise. (LH-01: the HSD compass turned against its
   steerpoints)
+- **A new dynamic symbol is a new strobe candidate.** The strobe captures the nearest dynamic reticle of
+  any template. When one is added to a page, check what captures it and test the capture with the new
+  symbol on top of an old one. (LH-03)
+- **A control is read back from the component that owns it.** A UI copy that is only pushed drifts as soon
+  as the owner refuses or normalizes a value. (LH-04)
+- **A mode that hides controls is tested from every display state that filters its data.** (LH-05: air
+  combat entered from the expanded display kept a target that the expansion hid)
+- **Every boxed or toggled legend has a consumer.** Search the reader of the flag, not only its writer.
+  (LH-06)
 - **Text authored in JSON reaches generated source code.** Every character that JSON accepts, including a
   line feed, is escaped for the target language and covered by a generator test. (LH-02)
 
@@ -562,3 +571,7 @@ numbers, `R5-P` those of the two reviews of their fix, and `R5-V-` those of its 
 | R5-V-A | Through a mapped client, a name on a page given by id only (no page name in the waiting frames) was never compared with names on a page given by name only: two colliding names lost the removal barrier, or the merged batch was refused |
 | LH-01 | The LHLD compass rotation used the opposite sign of the steerpoint projection, so north was mirrored for every heading except 0 and 180 degrees |
 | LH-02 | The client generator copied a line feed of an authored text into a C++ string literal, which produced a source file that does not compile |
+| LH-03 | A datalink symbol next to a radar track took the capture of the acquisition strobe, so BUG failed intermittently |
+| LH-04 | The LHLD application never read its overlay controls back, so an input source that ignores them left the page and its buttons in different modes |
+| LH-05 | Entering air combat from the 4:1 expanded FCR designated a track outside the expanded area and showed an empty scope |
+| LH-06 | The HSD route and ground-map freeze options changed their legend only |

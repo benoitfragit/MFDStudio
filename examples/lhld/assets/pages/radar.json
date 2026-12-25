@@ -37,7 +37,7 @@
     {"id": "radar_acquisition_cursor_visual", "layerId": "tracks", "template": "radar_cursor", "stroke": "#D7E5E9FF"},
     {"id": "radar_cursor_data", "layerId": "tracks", "template": "radar_cursor_data", "stroke": "#FFFFFFFF"},
     {"id": "radar_datablock", "layerId": "overlay", "template": "radar_datablock", "show": false, "stroke": "#D7E5E9FF"},
-    {"id": "radar_stt_intercept_cross", "layerId": "overlay", "template": "radar_stt_intercept_cross", "show": false, "stroke": "#D7E5E9FF"},
+    {"id": "radar_stt_intercept_cross", "layerId": "scan", "template": "radar_stt_intercept_cross", "show": false, "stroke": "#D7E5E9FF"},
     {"id": "radar_message", "layerId": "overlay", "template": "radar_message", "show": false, "stroke": "#FFFFFFFF"},
     {"id": "radar_launch_zone", "layerId": "overlay", "template": "radar_launch_zone", "stroke": "#D7E5E9FF", "show": false},
     {"id": "osb_legends", "layerId": "overlay", "template": "osb_legends_tpl", "stroke": "#D7E5E9FF"},

@@ -35,6 +35,9 @@ public:
      */
     void ApplyControls(const AvionicsControls& controls) noexcept;
 
+    /** @brief Returns the validated operator controls. */
+    const AvionicsControls& Controls() const noexcept;
+
     /**
      * @brief Advances the scripted scene.
      * @param deltaSeconds Finite, non-negative and bounded step in seconds.
@@ -57,6 +60,8 @@ private:
     AvionicsControls controls_ {};
     /** @brief Bounded scene clock in seconds. */
     float elapsedSeconds_ = 0.0f;
+    /** @brief Clock of the ground returns in seconds, held while the map is frozen. */
+    float groundMapSeconds_ = 0.0f;
     /** @brief Time since the weapon was powered, saturated at the spin-up time. */
     float weaponPoweredSeconds_ = 0.0f;
 };

@@ -39,6 +39,14 @@ bool ApplyAvionicsOsb(AvionicsControls& controls, MfdPage page, int osbOneBased)
 StoresView EffectiveStoresView(MasterMode masterMode, StoresView requested) noexcept;
 
 /**
+ * @brief Returns to the main view of every format.
+ * @param controls Controls whose SMS view and HSD control page are closed.
+ * @note Call it when another format or master mode is displayed, so a format
+ * never reopens on a secondary page.
+ */
+void ResetSecondaryViews(AvionicsControls& controls) noexcept;
+
+/**
  * @brief Returns the next loaded station carrying a weapon of one master mode.
  * @param stores Stores state.
  * @param masterMode Master mode selecting missiles or air-to-ground weapons.
@@ -47,7 +55,7 @@ StoresView EffectiveStoresView(MasterMode masterMode, StoresView requested) noex
 int NextWeaponStation(const StoresState& stores, MasterMode masterMode) noexcept;
 
 /**
- * @brief Selects a weapon usable in a master mode the aircraft just entered.
+ * @brief Selects a weapon usable in the current master mode.
  * @param stores Stores state; unchanged in navigation mode or when the selected
  * station already carries a suitable weapon.
  * @param masterMode Entered master mode.

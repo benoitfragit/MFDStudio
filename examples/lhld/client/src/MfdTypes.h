@@ -260,7 +260,10 @@ struct RadarTrack
     float headingDeg = 90.0f;
     /** @brief Closure in knots; positive means the range is decreasing. */
     float closureKts = 0.0f;
-    /** @brief Target aspect angle in degrees. */
+    /**
+     * @brief Target aspect angle in degrees, [-180, 180].
+     * Zero is seen from behind and 180 head-on; positive shows the right side.
+     */
     float aspectDeg = 0.0f;
     /** @brief Track ground speed in knots. */
     float speedKts = 0.0f;
@@ -583,7 +586,7 @@ struct GroundMapControls
     float rangeScaleNm = 40.0f;
     /** @brief Cursor position, each axis in [-1, 1]; y spans the range scale. */
     MfdVec2 cursorPosition {};
-    /** @brief True when the picture is frozen. */
+    /** @brief True when the source must hold the published returns. */
     bool frozen = false;
 };
 
@@ -787,7 +790,11 @@ struct MfdInputSample
     StoresState stores {};
     /** @brief Navigation state. */
     NavState nav {};
-    /** @brief Formats assigned to this MFD, used for the bottom legend row. */
+    /**
+     * @brief Formats assigned to this MFD, used for the bottom legend row.
+     * @note Fill it from @ref MfdFormatManager::Selection when several pages are
+     * shown; the default always marks the FCR as displayed.
+     */
     MfdFormatSelection formats {};
     /** @brief FCR overlay, ground map, datalink, targeting-pod and weapon-video state. */
     AvionicsState avionics {};
@@ -802,7 +809,7 @@ struct RadarTrackView
     RadarTrackState state = RadarTrackState::Search;
     /** @brief B-scope position in MFD space. */
     MfdVec2 position {};
-    /** @brief Track heading rotation in degrees relative to the display. */
+    /** @brief Counterclockwise rotation of the target heading relative to ownship. */
     float rotationDegrees = 0.0f;
     /** @brief Derived target altitude in thousands of feet MSL. */
     float altitudeThousandsFt = 0.0f;

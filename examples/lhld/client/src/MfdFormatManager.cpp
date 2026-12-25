@@ -16,7 +16,6 @@ namespace lhld
 {
 namespace
 {
-constexpr int kSwapOsb = 15;
 constexpr int kFirstSlotOsb = 14;
 
 struct MenuEntry
@@ -154,18 +153,6 @@ const char* MfdFormatMnemonic(const MfdFormat format) noexcept
         return "DTE";
     }
     return "";
-}
-
-int MenuOsbForFormat(const MfdFormat format) noexcept
-{
-    for (const MenuEntry& entry : kMenuEntries)
-    {
-        if (entry.format == format)
-        {
-            return entry.osb;
-        }
-    }
-    return kMenuEntries.front().osb;
 }
 
 bool TryGetMenuFormat(const int osbOneBased, MfdFormat& format) noexcept

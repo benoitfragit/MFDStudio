@@ -84,10 +84,11 @@ private:
 
     void SelectFormat(MfdFormat format) noexcept;
     void ReadInputSource();
+    void SynchronizeMasterMode() noexcept;
     void UpdateDisplayedPage();
     void HandleKeyboardShortcuts();
     void HandleOsbPress(int osbOneBased);
-    void HandleAirCombatToggle() noexcept;
+    void ToggleRadarOverride() noexcept;
     void HandleRadarOsb(int osbOneBased);
     void HandleStoresOsb(int osbOneBased) noexcept;
     void HandleHsdOsb(int osbOneBased) noexcept;
@@ -119,6 +120,7 @@ private:
     void ToggleRadarFieldOfView();
     void BugCapturedRadarTrack();
     void EnterSingleTargetTrack();
+    void UnbugRadarTrack();
     void ClearRadarBug() noexcept;
     void SetRadarPowerEnabled(bool enabled) noexcept;
     void SetRadarRfEnabled(bool enabled) noexcept;

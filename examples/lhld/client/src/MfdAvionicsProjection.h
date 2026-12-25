@@ -41,6 +41,21 @@ struct ThreatRingView
     float radius = 0.0f;
 };
 
+/** @brief Projected FCR scan volume on the HSD, relative to the ownship symbol. */
+struct RadarVolumeView
+{
+    /** @brief End of the left azimuth limit. */
+    MfdVec2 leftEnd {};
+    /** @brief End of the right azimuth limit. */
+    MfdVec2 rightEnd {};
+    /** @brief FCR range scale in MFD logical units. */
+    float radius = 0.0f;
+    /** @brief Counterclockwise angle of the right limit from the display right. */
+    float startAngleDegrees = 0.0f;
+    /** @brief Counterclockwise angle of the left limit from the display right. */
+    float endAngleDegrees = 0.0f;
+};
+
 /** @brief Projected launch zone, drawn beside the FCR range scale. */
 struct LaunchZoneView
 {
@@ -90,6 +105,25 @@ DatalinkTrackView ProjectDatalinkOnHsd(const DatalinkTrack& track,
 ThreatRingView ProjectThreatRing(const ThreatRing& threat,
                                  const NavState& nav,
                                  const OwnshipState& ownship) noexcept;
+
+/**
+ * @brief Projects the FCR scan volume on the HSD.
+ * @param radar Effective scan center, width and range scale.
+ * @param nav HSD range and presentation.
+ */
+RadarVolumeView ProjectRadarVolume(const RadarSettings& radar, const NavState& nav) noexcept;
+
+/**
+ * @brief Returns whether an overlay symbol must leave the cursor to a radar track.
+ *
+ * The runtime strobe captures the nearest dynamic symbol of any kind. A symbol
+ * next to a radar track under the acquisition cursor would take its capture,
+ * so it is hidden while both share the capture area.
+ *
+ * @param position Position of the overlay symbol.
+ * @param frame Projected FCR geometry holding the cursor and radar tracks.
+ */
+bool OverlayYieldsToRadarTrack(MfdVec2 position, const RadarFrame& frame) noexcept;
 
 /**
  * @brief Projects the launch zone against the designated track.

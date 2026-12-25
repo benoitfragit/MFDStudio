@@ -191,13 +191,21 @@ RadarTrackView ProjectRadarTrack(const RadarTrack& track,
     view.position = MfdVec2 {
         Clamp(displayPoint.azimuthDeg / kFcrDisplayHalfAngleDeg, -1.0f, 1.0f) * kScopeHalfWidth,
         kScopeBottom + Clamp(fraction, 0.0f, 1.0f) * kScopeHeight};
-    view.rotationDegrees = WrapDegrees(track.aspectDeg);
+    // Runtime rotations are counterclockwise; the display is heading-up.
+    view.rotationDegrees = WrapDegrees(Finite(ownship.headingDeg, 0.0f) - Finite(track.headingDeg, 0.0f));
     view.altitudeThousandsFt = DerivedAltitudeThousandsFt(track, ownship);
     view.hostile = track.hostile;
     view.extrapolated = track.quality == RadarTrackQuality::Extrapolated;
     view.state = track.state;
     view.visible = true;
     return view;
+}
+
+MfdVec2 RadarCursorFromDisplay(const MfdVec2 position) noexcept
+{
+    return MfdVec2 {
+        Clamp(Finite(position.x, 0.0f) / kScopeHalfWidth, -1.0f, 1.0f),
+        Clamp(Finite(position.y, 0.0f) / kScopeTop, -1.0f, 1.0f)};
 }
 
 float HsdOuterRingRadius(const NavState& nav) noexcept
@@ -311,8 +319,6 @@ MfdFrame BuildMfdFrame(const MfdInputSample& input) noexcept
         radar.buggedVisible = true;
         radar.designatedTrackIndex = static_cast<int>(index);
         radar.buggedTrack = view;
-        radar.buggedTrack.rotationDegrees =
-            WrapDegrees(Finite(input.tracks[index].aspectDeg, 0.0f));
         radar.datablockVisible = true;
 
         float steeringAngleDeg = 0.0f;
@@ -347,6 +353,12 @@ MfdFrame BuildMfdFrame(const MfdInputSample& input) noexcept
     }
     nav.bullseye =
         ProjectHsdSymbol(input.nav.bullseyeBearingDeg, input.nav.bullseyeRangeNm, input.nav, input.ownship);
+
+    if (!input.avionics.controls.hsdLayers.route)
+    {
+        nav.steerpoints = {};
+        nav.flightPlanLegs = {};
+    }
 
     if (input.nav.declutterActive)
     {

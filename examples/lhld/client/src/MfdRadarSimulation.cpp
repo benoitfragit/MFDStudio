@@ -131,10 +131,10 @@ struct TrackSeed
 
 constexpr TrackSeed kTrackSeeds[kMaxRadarTracks] = {
     {-8.0f, 55.0f, 0.010f, -0.200f, 24000.0f, true},
-    {1.45f, 26.60f, -0.018f, -0.145f, 18000.0f, true},
+    {0.85f, 24.40f, -0.010f, -0.145f, 18000.0f, true},
     {3.80f, 27.10f, -0.022f, -0.140f, 27000.0f, true},
-    {2.00f, 27.70f, -0.014f, -0.150f, 15000.0f, true},
-    {3.10f, 28.00f, -0.020f, -0.142f, 21000.0f, true},
+    {6.40f, 28.60f, -0.014f, -0.150f, 17000.0f, true},
+    {8.40f, 24.60f, -0.020f, -0.142f, 21000.0f, false},
     {-4.0f, 70.0f, 0.020f, -0.180f, 30000.0f, false},
     {18.0f, 35.0f, -0.090f, -0.050f, 12000.0f, true},
     {-20.0f, 58.0f, 0.100f, -0.060f, 26000.0f, true},
@@ -225,10 +225,7 @@ void MfdRadarSimulation::ApplyRadarControls(const RadarSettings& controls) noexc
     inputs_.radar.scanCenterAzimuthDeg = scanVolume.azimuthWidthDeg >= 120.0f
         ? 0.0f
         : std::clamp(cursorAzimuthDeg, -60.0f + halfScanDeg, 60.0f - halfScanDeg);
-    if (inputs_.radar.submode == RadarSubmode::Stt)
-    {
-        inputs_.radar.fieldOfView = RadarFieldOfView::Normal;
-    }
+    ForceNormalFieldOfViewWhenTracking();
     inputs_.radar.antennaAzimuthDeg = preservedAntennaAzimuth;
     RefreshPublishedTracks();
     avionics_.Publish(inputs_);
@@ -237,6 +234,9 @@ void MfdRadarSimulation::ApplyRadarControls(const RadarSettings& controls) noexc
 void MfdRadarSimulation::ApplyAvionicsControls(const AvionicsControls& controls) noexcept
 {
     avionics_.ApplyControls(controls);
+    inputs_.avionics.controls = avionics_.Controls();
+    ForceNormalFieldOfViewWhenTracking();
+    RefreshPublishedTracks();
     avionics_.Publish(inputs_);
 }
 
@@ -324,6 +324,14 @@ void MfdRadarSimulation::Step(const float deltaSeconds) noexcept
     avionics_.Publish(inputs_);
 }
 
+void MfdRadarSimulation::ForceNormalFieldOfViewWhenTracking() noexcept
+{
+    if (inputs_.radar.submode == RadarSubmode::Stt || inputs_.avionics.controls.acmSelected)
+    {
+        inputs_.radar.fieldOfView = RadarFieldOfView::Normal;
+    }
+}
+
 void MfdRadarSimulation::AcquireAirCombatTrack() noexcept
 {
     if (!inputs_.avionics.controls.acmSelected || inputs_.radar.buggedTrack >= 0 ||
@@ -386,7 +394,10 @@ void MfdRadarSimulation::RefreshPublishedTracks() noexcept
             const float dot =
                 simulatedTrack.velRightNmS * losRight + simulatedTrack.velForwardNmS * losForward;
             const float cosAspect = std::clamp(dot / (speedNmS * horizontalRangeNm), -1.0f, 1.0f);
-            aspectDeg = std::acos(cosAspect) * kRadToDeg;
+            // Zero is seen from behind. The sign tells which side of the target ownship sees.
+            const float rightSide = simulatedTrack.velForwardNmS * losRight - simulatedTrack.velRightNmS * losForward;
+            const float magnitudeDeg = 180.0f - std::acos(cosAspect) * kRadToDeg;
+            aspectDeg = rightSide < 0.0f ? -magnitudeDeg : magnitudeDeg;
         }
 
         const float qualityPhase =

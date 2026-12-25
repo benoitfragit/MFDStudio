@@ -22,6 +22,9 @@ namespace lhld
  * @{
  */
 
+/** @brief Button exchanging the formats with the opposite MFD. */
+inline constexpr int kSwapOsb = 15;
+
 /** @brief Number of master modes that remember their own formats. */
 inline constexpr std::size_t kMasterModeCount = 4U;
 
@@ -49,13 +52,6 @@ const char* MfdPageName(MfdPage page) noexcept;
  * @return Mnemonic, or an empty string for @ref MfdFormat::Blank.
  */
 const char* MfdFormatMnemonic(MfdFormat format) noexcept;
-
-/**
- * @brief Returns the button that selects one format on the menu page.
- * @param format Format offered by the menu.
- * @return 1-based OSB number.
- */
-int MenuOsbForFormat(MfdFormat format) noexcept;
 
 /**
  * @brief Returns the format selected by one button on the menu page.

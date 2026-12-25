@@ -23,7 +23,6 @@ namespace lhld
 {
 namespace
 {
-constexpr int kSwapOsb = 15;
 constexpr int kDeclutterOsb = 11;
 constexpr float kMaximumFormattedMagnitude = 999999.0f;
 
@@ -163,7 +162,8 @@ OsbLegendView StoresLegend(const int osb, const MfdInputSample& input)
     const StoresView view = EffectiveStoresView(input.masterMode, input.avionics.controls.storesView);
     if (osb == 4)
     {
-        return Legend("INV", view == StoresView::Inventory);
+        const bool toggles = input.masterMode != MasterMode::Nav || input.avionics.controls.storesView != StoresView::Weapon;
+        return toggles ? Legend("INV", view == StoresView::Inventory) : OsbLegendView {};
     }
     switch (view)
     {
@@ -247,10 +247,8 @@ OsbLegendView GroundMapLegend(const int osb, const GroundMapControls& controls)
     {
     case 1:
         return Legend("GM");
-    case 2:
-        return Legend("MAN");
-    case 3:
-        return Legend("NORM");
+    case 4:
+        return Legend("OVRD");
     case 7:
         return Legend("FZ", controls.frozen);
     case 9:

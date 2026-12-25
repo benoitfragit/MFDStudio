@@ -20,6 +20,8 @@ namespace lhld
 namespace
 {
 constexpr float kSceneSeconds = 600.0f;
+constexpr float kSharedTrackAltitudeFt = 12000.0f;
+constexpr float kGroundMapDepthNm = 40.0f;
 constexpr float kWeaponSpinUpSeconds = 5.0f;
 constexpr float kTimeToGoSeconds = 60.0f;
 constexpr float kIffPeriodSeconds = 6.0f;
@@ -35,16 +37,17 @@ struct DatalinkSeed
     float headingDeg;
     float altitudeFt;
     int flightNumber;
-    bool radarCorrelated;
+    /** Radar track slot reported by the datalink too, or -1 for a scripted position. */
+    int radarTrackSlot;
 };
 
 constexpr std::array<DatalinkSeed, 6> kDatalinkSeeds {{
-    {DatalinkIdentity::Wingman, 55.0f, 6.0f, 15.0f, 21000.0f, 2, false},
-    {DatalinkIdentity::Wingman, 330.0f, 14.0f, 15.0f, 24000.0f, 3, false},
-    {DatalinkIdentity::Friendly, 350.0f, 22.0f, 80.0f, 28000.0f, 0, false},
-    {DatalinkIdentity::Unknown, 40.0f, 34.0f, 200.0f, 17000.0f, 0, false},
-    {DatalinkIdentity::Hostile, 2.0f, 37.0f, 190.0f, 30000.0f, 0, true},
-    {DatalinkIdentity::Hostile, 65.0f, 58.0f, 240.0f, 26000.0f, 0, false}}};
+    {DatalinkIdentity::Wingman, 40.0f, 13.0f, 15.0f, 21000.0f, 2, -1},
+    {DatalinkIdentity::Wingman, 270.0f, 17.0f, 15.0f, 24000.0f, 3, -1},
+    {DatalinkIdentity::Friendly, 335.0f, 21.0f, 80.0f, 28000.0f, 0, -1},
+    {DatalinkIdentity::Unknown, 350.0f, 33.0f, 200.0f, 16000.0f, 0, -1},
+    {DatalinkIdentity::Hostile, 0.0f, 0.0f, 0.0f, 0.0f, 0, 6},
+    {DatalinkIdentity::Hostile, 68.0f, 66.0f, 240.0f, 26000.0f, 0, -1}}};
 
 constexpr std::array<ThreatRing, 3> kThreatSeeds {{
     {true, 20.0f, 60.0f, 14.0f, 2},
@@ -91,7 +94,13 @@ void MfdAvionicsSimulation::Reset() noexcept
 {
     controls_ = AvionicsControls {};
     elapsedSeconds_ = 0.0f;
+    groundMapSeconds_ = 0.0f;
     weaponPoweredSeconds_ = 0.0f;
+}
+
+const AvionicsControls& MfdAvionicsSimulation::Controls() const noexcept
+{
+    return controls_;
 }
 
 void MfdAvionicsSimulation::ApplyControls(const AvionicsControls& controls) noexcept
@@ -110,6 +119,10 @@ void MfdAvionicsSimulation::ApplyControls(const AvionicsControls& controls) noex
 void MfdAvionicsSimulation::Step(const float deltaSeconds) noexcept
 {
     elapsedSeconds_ = std::fmod(elapsedSeconds_ + deltaSeconds, kSceneSeconds);
+    if (!controls_.groundMap.frozen)
+    {
+        groundMapSeconds_ = std::fmod(groundMapSeconds_ + deltaSeconds, kSceneSeconds);
+    }
     if (controls_.weaponVideo.powered)
     {
         weaponPoweredSeconds_ = std::min(weaponPoweredSeconds_ + deltaSeconds, kWeaponSpinUpSeconds);
@@ -142,7 +155,15 @@ void MfdAvionicsSimulation::PublishDatalink(MfdInputSample& sample) const noexce
         track.headingDeg = seed.headingDeg;
         track.altitudeFt = seed.altitudeFt;
         track.flightNumber = seed.flightNumber;
-        track.radarCorrelated = seed.radarCorrelated;
+        if (seed.radarTrackSlot >= 0)
+        {
+            const RadarTrack& radarTrack = sample.tracks[static_cast<std::size_t>(seed.radarTrackSlot)];
+            track.bearingDeg = sample.ownship.headingDeg + radarTrack.azimuthDeg;
+            track.rangeNm = radarTrack.rangeNm;
+            track.headingDeg = radarTrack.headingDeg;
+            track.altitudeFt = kSharedTrackAltitudeFt;
+            track.radarCorrelated = radarTrack.active;
+        }
     }
 }
 
@@ -151,7 +172,16 @@ void MfdAvionicsSimulation::PublishGroundMap(MfdInputSample& sample) const noexc
     sample.avionics.groundReturns = {};
     if (sample.radar.operatingState == RadarOperatingState::Operating)
     {
-        std::copy(kGroundSeeds.begin(), kGroundSeeds.end(), sample.avionics.groundReturns.begin());
+        const float closingNm = sample.ownship.speedKts * groundMapSeconds_ / kSecondsPerHour;
+        for (std::size_t index = 0; index < kGroundSeeds.size(); ++index)
+        {
+            GroundReturn& groundReturn = sample.avionics.groundReturns[index];
+            groundReturn = kGroundSeeds[index];
+            // Overflown returns come back at the far edge, which keeps the map populated.
+            groundReturn.rangeNm = std::fmod(kGroundSeeds[index].rangeNm + kGroundMapDepthNm -
+                                                 std::fmod(closingNm, kGroundMapDepthNm),
+                                             kGroundMapDepthNm);
+        }
     }
 }
 

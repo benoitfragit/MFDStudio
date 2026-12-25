@@ -2,10 +2,7 @@
   "id": "radar_perimeter",
   "lineWidth": 0.005,
   "elements": [
-    {"id": "range_caret_left", "type": "line", "start": [-0.91, 0.54], "end": [-0.86, 0.5]},
-    {"id": "range_caret_right", "type": "line", "start": [-0.81, 0.54], "end": [-0.86, 0.5]},
-    {"id": "range_caret_top", "type": "line", "start": [-0.91, 0.54], "end": [-0.81, 0.54]},
-    {"id": "range_top", "type": "text", "at": [-0.91, 0.64], "size": 0.092, "align": "left", "text": "40", "letterSpacing": 0.004},
+    {"id": "range_top", "type": "text", "at": [-0.91, 0.45], "size": 0.092, "align": "left", "text": "40", "letterSpacing": 0.004},
     {"id": "assign", "type": "text", "at": [0.93, 0.68], "size": 0.09, "align": "right", "text": "ASGN", "letterSpacing": 0.004},
     {"id": "right_scale", "type": "line", "start": [0.965, 0.47], "end": [0.965, -0.47]},
     {"id": "right_cap_top", "type": "line", "start": [0.86, 0.47], "end": [0.965, 0.47]},
@@ -16,6 +13,8 @@
     {"id": "right_one", "type": "text", "at": [0.89, 0.35], "size": 0.078, "align": "center", "text": "1", "letterSpacing": 0.003},
     {"id": "right_two", "type": "text", "at": [0.89, 0.11], "size": 0.078, "align": "center", "text": "2", "letterSpacing": 0.003},
     {"id": "right_three", "type": "text", "at": [0.89, -0.13], "size": 0.078, "align": "center", "text": "3", "letterSpacing": 0.003},
-    {"id": "right_four", "type": "text", "at": [0.89, -0.37], "size": 0.078, "align": "center", "text": "4", "letterSpacing": 0.003}
+    {"id": "right_four", "type": "text", "at": [0.89, -0.37], "size": 0.078, "align": "center", "text": "4", "letterSpacing": 0.003},
+    {"id": "range_up", "type": "triangle", "points": [[-0.91, 0.575], [-0.81, 0.575], [-0.86, 0.628]], "filled": false},
+    {"id": "range_down", "type": "triangle", "points": [[-0.91, 0.325], [-0.81, 0.325], [-0.86, 0.272]], "filled": false}
   ]
 }

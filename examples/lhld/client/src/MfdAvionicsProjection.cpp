@@ -33,6 +33,12 @@ constexpr float kGroundMapHalfAngleDeg = 60.0f;
 constexpr float kRangeColumnBottom = -0.75f;
 constexpr float kRangeColumnHeight = 1.5f;
 
+// Half size of the capture area authored for the Acquisition strobe in radar.json.
+constexpr float kCaptureHalfWidth = 0.09f;
+constexpr float kCaptureHalfHeight = 0.07f;
+// Keeps symbols whose outline reaches into the capture area out of it.
+constexpr float kCaptureMargin = 0.03f;
+
 constexpr float kLineOfSightCueRadius = 0.5f;
 constexpr float kSeekerDisplayHalfAngleDeg = 30.0f;
 constexpr float kSeekerDisplayRadius = 0.6f;
@@ -52,6 +58,12 @@ float RangeColumnY(const float rangeNm, const float rangeScaleNm) noexcept
     const float scale = std::max(1.0f, Finite(rangeScaleNm, 40.0f));
     const float fraction = std::clamp(Finite(rangeNm, 0.0f) / scale, 0.0f, 1.0f);
     return kRangeColumnBottom + fraction * kRangeColumnHeight;
+}
+
+bool IsUnderCursor(const MfdVec2 position, const RadarFrame& frame) noexcept
+{
+    return std::fabs(position.x - frame.cursorPosition.x) <= kCaptureHalfWidth + kCaptureMargin &&
+        std::fabs(position.y - frame.cursorPosition.y) <= kCaptureHalfHeight + kCaptureMargin;
 }
 
 float RelativeHeadingRotation(const float headingDeg, const OwnshipState& ownship) noexcept
@@ -118,6 +130,38 @@ ThreatRingView ProjectThreatRing(const ThreatRing& threat,
     view.radius = std::clamp(Finite(threat.radiusNm, 0.0f) / scale, 0.0f, 1.0f) * HsdOuterRingRadius(nav);
     view.visible = symbol.visible && view.radius > 0.0f;
     return view;
+}
+
+RadarVolumeView ProjectRadarVolume(const RadarSettings& radar, const NavState& nav) noexcept
+{
+    const float hsdRangeNm = std::max(1.0f, Finite(nav.rangeScaleNm, 80.0f));
+    const float fcrRangeNm = std::max(1.0f, Finite(radar.rangeScaleNm, 40.0f));
+    const float centerDeg =
+        std::clamp(Finite(radar.scanCenterAzimuthDeg, 0.0f), -kFcrDisplayHalfAngleDeg, kFcrDisplayHalfAngleDeg);
+    const float halfWidthDeg = RadarScanHalfAngleDeg(radar);
+    const float leftDeg = centerDeg - halfWidthDeg;
+    const float rightDeg = centerDeg + halfWidthDeg;
+
+    RadarVolumeView view;
+    view.radius = std::min(fcrRangeNm / hsdRangeNm, 1.0f) * HsdOuterRingRadius(nav);
+    view.leftEnd = MfdVec2 {view.radius * std::sin(leftDeg * kDegToRad), view.radius * std::cos(leftDeg * kDegToRad)};
+    view.rightEnd =
+        MfdVec2 {view.radius * std::sin(rightDeg * kDegToRad), view.radius * std::cos(rightDeg * kDegToRad)};
+    view.startAngleDegrees = 90.0f - rightDeg;
+    view.endAngleDegrees = 90.0f - leftDeg;
+    return view;
+}
+
+bool OverlayYieldsToRadarTrack(const MfdVec2 position, const RadarFrame& frame) noexcept
+{
+    if (!IsUnderCursor(position, frame))
+    {
+        return false;
+    }
+    return std::any_of(
+        frame.tracks.begin(),
+        frame.tracks.end(),
+        [&frame](const RadarTrackView& track) { return track.visible && IsUnderCursor(track.position, frame); });
 }
 
 LaunchZoneView ProjectLaunchZone(const MfdInputSample& input, const int designatedTrack) noexcept

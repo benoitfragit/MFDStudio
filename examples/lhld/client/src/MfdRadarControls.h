@@ -86,4 +86,11 @@ const char* RadarAzimuthMnemonic(float azimuthWidthDeg) noexcept;
  * @return Static MFD mnemonic string.
  */
 const char* RadarIffMnemonic(RadarIffMode mode) noexcept;
+
+/**
+ * @brief Returns the next IFF interrogation mode.
+ * @param current Current mode.
+ * @return Following mode; the last one wraps to the combined interrogation.
+ */
+RadarIffMode NextRadarIffMode(RadarIffMode current) noexcept;
 } // namespace lhld

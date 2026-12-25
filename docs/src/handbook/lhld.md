@@ -135,12 +135,16 @@ From left to right and top to bottom:
 Symbols drawn over the radar picture:
 
 - white filled squares are search returns, hollow yellow squares are track
-  files, and a circled filled square is the bugged target;
+  files, and a circled filled square is the bugged target. A radar track turns
+  red and flashes while its position is extrapolated;
 - a circled hollow square is an STT target and a circled triangle an air-combat
   target;
 - circles, squares and triangles in green, cyan, yellow and red are friendly,
   wingman, unknown and hostile datalink tracks. They are filled when ownship
-  radar tracks the same aircraft;
+  radar tracks the same aircraft. An unknown datalink track and a track file are
+  both hollow yellow squares; a datalink track keeps its color in every mode.
+  Under the cursor, a radar track hides the datalink symbol next to it so that
+  **BUG** always designates the radar track;
 - the vertical column on the right is the launch zone of the bugged target. The
   caret is the target range and the box is the no-escape zone.
 
@@ -149,14 +153,17 @@ Symbols drawn over the radar picture:
 ![Centered and depressed HSD, and its control page](../images/lhld/lhld-demo-hsd.png)
 
 OSB 1 toggles the centered and depressed presentations, OSB 19 and 20 change
-the range, and OSB 5 opens the control page. Boxed options on that page are the
-displayed layers: range rings, FCR volume, route, threats and datalink.
+the range, and OSB 5 opens the control page. The cyan sector is the FCR scan
+volume at the scale of the HSD. Boxed options on the control page are the
+displayed layers: `FCR` scan volume, `PRE` threat rings, `NAV1` route, `ADLNK`
+datalink and `RINGS`.
 
 ### Stores
 
 ![Missile, inventory and selective-jettison pages](../images/lhld/lhld-demo-sms.png)
 
-The SMS format opens on the weapon of the master mode. OSB 4 shows the
+The SMS format opens on the weapon of the master mode, or on the inventory in
+NAV. OSB 4 shows the
 inventory and OSB 11 selective jettison; the same button returns to the weapon.
 In A-G the format shows the delivery profile:
 
@@ -168,7 +175,7 @@ In A-G the format shows the delivery profile:
 
 - **TGP:** OSB 1 leaves standby, OSB 3 changes the field of view and the panel
   selects the track mode. The `L` cue flashes while the laser fires.
-- **WPN:** switch **WPN PWR** on and wait for the seeker. The cross flashes
+- **WPN:** power the weapon with OSB 1 or **WPN PWR** and wait for the seeker. The cross flashes
   until the line of sight allows a launch.
 - **SOI:** the panel button moves the sensor of interest. The border marks the
   page that owns it, and `NOT SOI` marks a sensor page that does not.
@@ -186,16 +193,18 @@ In A-G the format shows the delivery profile:
 | `Menu` | - | The displayed format button is pressed again |
 
 `TEST` and `DTE` only present their legends; the demo has no built-in test or
-data cartridge behind them.
+data cartridge behind them. On the FCR, `CNTL` and `ASGN` are legends without an
+action. The A-G page displays the ripple count and pairing, but the demo
+releases one store at a time.
 
 ## Interaction
 
 - The host opens as a wide left-avionics console: the MFD sits in its bezel on
   the left and the page-specific controls in a panel on the right. The console
   stacks below the MFD when the window is narrowed.
-- The top selector and keyboard **1 / 2 / 3 / 4** show the FCR, SMS, HSD and TGP
-  formats directly.
-- On the **FCR**, OSB 17 cycles the bar scan, OSB 18 the azimuth width, and OSB
+- The top selector shows any format directly, and keyboard **1 / 2 / 3 / 4** the
+  FCR, SMS, HSD and TGP.
+- On the **FCR**, OSB 4 silences the radar, OSB 16 steps the IFF mode, OSB 17 cycles the bar scan, OSB 18 the azimuth width, and OSB
   19/20 the 5/10/20/40/80/160 NM range rotary without wrapping. Entering TWS
   initializes A2/3B; its coupled patterns are A6/2B, A2/3B and A1/4B. The panel
   **ANT ELEV** thumbwheel moves the search volume. **FCR PWR** OFF displays
@@ -208,12 +217,14 @@ data cartridge behind them.
   stations, OSB 7 the profile, OSB 8 single/pair, OSB 9 the interval and OSB 10
   the ripple count. The panel **PICKLE** releases: MASTER ARM removes the store,
   SIM only runs the timer.
+- On the **ground map**, OSB 7 freezes the returns, OSB 9 recenters the cursor and
+  OSB 19/20 change the range.
 - On the **HSD**, OSB 7 steps the steerpoint, OSB 8 inserts the draft waypoint
   and OSB 11 removes the route legs and bullseye.
 - Click the FCR screen, or drag **CURSOR SLEW**, to move the acquisition cursor.
   **BUG** designates exactly the track captured by the runtime strobe; no
-  nearest-track calculation is used. Four tracks start grouped around the cursor
-  so their EXP separation is visible at once.
+  nearest-track calculation is used. Four tracks start around the cursor so their
+  EXP separation is visible at once.
 
 ## Driving the overlay from another simulation
 
@@ -237,12 +248,17 @@ sample.avionics.controls.sensorOfInterest = lhld::SensorOfInterest::ThisDisplay;
 
 `MfdInputSource::ApplyAvionicsControls()` delivers the operator controls of the
 added pages. It has an empty default implementation, so an existing source
-compiles unchanged.
+compiles unchanged. The client reads the controls back from the published
+sample: a source that ignores them keeps the search radar and default pages.
 
 `MfdFormatManager` owns menu and page selection:
 
 ```cpp
-if (!formats.PressOsb(osb))
+if (formats.PressOsb(osb))
+{
+    lhld::ResetSecondaryViews(controls);
+}
+else
 {
     lhld::ApplyAvionicsOsb(controls, page, osb);
 }

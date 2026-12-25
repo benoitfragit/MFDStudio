@@ -1516,7 +1516,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit RadarMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -1808,7 +1808,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit SmsMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -2419,9 +2419,14 @@ public:
     using mfd::client::Reticle::GetRotationDegrees;
     using mfd::client::Reticle::GetScale;
     using mfd::client::Reticle::GetText;
+    LineHandle& LeftLimit() noexcept;
+    LineHandle& RightLimit() noexcept;
+    ArcHandle& RangeCap() noexcept;
 
 private:
-    // No exposed primitive for this authored reticle.
+    LineHandle leftLimit_;
+    LineHandle rightLimit_;
+    ArcHandle rangeCap_;
 };
 
 class NavNavOwnshipReticle final : private mfd::client::Reticle
@@ -2723,7 +2728,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit NavMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -2937,7 +2942,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit AgMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -3078,7 +3083,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit MenuMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -3396,7 +3401,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit GroundMapMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -3549,7 +3554,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit NavControlMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -3927,7 +3932,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit TgpMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -4250,7 +4255,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit WpnMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -4396,7 +4401,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit TestMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -4536,7 +4541,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit DteMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -4676,7 +4681,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit BlankMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -4708,7 +4713,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     LhldUi();

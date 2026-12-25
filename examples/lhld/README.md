@@ -21,7 +21,7 @@ simulation is replaceable by design.
 | Offscreen runtime embedding | `client/src/OffscreenMfdView.*` | Keep if the MFD still renders inside another host window. |
 | Format menu and page choice | `client/src/MfdFormatManager.*` | Keep. It owns OSB 12 to 15, the menu and the formats of each master mode. |
 | Legends and button actions | `client/src/MfdLegends.*`, `client/src/MfdAvionicsControls.*` | Keep unless the button layout changes. |
-| FCR overlay and added pages | `client/src/MfdFcrOverlay.*`, `client/src/MfdSensorPages.*`, `client/src/MfdAvionicsProjection.*` | Keep. They read `MfdInputSample::avionics` only. |
+| FCR overlay and added pages | `client/src/MfdFcrOverlay.*`, `client/src/MfdSensorPages.*`, `client/src/MfdAvionicsProjection.*` | Keep. They read the semantic sample and the projected FCR frame. |
 | Fake datalink, pod and weapon source | `client/src/MfdAvionicsSimulation.*` | Replace together with the radar source. |
 | Generated wrappers | `client/generated/LhldUi.*` | Regenerate from assets, do not hand-edit. |
 | Authored MFD assets | `assets/windows`, `assets/pages`, `assets/reticles` | Keep as the authored LHLD layout. |

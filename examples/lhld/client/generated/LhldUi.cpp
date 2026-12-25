@@ -661,11 +661,11 @@ RadarRadarHorizonReticle::RadarRadarHorizonReticle() :
 
 RadarRadarScaleReticle::RadarRadarScaleReticle() :
     mfd::client::Reticle("Radar", "radar_scale", 9637022363458486384U, 10873039906535990210U, mfd::client::ReticleBaseline {true, mfd::Vec2 {0.0f, 0.0f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, ""}),
-    scan_(MutableDesiredPatch(), DirtyFlag(), "scan", 1428794935483242118U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, 0.3f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "A", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
-    azimuth_(MutableDesiredPatch(), DirtyFlag(), "azimuth", 10930644946136042454U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, 0.18f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "6", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
-    barCount_(MutableDesiredPatch(), DirtyFlag(), "bar_count", 9179448622700078002U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, -0.06f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "3", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
-    band_(MutableDesiredPatch(), DirtyFlag(), "band", 9326330387569698706U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, -0.22f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "B", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
-    iffMode_(MutableDesiredPatch(), DirtyFlag(), "iff_mode", 4838051141673050221U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, -0.45f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "M+", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
+    scan_(MutableDesiredPatch(), DirtyFlag(), "scan", 1428794935483242118U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, 0.05f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "A", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
+    azimuth_(MutableDesiredPatch(), DirtyFlag(), "azimuth", 10930644946136042454U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, -0.06f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "6", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
+    barCount_(MutableDesiredPatch(), DirtyFlag(), "bar_count", 9179448622700078002U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, -0.25f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "3", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
+    band_(MutableDesiredPatch(), DirtyFlag(), "band", 9326330387569698706U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, -0.36f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "B", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
+    iffMode_(MutableDesiredPatch(), DirtyFlag(), "iff_mode", 4838051141673050221U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, -0.52f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "M+", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
     bullRange_(MutableDesiredPatch(), DirtyFlag(), "bull_range", 15754982694449563688U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.82f, -0.675f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "42", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
     bullBearing_(MutableDesiredPatch(), DirtyFlag(), "bull_bearing", 36501988401887448U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.82f, -0.785f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "250", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f})
 {
@@ -708,7 +708,7 @@ TextHandle& RadarRadarScaleReticle::BullBearing() noexcept
 
 RadarRadarPerimeterReticle::RadarRadarPerimeterReticle() :
     mfd::client::Reticle("Radar", "radar_perimeter", 9637022363458486384U, 2152272498441853728U, mfd::client::ReticleBaseline {true, mfd::Vec2 {0.0f, 0.0f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, ""}),
-    rangeTop_(MutableDesiredPatch(), DirtyFlag(), "range_top", 11799441742673077547U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, 0.64f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "40", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
+    rangeTop_(MutableDesiredPatch(), DirtyFlag(), "range_top", 11799441742673077547U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.91f, 0.45f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "40", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
     assign_(MutableDesiredPatch(), DirtyFlag(), "assign", 12589703756400990955U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.93f, 0.68f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "ASGN", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
     rightOne_(MutableDesiredPatch(), DirtyFlag(), "right_one", 6359807692503244047U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.89f, 0.35f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "1", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
     rightTwo_(MutableDesiredPatch(), DirtyFlag(), "right_two", 14625907430230768417U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.89f, 0.11f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "2", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
@@ -1977,8 +1977,26 @@ TextHandle& NavStpt8Reticle::StptNum() noexcept
 }
 
 NavNavRadarVolumeReticle::NavNavRadarVolumeReticle() :
-    mfd::client::Reticle("Nav", "nav_radar_volume", 4521275237489847181U, 5922100256234274619U, mfd::client::ReticleBaseline {true, mfd::Vec2 {0.0f, 0.0f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, ""})
+    mfd::client::Reticle("Nav", "nav_radar_volume", 4521275237489847181U, 5922100256234274619U, mfd::client::ReticleBaseline {true, mfd::Vec2 {0.0f, 0.0f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, ""}),
+    leftLimit_(MutableDesiredPatch(), DirtyFlag(), "left_limit", 14458277961649671056U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.0f, 0.0f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "", mfd::Vec2 {0.0f, 0.0f}, mfd::Vec2 {-0.19f, 0.36f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
+    rightLimit_(MutableDesiredPatch(), DirtyFlag(), "right_limit", 3032808061718174623U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.0f, 0.0f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "", mfd::Vec2 {0.0f, 0.0f}, mfd::Vec2 {0.19f, 0.36f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
+    rangeCap_(MutableDesiredPatch(), DirtyFlag(), "range_cap", 2433454778250208750U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.0f, 0.0f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.3722f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 48, 59.3003f, 120.6997f})
 {
+}
+
+LineHandle& NavNavRadarVolumeReticle::LeftLimit() noexcept
+{
+    return leftLimit_;
+}
+
+LineHandle& NavNavRadarVolumeReticle::RightLimit() noexcept
+{
+    return rightLimit_;
+}
+
+ArcHandle& NavNavRadarVolumeReticle::RangeCap() noexcept
+{
+    return rangeCap_;
 }
 
 NavNavOwnshipReticle::NavNavOwnshipReticle() :
@@ -2430,7 +2448,7 @@ AgAgProfileReticle::AgAgProfileReticle() :
     delivery_(MutableDesiredPatch(), DirtyFlag(), "delivery", 813542077410262788U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.0f, 0.15f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "AD 6.00SEC", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
     target_(MutableDesiredPatch(), DirtyFlag(), "target", 6632269858930652631U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.0f, -0.05f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
     timer_(MutableDesiredPatch(), DirtyFlag(), "timer", 16240146825144339017U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.0f, -0.45f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f}),
-    station_(MutableDesiredPatch(), DirtyFlag(), "station", 12395188189374111022U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {-0.945f, 0.0f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "STA 3", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f})
+    station_(MutableDesiredPatch(), DirtyFlag(), "station", 12395188189374111022U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.0f, -0.25f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "STA 3", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f})
 {
 }
 
@@ -4641,7 +4659,7 @@ bool LhldUi::SendStartup(mfd::CommandClient& client,
 
     mfd::CommandBatch batch;
     batch.sequence = 0;
-    batch.mappingHash = "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+    batch.mappingHash = "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     batch.commands = std::move(commands);
     return client.SendBatch(batch);
 }
@@ -4759,7 +4777,7 @@ mfd::CommandBatch LhldUi::BuildCommandBatch(const std::uint32_t sequence)
 {
     mfd::CommandBatch batch;
     batch.sequence = sequence;
-    batch.mappingHash = "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+    batch.mappingHash = "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     batch.commands = BuildBatch();
     return batch;
 }
@@ -4768,7 +4786,7 @@ mfd::CommandBatch LhldUi::BuildResetCommandBatch(const std::uint32_t sequence)
 {
     mfd::CommandBatch batch;
     batch.sequence = sequence;
-    batch.mappingHash = "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+    batch.mappingHash = "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     batch.commands = BuildResetBatch();
     return batch;
 }
@@ -4822,7 +4840,7 @@ mfd::CommandBatch LhldUi::BuildShutdownCommandBatch(const std::uint32_t sequence
 {
     mfd::CommandBatch batch;
     batch.sequence = sequence;
-    batch.mappingHash = "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb";
+    batch.mappingHash = "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     batch.commands = BuildShutdownBatch(std::move(statusText));
     return batch;
 }

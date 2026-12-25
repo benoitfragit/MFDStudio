@@ -51,6 +51,14 @@ RadarTrackView ProjectRadarTrack(const RadarTrack& track,
 MfdVec2 StationSelectPosition(int station) noexcept;
 
 /**
+ * @brief Converts a point of the FCR page into the normalized cursor input.
+ * @param position Position in MFD space, for example under a mouse pointer.
+ * @return Cursor position in [-1, 1] that the projection draws at @p position,
+ * or at the nearest point of the B-scope.
+ */
+MfdVec2 RadarCursorFromDisplay(MfdVec2 position) noexcept;
+
+/**
  * @brief Returns the radius of the outer HSD range ring.
  * @param nav HSD presentation.
  * @return Radius in MFD logical units, equal to the HSD range scale.

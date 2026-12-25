@@ -63,6 +63,12 @@ public:
 private:
     static mfd::ColorRgba SymbolColor(DatalinkIdentity identity) noexcept;
 
+    /**
+     * @brief Writes the symbol of one identity for one track slot.
+     *
+     * The four generated reticle classes have the same members but no common
+     * base; ReticleSet and Reticle are always one matching generated pair.
+     */
     template <typename ReticleSet, typename Reticle>
     static void ApplySymbol(ReticleSet& set,
                             Reticle*& reticle,

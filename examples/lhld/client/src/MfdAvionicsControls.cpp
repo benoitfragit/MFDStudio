@@ -176,6 +176,9 @@ bool ApplyWeaponVideoOsb(WeaponVideoControls& controls, const int osb) noexcept
 {
     switch (osb)
     {
+    case 1:
+        controls.powered = !controls.powered;
+        return true;
     case 2:
         controls.submode = NextWeaponVideoSubmode(controls.submode);
         return true;
@@ -227,6 +230,12 @@ bool ApplyAvionicsOsb(AvionicsControls& controls, const MfdPage page, const int 
 StoresView EffectiveStoresView(const MasterMode masterMode, const StoresView requested) noexcept
 {
     return masterMode == MasterMode::Nav && requested == StoresView::Weapon ? StoresView::Inventory : requested;
+}
+
+void ResetSecondaryViews(AvionicsControls& controls) noexcept
+{
+    controls.storesView = StoresView::Weapon;
+    controls.hsdControlOpen = false;
 }
 
 int NextWeaponStation(const StoresState& stores, const MasterMode masterMode) noexcept

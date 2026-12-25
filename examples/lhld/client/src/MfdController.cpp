@@ -18,6 +18,7 @@
 
 #include "LhldUi.h"
 #include "MfdAvionicsControls.h"
+#include "MfdAvionicsProjection.h"
 #include "MfdLegends.h"
 #include "MfdPageChrome.h"
 #include "MfdProjection.h"
@@ -506,6 +507,12 @@ void ApplyNav(lhld_ui::LhldUi& ui, const MfdInputSample& input, const NavFrame& 
     nav.navRadarVolume.SetVisible(
         layers.radarVolume && input.radar.operatingState == RadarOperatingState::Operating);
     nav.navRadarVolume.SetPosition(ToVec(ownship));
+    const RadarVolumeView volume = ProjectRadarVolume(input.radar, input.nav);
+    nav.navRadarVolume.LeftLimit().SetEnd(ToVec(volume.leftEnd));
+    nav.navRadarVolume.RightLimit().SetEnd(ToVec(volume.rightEnd));
+    nav.navRadarVolume.RangeCap().SetRadius(volume.radius);
+    nav.navRadarVolume.RangeCap().SetStartAngleDegrees(volume.startAngleDegrees);
+    nav.navRadarVolume.RangeCap().SetEndAngleDegrees(volume.endAngleDegrees);
     nav.navRange.Range().SetText(FormatMfdInteger(input.nav.rangeScaleNm));
 
     ApplyFlightPlanLeg(nav.flightLeg1, frame.flightPlanLegs[0]);

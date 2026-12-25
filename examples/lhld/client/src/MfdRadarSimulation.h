@@ -113,6 +113,9 @@ private:
      */
     void AcquireAirCombatTrack() noexcept;
 
+    /** @brief Leaves the expanded display in STT and air combat, which present one track. */
+    void ForceNormalFieldOfViewWhenTracking() noexcept;
+
     /** @brief Producer of datalink, threat, ground-map, pod and weapon data. */
     MfdAvionicsSimulation avionics_ {};
     /** @brief Semantic sample produced for the projection and controller. */

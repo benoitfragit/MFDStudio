@@ -6,6 +6,6 @@
     {"id": "delivery", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0, 0.15], "size": 0.09, "align": "center", "text": "AD 6.00SEC", "letterSpacing": 0.004},
     {"id": "target", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0, -0.05], "size": 0.09, "align": "center", "text": "", "letterSpacing": 0.004},
     {"id": "timer", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0, -0.45], "size": 0.09, "align": "center", "text": "", "letterSpacing": 0.004},
-    {"id": "station", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [-0.945, 0], "size": 0.09, "align": "left", "text": "STA 3", "letterSpacing": 0.004}
+    {"id": "station", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0, -0.25], "size": 0.09, "align": "center", "text": "STA 3", "letterSpacing": 0.004}
   ]
 }

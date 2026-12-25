@@ -67,7 +67,9 @@ void MfdFcrOverlay::Populate(lhld_ui::RadarMockupPage& radar, const MfdInputSamp
     {
         for (std::size_t index = 0; index < kMaxDatalinkTracks; ++index)
         {
-            views[index] = ProjectDatalinkOnRadar(input.avionics.datalink[index], input.radar, input.ownship);
+            DatalinkTrackView& view = views[index];
+            view = ProjectDatalinkOnRadar(input.avionics.datalink[index], input.radar, input.ownship);
+            view.visible = view.visible && !OverlayYieldsToRadarTrack(view.position, frame);
         }
     }
     datalink_.Populate(radar, input.avionics.datalink, views);
@@ -87,8 +89,9 @@ void MfdFcrOverlay::PopulateIffReply(lhld_ui::RadarMockupPage& radar,
 {
     const int slot = input.avionics.iffReplyTrack;
     const bool validSlot = slot >= 0 && slot < static_cast<int>(kMaxRadarTracks);
-    const bool visible = frame.radarPresentationVisible && validSlot &&
-        frame.tracks[static_cast<std::size_t>(slot)].visible;
+    const RadarTrackView replyingTrack = validSlot ? frame.tracks[static_cast<std::size_t>(slot)] : RadarTrackView {};
+    const bool visible = frame.radarPresentationVisible && replyingTrack.visible &&
+        !OverlayYieldsToRadarTrack(replyingTrack.position, frame);
     if (visible && iffReply_ == nullptr)
     {
         iffReply_ = &radar.DynamicRadarIffReply().Create();
@@ -100,8 +103,7 @@ void MfdFcrOverlay::PopulateIffReply(lhld_ui::RadarMockupPage& radar,
     iffReply_->SetVisible(visible);
     if (visible)
     {
-        const MfdVec2 position = frame.tracks[static_cast<std::size_t>(slot)].position;
-        iffReply_->SetPosition(mfd::Vec2 {position.x, position.y});
+        iffReply_->SetPosition(mfd::Vec2 {replyingTrack.position.x, replyingTrack.position.y});
         iffReply_->SetColor(kIffReply);
     }
 }

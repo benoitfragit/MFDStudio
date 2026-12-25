@@ -168,4 +168,24 @@ const char* RadarIffMnemonic(const RadarIffMode mode) noexcept
     }
     return "M+";
 }
+
+RadarIffMode NextRadarIffMode(const RadarIffMode current) noexcept
+{
+    switch (current)
+    {
+    case RadarIffMode::Combined:
+        return RadarIffMode::Mode1;
+    case RadarIffMode::Mode1:
+        return RadarIffMode::Mode2;
+    case RadarIffMode::Mode2:
+        return RadarIffMode::Mode3;
+    case RadarIffMode::Mode3:
+        return RadarIffMode::Mode4;
+    case RadarIffMode::Mode4:
+        return RadarIffMode::Off;
+    case RadarIffMode::Off:
+        return RadarIffMode::Combined;
+    }
+    return RadarIffMode::Combined;
+}
 } // namespace lhld
