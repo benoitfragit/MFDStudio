@@ -95,7 +95,7 @@ local control panel used by `hud_client` to drive the bundled
 The current panel fills a compact native HUD-client window instead of opening
 a floating child panel. Controls are grouped into collapsible categories for
 aircraft, maneuver, stick POV, environment, HUD mode, master/target, missile,
-landing/ILS and telemetry. The circular stick POV writes normalized pitch/roll
+landing/ILS, showcase scenes and telemetry. The circular stick POV writes normalized pitch/roll
 intent into `SimulationControls::pilot`; dragging the knob down is treated
 like pulling the stick and commands nose-up pitch.
 
@@ -114,6 +114,56 @@ and publishes only the resulting physical facts: the aircraft NED velocity in
 Mach uses the temperature-dependent speed of sound and the radar altitude
 follows the user-selected terrain elevation. Turbulence is a bounded,
 deterministic sinusoidal perturbation; zero intensity has strictly no effect.
+
+### Showcase scenes
+
+The `Showcase scenes` category of the panel publishes one frozen, deterministic
+`hud::HudInputSample` instead of the running simulation, so a given display can
+be reproduced exactly. The samples are built by
+`hud_main::BuildHudDemoScene()` with zero wind and an ISA atmosphere: velocity,
+Mach, angle of attack, load factor, line-of-sight angles, closure and ILS
+deviations are derived from one another. The angle of attack follows the load
+factor and the dynamic pressure, except on the gear-down approach, where it is
+fixed at 6 degrees so that the flight path marker is not limited. The two EEGS
+scenes are a momentary 3 g turn at 40 degrees of bank, not a steady one, and
+their funnel is the one of straight flight.
+
+To reproduce a scene, start the runtime window and `hud_client`, open
+`Showcase scenes` and press the scene button. While a scene is frozen the
+simulation clock is stopped, missile launch is refused and the live environment
+block of the telemetry is hidden. `Resume simulation`, `RUN`, any mode button or
+a scene reset returns to the live simulation; a simulation paused before the
+scene stays paused, except with `RUN`.
+
+| Scene | Situation |
+| --- | --- |
+| Navigation, Banked turn | NAV, level flight at 0 and 30 degrees of bank |
+| Missile attack, Target off HUD | A-A missile, target inside and outside the HUD field of view, outside the no-escape zone |
+| EEGS funnel, EEGS locked | A-A gun without and with a target lock |
+| CCIP, Strafe | A-G delivery in a dive |
+| ILS approach, ILS no signal | Landing with a valid and an invalid ILS signal |
+
+Captures of the real `mfd_window` driven by `hud_runtime`:
+
+| Navigation | CCIP |
+| --- | --- |
+| ![Navigation showcase scene](../images/hud/hud-scene-navigation.png) | ![CCIP showcase scene](../images/hud/hud-scene-ccip.png) |
+
+| Strafe | ILS approach |
+| --- | --- |
+| ![Strafe showcase scene](../images/hud/hud-scene-strafe.png) | ![ILS approach showcase scene](../images/hud/hud-scene-ils-approach.png) |
+
+Known limits of the current runtime are visible in these scenes. The pitch
+ladder and the horizon rotate with the bank instead of against it: in
+`Banked turn`, a level right turn, the left end of the horizon is drawn high
+where it should be low, so cues away from the center line are misplaced against
+the horizon. The boresight cross is authored at the top of the page while a zero
+boresight angle projects at the page center.
+
+Some texts of the current runtime do not follow the sample. `B005.4` (outside
+A-A with a target, CCIP and STRF) and `001:44` (outside armed A-A missile and
+CCIP) are fixed placeholders, not computed values. The speed scale labelled `C`
+shows the inertial speed, not a calibrated airspeed.
 
 An external simulator, aircraft model, or plugin removes the ImGui shell by
 linking only `hud_runtime`:

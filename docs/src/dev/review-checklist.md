@@ -59,6 +59,11 @@ the reviews of their corrections. The review reports are not part of the reposit
   whole string while the text is measured as a C string gives a count that does not match the
   measure. (V2R-02)
 
+- **A demonstration sample is checked against its own geometry: values that depend on each other are
+  derived, never typed twice.** Angle of attack follows load factor and dynamic pressure, ILS
+  deviations follow the runway position, a cue validity follows the altitude it depends on. Its tests
+  compare with hand-computed references, not with a round trip through the code under test. (HS-02)
+
 ## Commands, patches and the client pipeline
 
 - **A field added to a patch struct is added to every "is this patch empty?" test.** Grep the chains
@@ -332,7 +337,9 @@ the reviews of their corrections. The review reports are not part of the reposit
   `Selectable`, `TreeNode`, `MenuItem`, popup id and combo preview fed with an identifier or a name,
   in every panel that lists the same objects, and test with names containing `##` and `###`. (V2R-03:
   parent picker of the widget inspector, then the **Place in** selector and the sidebar container tree)
-- **Two controls in one scope never share a label.** (ED-02)
+- **Two controls in one scope never share a label.** `CollapsingHeader` opens no ID scope, so equal
+  labels in two categories of one window collide: wrap a generated group of buttons in
+  `PushID`/`PopID`. (ED-02, HS-01: a `CCIP` scene button collided with the `CCIP` mode button)
 - **A modal popup does not stop a global shortcut.** A shortcut routed globally, or read from the
   platform layer beside ImGui, acts on the document behind an open dialog. Every shortcut that changes
   the document, the selection or the files goes through one tested predicate on "a text field has the
@@ -443,6 +450,7 @@ findings of the verification of the unsent-batch cap (its `N3-1` to `N3-3` are `
 `R4V5-03`), and `R4V6-` those of its re-verification (its `N4-1` to `N4-3` are `R4V6-01` to
 `R4V6-03`). `R5-` marks the round-5 findings of the maintainer on pull request #161, under their own
 numbers, `R5-P` those of the two reviews of their fix, and `R5-V-` those of its verification.
+`HS-` marks the findings of the reviews of the HUD showcase scenes.
 
 | Identifier | Finding |
 | --- | --- |
@@ -553,3 +561,5 @@ numbers, `R5-P` those of the two reviews of their fix, and `R5-V-` those of its 
 | R5-P2-4 | A hash constant truncated on Win32, and a handbook sentence and cost figure that did not match the code |
 | R5-V-B | The budget of the R5-V-A comparisons (4n + 64) was below plausible layouts (10 pages by name, 50 names by page id): past it nothing folded and the waiting frame grew to the cap; the fallback was undocumented |
 | R5-V-A | Through a mapped client, a name on a page given by id only (no page name in the waiting frames) was never compared with names on a page given by name only: two colliding names lost the removal barrier, or the merged batch was refused |
+| HS-01 | A showcase scene button and a HUD mode button shared the ImGui ID `CCIP`: collapsing headers open no ID scope |
+| HS-02 | Showcase samples contradicted their own geometry: typed ILS deviations, angles of attack and load factors independent of the flight condition, a pipper at the field-of-view edge and a pull-up cue above its altitude ceiling |
