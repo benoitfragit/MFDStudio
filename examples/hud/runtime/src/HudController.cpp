@@ -421,10 +421,10 @@ void ApplyAttitude(hud_ui::HUDMockupPage& hud, const HudFrame& frame)
     hud.fpmLimitX.SetVisible(attitude.fpmLimited);
     hud.fpmLimitX.SetPosition(ToMfdVec2(attitude.fpmPosition));
 
-    // The bank indicator follows the FPM so it remains visually tied to the
-    // aircraft flight path instead of the fixed screen center.
+    // The scale is fixed to the aircraft; the pointer hangs toward the earth.
     hud.bankAngleIndicator.SetPosition(ToMfdVec2(attitude.bankAngleIndicatorPosition));
-    hud.bankAngleIndicator.SetRotationDegrees(attitude.bankAngleIndicatorRotationDegrees);
+    hud.bankPointer.SetPosition(ToMfdVec2(attitude.bankAngleIndicatorPosition));
+    hud.bankPointer.SetRotationDegrees(attitude.bankAngleIndicatorRotationDegrees);
 
     hud.zenithCue.SetVisible(attitude.zenithVisible);
     hud.zenithCue.SetPosition(ToMfdVec2(attitude.zenithPosition));
@@ -619,9 +619,8 @@ void ApplyAirToAirMissile(hud_ui::HUDMockupPage& hud, const HudFrame& frame)
     hud.missileLimitX.SetPosition(ToMfdVec2(weapon.missileLimitXPosition));
 
     hud.missileCircle.SetVisible(weapon.missileCircleVisible);
-    // The missile circle is centered on the FPM to express steering relative
-    // to the current flight path, not the screen center.
-    hud.missileCircle.SetPosition(ToMfdVec2(frame.attitude.fpmPosition));
+    // The missile circle has a fixed place just below the boresight cross.
+    hud.missileCircle.SetPosition(ToMfdVec2(detail::MissileCircleHudPosition()));
 
     hud.dynamicLaunchZone.SetVisible(weapon.dynamicLaunchZoneVisible);
     // Rmax1 is the authored top of the line; the other marks follow their input.
@@ -731,7 +730,8 @@ void ApplyAirToGroundCcip(hud_ui::HUDMockupPage& hud, const HudFrame& frame)
     hud.ccipLimitX.SetPosition(ToMfdVec2(airGround.ccipLimitXPosition));
 
     hud.ccipBombFallLine.SetVisible(airGround.ccipVisible);
-    const HudVec2 fallLineTop {airGround.bombFallLineX, 0.40f};
+    // The line hangs from the flight-path marker down to the pipper.
+    const HudVec2 fallLineTop {airGround.bombFallLineX, frame.attitude.fpmPosition.y};
     const HudVec2 fallLineBottom {airGround.ccipPipperPosition.x, airGround.ccipPipperPosition.y + 0.055f};
     const float fallLineLength = HudDistance(fallLineTop, fallLineBottom);
     const HudVec2 fallLineCenter {
@@ -777,6 +777,7 @@ void ApplyLandingApproach(hud_ui::HUDMockupPage& hud, const HudInputSample& inpu
     hud.landingPitchLine.SetRotationDegrees(frame.attitude.ladderRotationDegrees);
 
     hud.bankAngleIndicator.SetVisible(approach.rollIndicatorVisible);
+    hud.bankPointer.SetVisible(approach.rollIndicatorVisible);
     const float headingTapeY = approach.headingTapeShiftedUp ? kUpperHeadingTapeOffsetY : 0.0f;
     hud.headingTape.SetPosition(mfd::Vec2 {0.0f, headingTapeY});
     hud.headingLadderMask.SetPosition(mfd::Vec2 {0.0f, headingTapeY});

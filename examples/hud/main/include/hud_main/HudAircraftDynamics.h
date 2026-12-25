@@ -64,8 +64,10 @@ struct AircraftDynamicsConfig
     double wingAreaSquareMeters = 27.87;
     /** Linear pre-stall lift slope per radian of angle of attack. */
     double liftCurveSlopePerRadian = 4.2;
-    /** Lift coefficient at zero angle of attack and neutral pitch command. */
-    double zeroAngleLiftCoefficient = 0.08;
+    /** Lift coefficient at zero angle of attack and neutral pitch command. The
+     * value gives about two degrees of angle of attack in the cruise scene, so
+     * the flight-path marker sits clear of the boresight cross. */
+    double zeroAngleLiftCoefficient = -0.02;
     /** Lift-coefficient contribution at full pitch command. */
     double pitchCommandLiftCoefficient = 0.48;
     /** Absolute pre-attenuation lift-coefficient bound. */

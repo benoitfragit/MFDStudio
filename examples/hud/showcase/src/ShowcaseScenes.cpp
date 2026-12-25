@@ -59,13 +59,18 @@ ShowcaseScene BankedGunScene()
         WeaponControls(HudMasterMode::AirToAir, HudWeaponMode::AirToAirGun, HudGunMode::Eegs),
         2.0f};
     scene.controls.pilot.rollCommand = 0.25f;
-    scene.controls.pilot.pitchCommand = 0.5f;
+    scene.controls.pilot.pitchCommand = 0.3f;
     return scene;
 }
 
 ShowcaseScene LandingScene()
 {
-    ShowcaseScene scene {"landing", "ILS approach, gear down", SimulationControls {}, kDefaultCaptureSeconds};
+    // Idle thrust from the cruise scene settles into a slow descent. The terrain is
+    // raised so that this descent ends a few hundred feet above it.
+    ShowcaseScene scene {"landing", "ILS approach, gear down", SimulationControls {}, 104.0f};
+    scene.controls.pilot.throttle = 0.0f;
+    scene.controls.pilot.pitchCommand = 0.002f;
+    scene.controls.environment.terrainElevationMeters = 4560.0f;
     scene.controls.pilot.masterMode = HudMasterMode::Landing;
     scene.controls.pilot.landingGearDown = true;
     scene.controls.pilot.landingModeActive = true;

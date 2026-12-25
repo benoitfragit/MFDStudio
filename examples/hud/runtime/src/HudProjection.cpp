@@ -39,34 +39,23 @@ constexpr float kDefaultTargetWingspanMeters = 35.0f * kFeetToMeters;
 // target/radar cues, missile cues and A-G cues). Changing the HUD field of view
 // is done here and nowhere else.
 //
-// Product decision: a 30-degree total vertical field of view for the pitch
-// ladder reduces the visual saturation of the previous ~58-degree scale. At
-// level flight only the +/-15 degree bars reach the aperture, so the +/-20,
-// +/-25 and +/-30 bars are no longer drawn.
-constexpr float kHudPitchLadderVerticalFovDeg = 30.0f;
-constexpr float kHudConformalVerticalFovDeg = 30.0f;
-constexpr float kHudConformalHorizontalFovDeg = 30.0f;
-// The authored HUD page spans [-1, +1]; half the field of view maps to this
-// half-extent, so a symbol at the field-of-view edge sits at the page edge.
+// The scale is the one the mil-sized reticles are authored with, so an angle in
+// mils and the same angle in degrees cover the same distance on the glass.
+constexpr float kMilsPerDegree = 1000.0f * kDegreesToRadians;
+constexpr float kHudUnitsPerDegree = kHudUnitsPerMil * kMilsPerDegree;
+// The authored HUD page spans [-1, +1] on both axes.
 constexpr float kHudConformalHalfWidthUnits = 1.0f;
 constexpr float kHudConformalHalfHeightUnits = 1.0f;
-// HUD units per degree. Horizontal and vertical are equal, giving conformal
-// symbols the 1:1 angular scale required by the BMS attitude bars.
-constexpr float kHudUnitsPerHorizontalDegree =
-    kHudConformalHalfWidthUnits / (kHudConformalHorizontalFovDeg * 0.5f);
-constexpr float kHudUnitsPerVerticalDegree =
-    kHudConformalHalfHeightUnits / (kHudConformalVerticalFovDeg * 0.5f);
-// The pitch ladder shares the vertical conformal scale over its 2.0-unit height.
-constexpr float kPitchToHudUnits =
-    (2.0f * kHudConformalHalfHeightUnits) / kHudPitchLadderVerticalFovDeg;
+constexpr float kHudConformalHorizontalFovDeg = 2.0f * kHudConformalHalfWidthUnits / kHudUnitsPerDegree;
+constexpr float kHudConformalVerticalFovDeg = 2.0f * kHudConformalHalfHeightUnits / kHudUnitsPerDegree;
+// The pitch ladder shares the conformal scale.
+constexpr float kHudPitchLadderVerticalFovDeg = kHudConformalVerticalFovDeg;
+constexpr float kPitchToHudUnits = kHudUnitsPerDegree;
+constexpr float kApertureEpsilonHudUnits = 1.0e-4f;
 
-// Pitch beyond which the true horizon leaves the visible aperture and ghosts to
-// the edge. Derived from the pitch ladder scale so it tracks the HUD field of
-// view instead of being a magic HUD-unit constant.
-// The ghost horizon also has to clear the boxed heading at the lower edge.
-constexpr float kGhostHorizonLimitDeg = 9.45f;
-constexpr float kLandingPitchLineLimitHudUnits = 0.95f;
-constexpr float kHudHorizonLimit = kGhostHorizonLimitDeg * kPitchToHudUnits;
+// Distance from the page center beyond which an earth-referenced line has left
+// the glass. The true horizon then ghosts on that edge.
+constexpr float kHorizonLimitHudUnits = 0.92f;
 constexpr float kDlzBottomY = -0.245f;
 constexpr float kDlzHeight = 0.49f;
 constexpr float kFunnelGeometryEpsilon = 0.000001f;
@@ -87,8 +76,11 @@ constexpr float kMinimumFunnelWidthReductionFraction = 0.01f;
 constexpr float kMinimumFunnelFarTaperFraction = 0.12f;
 constexpr float kMaximumFunnelHalfWidthHudUnits = 0.40f;
 constexpr float kFunnelApertureMarginHudUnits = 0.02f;
-constexpr float kFpmHorizontalLimitHudUnits = 0.54f;
-constexpr float kFpmVerticalLimitHudUnits = 0.52f;
+constexpr float kFpmHorizontalLimitHudUnits = 0.46f;
+constexpr float kFpmVerticalLimitHudUnits = 0.90f;
+constexpr float kEnergyCueVerticalLimitHudUnits = 0.95f;
+// Cues placed relative to a target stay just inside the page edge.
+constexpr float kTargetCueLimitHudUnits = 0.94f;
 // One scale for the bars and the steering cue, so equal deviations coincide.
 constexpr float kIlsHudUnitsPerDot = 0.075f;
 constexpr float kEnergyCueOffsetXHudUnits = -0.155f;
@@ -264,6 +256,7 @@ mfd::UserSpaceProjector BuildAngularProjector() noexcept
     return mfd::UserSpaceProjector(frame);
 }
 
+// Angular offset in HUD units, relative to the boresight.
 HudVec2 ProjectAnglesUnclamped(const float azimuthRad, const float elevationRad) noexcept
 {
     const float horizontalHalfFovRad = kHudConformalHorizontalFovDeg * 0.5f * kDegreesToRadians;
@@ -734,6 +727,22 @@ LaunchZone SanitizedLaunchZone(const LaunchZone& launchZone) noexcept
     return zone;
 }
 
+// Position of an earth-referenced line `offset` HUD units above the boresight
+// cross, after the page rotation of the attitude.
+HudVec2 EarthLinePosition(const float offset, const float rotationDegrees) noexcept
+{
+    return AddHudVectors(
+        detail::GunBoreCrossHudPosition(),
+        RotateHudVector(HudVec2 {0.0f, offset}, rotationDegrees));
+}
+
+float BoresightDistanceAlongNormal(const float rotationDegrees) noexcept
+{
+    return DotHudVectors(
+        detail::GunBoreCrossHudPosition(),
+        RotateHudVector(HudVec2 {0.0f, 1.0f}, rotationDegrees));
+}
+
 HudAttitudeFrame ResolveHudAttitude(const AircraftInputSample& aircraftInput) noexcept
 {
     const AircraftState aircraft = BuildAircraftStateForHud(aircraftInput);
@@ -755,29 +764,34 @@ HudAttitudeFrame ResolveHudAttitude(const AircraftInputSample& aircraftInput) no
     }
 
     const float horizonRawY = -displayPitch * kPitchToHudUnits;
-    const float horizonY = Clamp(horizonRawY, -kHudHorizonLimit, kHudHorizonLimit);
     // Page rotations are counterclockwise. In a right bank the earth appears to
     // turn counterclockwise, so its symbols rotate by the roll angle itself.
     const float rollRotationDegrees = displayRoll;
     frame.displayPitchDegrees = displayPitch;
     frame.displayRollDegrees = displayRoll;
-    frame.ladderPosition = RotateHudVector(HudVec2 {0.0f, horizonRawY}, rollRotationDegrees);
+    frame.ladderPosition = EarthLinePosition(horizonRawY, rollRotationDegrees);
     frame.ladderRotationDegrees = rollRotationDegrees;
-    frame.trueHorizonPosition = RotateHudVector(HudVec2 {0.0f, horizonY}, rollRotationDegrees);
+    // Distances are measured from the page center along the normal of the line,
+    // while the line itself turns about the boresight cross.
+    const float boresightDistance = BoresightDistanceAlongNormal(rollRotationDegrees);
+    const float horizonDistance = boresightDistance + horizonRawY;
+    const float visibleHorizonDistance =
+        Clamp(horizonDistance, -kHorizonLimitHudUnits, kHorizonLimitHudUnits);
+    frame.trueHorizonPosition =
+        EarthLinePosition(visibleHorizonDistance - boresightDistance, rollRotationDegrees);
     frame.trueHorizonRotationDegrees = rollRotationDegrees;
-    frame.trueHorizonVisible = std::fabs(horizonRawY) <= kHudHorizonLimit;
+    frame.trueHorizonVisible = std::fabs(horizonDistance) <= kHorizonLimitHudUnits;
     frame.ghostHorizonVisible = !frame.trueHorizonVisible;
-    const float ghostHorizonY = horizonRawY < 0.0f ? -kHudHorizonLimit : kHudHorizonLimit;
-    frame.ghostHorizonPosition = RotateHudVector(HudVec2 {0.0f, ghostHorizonY}, rollRotationDegrees);
+    frame.ghostHorizonPosition = frame.trueHorizonPosition;
     frame.ghostHorizonRotationDegrees = rollRotationDegrees;
 
     const detail::BodyAngularDirection flightPathDirection =
         detail::ResolveAircraftVelocityDirection(aircraftInput);
     if (flightPathDirection.valid)
     {
-        const HudVec2 fpmRawPosition = ProjectAnglesUnclamped(
-            flightPathDirection.azimuthRad,
-            flightPathDirection.elevationRad);
+        const HudVec2 fpmRawPosition = AddHudVectors(
+            detail::GunBoreCrossHudPosition(),
+            ProjectAnglesUnclamped(flightPathDirection.azimuthRad, flightPathDirection.elevationRad));
         frame.fpmPosition = HudVec2 {
             Clamp(
                 fpmRawPosition.x,
@@ -791,7 +805,7 @@ HudAttitudeFrame ResolveHudAttitude(const AircraftInputSample& aircraftInput) no
             std::fabs(fpmRawPosition.x) > kFpmHorizontalLimitHudUnits ||
             std::fabs(fpmRawPosition.y) > kFpmVerticalLimitHudUnits;
     }
-    frame.bankAngleIndicatorPosition = frame.fpmPosition;
+    frame.bankAngleIndicatorPosition = detail::BankScaleHudPosition();
     frame.bankAngleIndicatorRotationDegrees = rollRotationDegrees;
     frame.zenithVisible = displayPitch > 68.0f;
     frame.zenithPosition = RotateHudVector(HudVec2 {0.0f, 0.48f}, rollRotationDegrees);
@@ -849,9 +863,15 @@ HudAirDataFrame BuildAirDataFrame(const HudInputSample& input, const HudAttitude
     frame.energyChevronUpVisible = aircraft.energyRate > 0.45f;
     frame.energyChevronDownVisible = aircraft.energyRate < -0.45f;
     frame.energyChevronUpPosition =
-        HudVec2 {energyCueX, Clamp(attitude.fpmPosition.y + energyCueOffset, -0.50f, 0.56f)};
+        HudVec2 {energyCueX, Clamp(
+            attitude.fpmPosition.y + energyCueOffset,
+            -kEnergyCueVerticalLimitHudUnits,
+            kEnergyCueVerticalLimitHudUnits)};
     frame.energyChevronDownPosition =
-        HudVec2 {energyCueX, Clamp(attitude.fpmPosition.y - energyCueOffset, -0.56f, 0.50f)};
+        HudVec2 {energyCueX, Clamp(
+            attitude.fpmPosition.y - energyCueOffset,
+            -kEnergyCueVerticalLimitHudUnits,
+            kEnergyCueVerticalLimitHudUnits)};
     return frame;
 }
 
@@ -861,9 +881,9 @@ ProjectedHudPoint ProjectConformalPoint(const float azimuthRad, const float elev
 {
     const float safeAzimuthRad = FiniteOr(azimuthRad, 0.0f);
     const float safeElevationRad = FiniteOr(elevationRad, 0.0f);
-    const float azimuthDeg = safeAzimuthRad * kRadiansToDegrees;
-    const float elevationDeg = safeElevationRad * kRadiansToDegrees;
-    const HudVec2 raw = ProjectAnglesUnclamped(safeAzimuthRad, safeElevationRad);
+    const HudVec2 raw = AddHudVectors(
+        detail::GunBoreCrossHudPosition(),
+        ProjectAnglesUnclamped(safeAzimuthRad, safeElevationRad));
     const float rawX = raw.x;
     const float rawY = raw.y;
     const float x = Clamp(rawX, -kHudConformalHalfWidthUnits, kHudConformalHalfWidthUnits);
@@ -872,8 +892,8 @@ ProjectedHudPoint ProjectConformalPoint(const float azimuthRad, const float elev
     ProjectedHudPoint point;
     point.position = HudVec2 {x, y};
     point.insideFov =
-        std::fabs(azimuthDeg) <= kHudConformalHorizontalFovDeg * 0.5f &&
-        std::fabs(elevationDeg) <= kHudConformalVerticalFovDeg * 0.5f;
+        std::fabs(rawX) <= kHudConformalHalfWidthUnits + kApertureEpsilonHudUnits &&
+        std::fabs(rawY) <= kHudConformalHalfHeightUnits + kApertureEpsilonHudUnits;
     point.limited = x != rawX || y != rawY;
     return point;
 }
@@ -915,9 +935,12 @@ HudWeaponFrame BuildWeaponFrame(const HudInputSample& input) noexcept
     frame.missileDiamondPosition = frame.targetPosition;
     frame.missileDiamondScale = SanitizedMissileDiamondScale(input.weapon.missileDiamondScale);
     frame.attackSteeringCueVisible = frame.targetVisible;
+    // The steering cue is a scaled-down copy of the target offset from the
+    // boresight, drawn around the page center.
+    const HudVec2 targetOffset = SubtractHudVectors(frame.targetPosition, detail::GunBoreCrossHudPosition());
     frame.attackSteeringCuePosition = HudVec2 {
-        Clamp(frame.targetPosition.x * 0.55f, -0.30f, 0.30f),
-        Clamp(frame.targetPosition.y * 0.45f - 0.04f, -0.26f, 0.26f)};
+        Clamp(targetOffset.x * 0.55f, -0.30f, 0.30f),
+        Clamp(targetOffset.y * 0.45f - 0.04f, -0.26f, 0.26f)};
     // The launch zone and time of flight are avionics facts computed by the
     // caller; the projection only positions the range cue on the DLZ scale.
     frame.launchZone = SanitizedLaunchZone(input.weapon.launchZone);
@@ -1019,16 +1042,16 @@ HudGunFrame BuildGunFrame(const HudInputSample& input) noexcept
         frame.oneGPipperVisible = true;
         frame.oneGPipperPosition = HudVec2 {
             Clamp(targetPosition.x * 0.82f, -0.48f, 0.48f),
-            Clamp(targetPosition.y - settlingOffset, -0.46f, 0.46f)};
+            Clamp(targetPosition.y - settlingOffset, -kTargetCueLimitHudUnits, kTargetCueLimitHudUnits)};
         frame.maxGPipperVisible = true;
         frame.maxGPipperPosition = HudVec2 {
             Clamp(targetPosition.x * 0.68f, -0.48f, 0.48f),
-            Clamp(targetPosition.y - 0.12f, -0.48f, 0.42f)};
+            Clamp(targetPosition.y - 0.12f, -kTargetCueLimitHudUnits, kTargetCueLimitHudUnits)};
         frame.outOfPlaneBarsVisible = true;
         frame.solutionCircleVisible = true;
         frame.solutionCirclePosition = HudVec2 {
             Clamp(targetPosition.x * 0.76f, -0.48f, 0.48f),
-            Clamp(targetPosition.y - 0.070f, -0.48f, 0.44f)};
+            Clamp(targetPosition.y - 0.070f, -kTargetCueLimitHudUnits, kTargetCueLimitHudUnits)};
         frame.batrVisible = input.weapon.triggerHeld;
         frame.batrPosition = frame.solutionCirclePosition;
     }
@@ -1049,7 +1072,7 @@ HudGunFrame BuildGunFrame(const HudInputSample& input) noexcept
         frame.strafeVisible && strafeInRangeFeet > 0.0f && frame.strafeSlantRangeFeet <= strafeInRangeFeet;
     frame.bulletTrackEndPosition = HudVec2 {
         Clamp(frame.strafePipperPosition.x * 0.72f, -0.42f, 0.42f),
-        Clamp(frame.strafePipperPosition.y + 0.22f, -0.42f, 0.52f)};
+        Clamp(frame.strafePipperPosition.y + 0.22f, -kTargetCueLimitHudUnits, kTargetCueLimitHudUnits)};
     return frame;
 }
 
@@ -1098,18 +1121,17 @@ HudApproachFrame BuildApproachFrame(const HudInputSample& input, const HudAttitu
         (-2.5f - attitude.displayPitchDegrees) * kPitchToHudUnits;
     // A clamped pitch line would show a false angle: it leaves the glass instead.
     frame.minusTwoPointFivePitchLineVisible =
-        frame.landingVisible && std::fabs(minusTwoPointFiveOffsetY) <= kLandingPitchLineLimitHudUnits;
+        frame.landingVisible &&
+        std::fabs(BoresightDistanceAlongNormal(attitude.ladderRotationDegrees) + minusTwoPointFiveOffsetY) <=
+            kHorizonLimitHudUnits;
     frame.minusTwoPointFivePitchLinePosition =
-        RotateHudVector(HudVec2 {0.0f, minusTwoPointFiveOffsetY}, attitude.ladderRotationDegrees);
+        EarthLinePosition(minusTwoPointFiveOffsetY, attitude.ladderRotationDegrees);
     frame.declutterActive =
         frame.landingVisible &&
         input.approach.landingDeclutterActive &&
         !input.approach.weightOnWheels;
     frame.rollIndicatorVisible = !frame.declutterActive;
-    // Both presentations aim symbols at the lower half of the glass, where the
-    // heading scale would sit on top of them.
-    frame.headingTapeShiftedUp =
-        frame.landingVisible || input.weapon.masterMode == HudMasterMode::AirToGround;
+    frame.headingTapeShiftedUp = frame.landingVisible;
     return frame;
 }
 
@@ -1186,7 +1208,8 @@ HudAngularProjection HudConformalProjection() noexcept
         kHudConformalHorizontalFovDeg,
         kHudConformalVerticalFovDeg,
         kHudConformalHalfWidthUnits,
-        kHudConformalHalfHeightUnits};
+        kHudConformalHalfHeightUnits,
+        detail::GunBoreCrossHudPosition()};
 }
 
 float HudPitchLadderVerticalFovDegrees() noexcept

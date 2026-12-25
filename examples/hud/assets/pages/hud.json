@@ -467,6 +467,33 @@
       ]
     },
     {
+      "id": "bankPointer",
+      "layerId": "flight",
+      "elements": [
+        {
+          "id": "bank_pointer",
+          "type": "triangle",
+          "points": [
+            [
+              0,
+              -0.262
+            ],
+            [
+              -0.02,
+              -0.22600000000000003
+            ],
+            [
+              0.02,
+              -0.22600000000000003
+            ]
+          ],
+          "filled": false,
+          "stroke": "#33FF88FF",
+          "thickness": 0.0045
+        }
+      ]
+    },
+    {
       "id": "bankAngleIndicator",
       "layerId": "flight",
       "elements": [
@@ -475,11 +502,11 @@
           "type": "line",
           "start": [
             0.0,
-            0.112
+            -0.27
           ],
           "end": [
             0.0,
-            0.146
+            -0.31
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005
@@ -488,12 +515,12 @@
           "id": "bank_tick_left_10",
           "type": "line",
           "start": [
-            -0.0194,
-            0.1103
+            -0.0469,
+            -0.2659
           ],
           "end": [
-            -0.0229,
-            0.13
+            -0.0507,
+            -0.2876
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -502,12 +529,12 @@
           "id": "bank_tick_right_10",
           "type": "line",
           "start": [
-            0.0194,
-            0.1103
+            0.0469,
+            -0.2659
           ],
           "end": [
-            0.0229,
-            0.13
+            0.0507,
+            -0.2876
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -516,12 +543,12 @@
           "id": "bank_tick_left_20",
           "type": "line",
           "start": [
-            -0.0383,
-            0.1052
+            -0.0923,
+            -0.2537
           ],
           "end": [
-            -0.0451,
-            0.124
+            -0.0999,
+            -0.2744
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -530,12 +557,12 @@
           "id": "bank_tick_right_20",
           "type": "line",
           "start": [
-            0.0383,
-            0.1052
+            0.0923,
+            -0.2537
           ],
           "end": [
-            0.0451,
-            0.124
+            0.0999,
+            -0.2744
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -544,12 +571,12 @@
           "id": "bank_tick_left_30",
           "type": "line",
           "start": [
-            -0.056,
-            0.097
+            -0.135,
+            -0.2338
           ],
           "end": [
-            -0.073,
-            0.1264
+            -0.155,
+            -0.2685
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005
@@ -558,12 +585,12 @@
           "id": "bank_tick_right_30",
           "type": "line",
           "start": [
-            0.056,
-            0.097
+            0.135,
+            -0.2338
           ],
           "end": [
-            0.073,
-            0.1264
+            0.155,
+            -0.2685
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005
@@ -572,12 +599,12 @@
           "id": "bank_tick_left_45",
           "type": "line",
           "start": [
-            -0.0792,
-            0.0792
+            -0.1909,
+            -0.1909
           ],
           "end": [
-            -0.0933,
-            0.0933
+            -0.2065,
+            -0.2065
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -586,12 +613,12 @@
           "id": "bank_tick_right_45",
           "type": "line",
           "start": [
-            0.0792,
-            0.0792
+            0.1909,
+            -0.1909
           ],
           "end": [
-            0.0933,
-            0.0933
+            0.2065,
+            -0.2065
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -600,12 +627,12 @@
           "id": "bank_tick_left_60",
           "type": "line",
           "start": [
-            -0.097,
-            0.056
+            -0.2338,
+            -0.135
           ],
           "end": [
-            -0.1264,
-            0.073
+            -0.2685,
+            -0.155
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005
@@ -614,12 +641,12 @@
           "id": "bank_tick_right_60",
           "type": "line",
           "start": [
-            0.097,
-            0.056
+            0.2338,
+            -0.135
           ],
           "end": [
-            0.1264,
-            0.073
+            0.2685,
+            -0.155
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005
@@ -2454,8 +2481,8 @@
           "id": "target_altitude_circle",
           "type": "circle",
           "position": [
-            0.5,
-            0.52
+            0.68,
+            0.48
           ],
           "radius": 0.05,
           "filled": false,
@@ -2467,8 +2494,8 @@
           "type": "text",
           "text": "19",
           "position": [
-            0.5,
-            0.52
+            0.68,
+            0.48
           ],
           "fontSize": 0.044,
           "align": "center",

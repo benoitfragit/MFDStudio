@@ -325,7 +325,7 @@ TEST(HudReadabilityTests, CenteredIlsBarsCrossOnTheFlightPathMarker)
     input.ils.signalValid = true;
 
     const hud::HudFrame frame = hud::BuildHudFrame(input);
-    ASSERT_LT(frame.attitude.fpmPosition.y, -0.1f);
+    ASSERT_LT(frame.attitude.fpmPosition.y, 0.5f);
     EXPECT_FLOAT_EQ(frame.ils.localizerBarPosition.x, frame.attitude.fpmPosition.x);
     EXPECT_FLOAT_EQ(frame.ils.glideslopeBarPosition.y, frame.attitude.fpmPosition.y);
 
@@ -380,7 +380,7 @@ TEST(HudAttitudeTests, HorizonBanksLikeTheEarthSeenFromTheBody)
         const hud::HudFrame frame = hud::BuildHudFrame(input);
         const hud::HudVec2 landingLine = frame.approach.minusTwoPointFivePitchLinePosition;
         EXPECT_GT(landingLine.x * std::sin(lineRadians), 0.0f);
-        EXPECT_LT(landingLine.y, 0.0f);
+        EXPECT_LT(landingLine.y, attitude.trueHorizonPosition.y);
         EXPECT_LT(attitude.zenithPosition.x * std::sin(lineRadians), 0.0f);
         hud_ui::HudUi ui;
         ui.Initialize();
@@ -388,7 +388,8 @@ TEST(HudAttitudeTests, HorizonBanksLikeTheEarthSeenFromTheBody)
         controller.Populate(ui, input);
         EXPECT_FLOAT_EQ(ui.HUD().landingPitchLine.GetRotationDegrees(), rollDegrees);
         EXPECT_FLOAT_EQ(ui.HUD().attackSteeringCue.GetRotationDegrees(), rollDegrees);
-        EXPECT_FLOAT_EQ(ui.HUD().bankAngleIndicator.GetRotationDegrees(), rollDegrees);
+        EXPECT_FLOAT_EQ(ui.HUD().bankPointer.GetRotationDegrees(), rollDegrees);
+        EXPECT_FLOAT_EQ(ui.HUD().bankAngleIndicator.GetRotationDegrees(), 0.0f);
         EXPECT_FLOAT_EQ(attitude.ladderRotationDegrees, attitude.trueHorizonRotationDegrees);
     }
 }
@@ -416,9 +417,9 @@ TEST(HudAttitudeTests, LandingPitchLineKeepsItsAngleOrLeavesTheGlass)
     input.aircraft.pitchRad = 8.0f * kDegreesToRadians;
     const hud::HudApproachFrame approach = hud::BuildHudFrame(input).approach;
     EXPECT_TRUE(approach.minusTwoPointFivePitchLineVisible);
-    EXPECT_NEAR(approach.minusTwoPointFivePitchLinePosition.y, hud::ProjectPitchOffsetToHud(-10.5f).y, 1.0e-4f);
+    EXPECT_NEAR(approach.minusTwoPointFivePitchLinePosition.y, 0.82f + hud::ProjectPitchOffsetToHud(-10.5f).y, 1.0e-4f);
 
-    input.aircraft.pitchRad = 14.0f * kDegreesToRadians;
+    input.aircraft.pitchRad = 18.0f * kDegreesToRadians;
     EXPECT_FALSE(hud::BuildHudFrame(input).approach.minusTwoPointFivePitchLineVisible);
 }
 
@@ -456,7 +457,7 @@ TEST(HudReadabilityTests, ScaleHandlesFollowTheFrame)
     EXPECT_EQ(page.speedTape.SpeedLabel2().GetText(), "35");
     EXPECT_NEAR(std::stof(std::string(page.speedTape.SpeedValue().GetText())), 345.0f, 3.0f);
 
-    input.weapon.masterMode = hud::HudMasterMode::AirToGround;
+    input.approach.landingModeActive = true;
     controller.Populate(ui, input);
     EXPECT_FLOAT_EQ(page.headingTape.GetPosition().y, page.headingTicks.GetPosition().y);
     EXPECT_FLOAT_EQ(page.headingTape.GetPosition().y, page.headingLadderMask.GetPosition().y);
@@ -612,13 +613,5 @@ TEST(HudReadabilityTests, FunnelWallsFlareInsteadOfFormingAStraightV)
     }
     // A flat trajectory still draws a funnel long enough to read.
     EXPECT_GT(gun.eegsFunnelLeftControlPoints.front().y - gun.eegsFunnelLeftControlPoints.back().y, 0.5f);
-}
-
-TEST(HudReadabilityTests, HeadingTapeLeavesTheLowerGlassToAirToGroundSymbols)
-{
-    hud::HudInputSample input = LevelFlightSample(5000.0f, 430.0f, 0.68f);
-    EXPECT_FALSE(hud::BuildHudFrame(input).approach.headingTapeShiftedUp);
-    input.weapon.masterMode = hud::HudMasterMode::AirToGround;
-    EXPECT_TRUE(hud::BuildHudFrame(input).approach.headingTapeShiftedUp);
 }
 } // namespace

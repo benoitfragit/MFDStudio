@@ -478,7 +478,7 @@ TEST(HudSimulationTests, LoopingAttitudeKeepsHudPitchBoundedAndMarksInversion)
     EXPECT_TRUE(frame.attitude.ghostHorizonVisible || frame.attitude.trueHorizonVisible);
 }
 
-TEST(HudSimulationTests, LadderPivotsAboutHudCenterUnderBank)
+TEST(HudSimulationTests, LadderPivotsAboutTheBoresightUnderBank)
 {
     HudSimulation simulation;
     SimulationControls controls;
@@ -495,9 +495,11 @@ TEST(HudSimulationTests, LadderPivotsAboutHudCenterUnderBank)
     ASSERT_LT(std::fabs(frame.attitude.displayPitchDegrees), 90.0f);
 
     // Un-rotating the ladder position by the bank angle must recover a pure vertical
-    // pitch offset (no lateral component) below the horizon center: proof the ladder
-    // pivots about the HUD center, not the moving horizon point.
-    const hud::HudVec2 pos = frame.attitude.ladderPosition;
+    // pitch offset (no lateral component) below the boresight: proof the ladder
+    // pivots about the boresight cross, not the moving horizon point.
+    const hud::HudVec2 pos = SubtractHudPoints(
+        frame.attitude.ladderPosition,
+        hud::HudVec2 {0.0f, kGunBoreCrossHudY});
     const float bankRadians = frame.attitude.displayRollDegrees * kDegreesToRadians;
     const float unrotatedX = pos.x * std::cos(bankRadians) + pos.y * std::sin(bankRadians);
     const float unrotatedY = -pos.x * std::sin(bankRadians) + pos.y * std::cos(bankRadians);
@@ -692,7 +694,7 @@ TEST(HudSimulationTests, ExternalSiInputsDriveHudFrameWithoutPanelControls)
 
     const hud::HudFrame frame = BuildHudFrame(input);
     EXPECT_TRUE(IsFiniteHudVec(frame.attitude.fpmPosition));
-    EXPECT_LT(frame.attitude.fpmPosition.y, 0.05f);
+    EXPECT_LT(frame.attitude.fpmPosition.y, kGunBoreCrossHudY + 0.05f);
     EXPECT_TRUE(frame.airData.energyChevronUpVisible);
 }
 
@@ -1108,7 +1110,7 @@ TEST(HudSimulationTests, EegsFunnelKeepsNearReferenceAndConstrainsFarLead)
     const float constrainedLeadLength = std::hypot(constrainedLead.x, constrainedLead.y);
 
     EXPECT_NEAR(nearCenter.x, expectedNear.position.x, 0.000001f);
-    EXPECT_NEAR(nearCenter.y, expectedNear.position.y, 0.000001f);
+    EXPECT_NEAR(nearCenter.y + kGunBoreCrossHudY, expectedNear.position.y, 0.000001f);
     EXPECT_GT(DotHudVectors(expectedLead, constrainedLead), 0.0f);
     EXPECT_NEAR(CrossHudVectors(expectedLead, constrainedLead), 0.0f, 0.000001f);
     EXPECT_GE(constrainedLeadLength, 0.24f - 0.000001f);
@@ -1928,21 +1930,20 @@ TEST(HudSimulationTests, TurbulenceStaysDeterministicBoundedAndFinite)
     EXPECT_TRUE(std::isfinite(first.specificEnergyRateMps));
 }
 
-TEST(HudProjectionTests, PitchLadderUsesThirtyDegreeVerticalFov)
+TEST(HudProjectionTests, PitchLadderUsesTheScaleOfTheMilReticles)
 {
-    EXPECT_FLOAT_EQ(HudPitchLadderVerticalFovDegrees(), 30.0f);
-
-    // 2.0 useful units over 30 degrees gives 0.0666667 units per degree.
-    EXPECT_NEAR(ProjectPitchOffsetToHud(5.0f).y, 0.333333f, 1.0e-4f);
-    EXPECT_NEAR(ProjectPitchOffsetToHud(10.0f).y, 0.666667f, 1.0e-4f);
-    EXPECT_NEAR(ProjectPitchOffsetToHud(15.0f).y, 1.0f, 1.0e-4f);
+    // One degree is 17.4533 mils: the ladder and the mil-sized reticles must
+    // measure the same angle with the same length.
+    EXPECT_NEAR(ProjectPitchOffsetToHud(1.0f).y, 17.4533f * kHudUnitsPerMil, 1.0e-5f);
+    EXPECT_NEAR(HudPitchLadderVerticalFovDegrees(), 20.46f, 0.01f);
+    EXPECT_NEAR(ProjectPitchOffsetToHud(10.0f).y, 2.0f * ProjectPitchOffsetToHud(5.0f).y, 1.0e-5f);
     EXPECT_NEAR(ProjectPitchOffsetToHud(0.0f).y, 0.0f, 1.0e-6f);
     // The ladder must sit on the horizon at level flight, then move one bar down
     // per five degrees of nose-up pitch.
-    EXPECT_NEAR(ProjectPitchOffsetToHud(-5.0f).y, -0.333333f, 1.0e-4f);
+    EXPECT_NEAR(ProjectPitchOffsetToHud(-5.0f).y, -ProjectPitchOffsetToHud(5.0f).y, 1.0e-6f);
 }
 
-TEST(HudProjectionTests, PitchZeroPlacesLadderAtCenterAndPlusFiveMovesOneBar)
+TEST(HudProjectionTests, PitchZeroPlacesLadderOnTheBoresightAndPlusFiveMovesOneBar)
 {
     HudInputSample level;
     level.aircraft.pitchRad = 0.0f;
@@ -1953,25 +1954,32 @@ TEST(HudProjectionTests, PitchZeroPlacesLadderAtCenterAndPlusFiveMovesOneBar)
 
     const hud::HudFrame levelFrame = BuildHudFrame(level);
     EXPECT_NEAR(levelFrame.attitude.ladderPosition.x, 0.0f, 1.0e-5f);
-    EXPECT_NEAR(levelFrame.attitude.ladderPosition.y, 0.0f, 1.0e-5f);
+    EXPECT_NEAR(levelFrame.attitude.ladderPosition.y, kGunBoreCrossHudY, 1.0e-5f);
 
     HudInputSample climbing = level;
     climbing.aircraft.pitchRad = 5.0f * kDegreesToRadians;
     const hud::HudFrame climbingFrame = BuildHudFrame(climbing);
     // A +5 degree pitch drives the ladder down by exactly one 5-degree bar.
-    EXPECT_NEAR(climbingFrame.attitude.ladderPosition.y, -0.333333f, 1.0e-3f);
+    EXPECT_NEAR(
+        climbingFrame.attitude.ladderPosition.y,
+        kGunBoreCrossHudY + ProjectPitchOffsetToHud(-5.0f).y,
+        1.0e-4f);
 }
 
 TEST(HudProjectionTests, ConformalProjectionCenterEdgesAndOutsideFov)
 {
     const hud::HudAngularProjection projection = HudConformalProjection();
-    ASSERT_FLOAT_EQ(projection.horizontalFovDeg, 30.0f);
-    ASSERT_FLOAT_EQ(projection.verticalFovDeg, 30.0f);
+    ASSERT_NEAR(projection.horizontalFovDeg, 20.46f, 0.01f);
+    ASSERT_NEAR(projection.verticalFovDeg, 20.46f, 0.01f);
+    EXPECT_FLOAT_EQ(projection.boresightPosition.y, kGunBoreCrossHudY);
 
     const hud::ProjectedHudPoint center = ProjectBoresightAngularOffsetToHud(0.0f, 0.0f);
     EXPECT_NEAR(center.position.x, 0.0f, 1.0e-5f);
-    EXPECT_NEAR(center.position.y, 0.0f, 1.0e-5f);
+    EXPECT_NEAR(center.position.y, kGunBoreCrossHudY, 1.0e-5f);
     EXPECT_TRUE(center.insideFov);
+    // The boresight sits near the top: the glass shows much more below it.
+    EXPECT_TRUE(ProjectBoresightAngularOffsetToHud(0.0f, -15.0f * kDegreesToRadians).insideFov);
+    EXPECT_FALSE(ProjectBoresightAngularOffsetToHud(0.0f, 5.0f * kDegreesToRadians).insideFov);
 
     const float halfHorizontalRad = (projection.horizontalFovDeg * 0.5f) * kDegreesToRadians;
     const float halfVerticalRad = (projection.verticalFovDeg * 0.5f) * kDegreesToRadians;
@@ -2139,7 +2147,10 @@ TEST(HudProjectionTests, CcipPipperAndBombFallLineShareTheConformalScale)
     ASSERT_TRUE(frame.airGround.ccipVisible);
 
     // A 6 degree depression is a downward elevation on the shared vertical scale.
-    EXPECT_NEAR(frame.airGround.ccipPipperPosition.y, ProjectPitchOffsetToHud(-6.0f).y, 1.0e-4f);
+    EXPECT_NEAR(
+        frame.airGround.ccipPipperPosition.y,
+        kGunBoreCrossHudY + ProjectPitchOffsetToHud(-6.0f).y,
+        1.0e-4f);
     // The bomb fall line X uses the same horizontal scale as any conformal symbol.
     const hud::ProjectedHudPoint fallLine =
         ProjectBoresightAngularOffsetToHud(4.0f * kDegreesToRadians, 0.0f);
@@ -2173,7 +2184,10 @@ TEST(HudProjectionTests, PluggableProjectionBuildsFrameFromSemanticInputAlone)
 
     const hud::HudFrame frame = BuildHudFrame(input);
     EXPECT_TRUE(IsFiniteHudVec(frame.attitude.ladderPosition));
-    EXPECT_NEAR(frame.attitude.ladderPosition.y, ProjectPitchOffsetToHud(-7.5f).y, 1.0e-3f);
+    EXPECT_NEAR(
+        frame.attitude.ladderPosition.y,
+        kGunBoreCrossHudY + ProjectPitchOffsetToHud(-7.5f).y,
+        1.0e-3f);
 }
 
 TEST(HudProjectionTests, PitchLadderJsonMatchesCppAngularScale)

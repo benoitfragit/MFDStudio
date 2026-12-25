@@ -123,10 +123,10 @@ The equivalent settings in the `hud_client` panel, starting from a reset:
 |---|---|---|
 | `nav` | Mode NAV | 3 s |
 | `turn` | Mode NAV, stick at 25 % right and 15 % nose-up | 2 s |
-| `landing` | Mode LDG, gear down, landing mode, ILS powered, selected and valid, command steering | 3 s |
+| `landing` | Mode LDG, gear down, landing mode, ILS powered, selected and valid, command steering, throttle at idle, stick at 0.2 % nose-up, terrain at 4560 m | 104 s |
 | `missile` | Mode A-A, missile | 3 s |
 | `eegs` | Mode A-A, gun with EEGS, no lock | 3 s |
-| `eegs-turn` | Mode A-A, gun with EEGS, no lock, stick at 25 % right and 50 % nose-up | 2 s |
+| `eegs-turn` | Mode A-A, gun with EEGS, no lock, stick at 25 % right and 30 % nose-up | 2 s |
 | `ccip` | Mode A-G, CCIP | 3 s |
 | `strafe` | Mode A-G, STRF | 3 s |
 
@@ -159,6 +159,11 @@ show the target box without it.
 
 ![Turn scene before and after](../images/hud/hud-before-after-turn.png)
 
+![Gun scene before and after](../images/hud/hud-before-after-eegs.png)
+
+- Angles use the scale of the mil-sized reticles and start at the boresight cross.
+  They used to be a third shorter and to start at the page center.
+- The gun funnel is a flared corridor. It used to be a short straight V.
 - The horizon, the pitch ladder and the bank scale now tilt the right way: in a
   right turn the horizon rises on the right. They used to be mirrored, while the
   flight path marker was not.
@@ -188,8 +193,10 @@ side. The "before" captures use the same scenes with the previous runtime.
 - **Calibrated airspeed** is derived from Mach and altitude in the standard
   atmosphere. The formula ignores the shock wave in front of the probe above
   Mach 1.
-- **Heading scale position.** It sits at the bottom of the glass, and moves to
-  the top in landing and air-to-ground modes, whose symbols use the lower half.
+- **Heading scale position.** It sits at the bottom of the glass and moves up in
+  landing mode, where the flight path marker comes down.
+- **Bank scale.** The ticks are fixed, at 10, 20, 30, 45 and 60 degrees on each
+  side. The pointer hangs toward the earth: in a right bank it moves right.
 - **Left data block.** `ARM` or `SIM`, Mach, the mode in use, then the selected
   weapon. Load factor is above the speed scale.
 - **Right data block.** Radar altitude, range in nautical miles (`F` for a
@@ -205,7 +212,8 @@ side. The "before" captures use the same scenes with the previous runtime.
   on course and on slope, the bars cross on it.
 - **Energy cue.** The caret left of the flight path marker is above the wing
   when the aircraft gains energy, below when it loses energy.
-- **Ghost horizon.** Beyond 9.45 degrees of pitch the horizon leaves the glass. A
+- **Ghost horizon.** Wings level, the horizon leaves the glass above about 17.8
+  degrees of nose-up pitch and below about 1 degree of nose-down pitch. A
   row of short dashes pinned at the edge then only shows on which side it lies;
   it is not at its true angle.
 - **Clipping.** The pitch ladder is cut at the speed and altitude scales, and its
@@ -213,9 +221,10 @@ side. The "before" captures use the same scenes with the previous runtime.
   available, the lines simply cross.
 
 What the layout rests on: the arrangement of the data blocks, the label formats,
-the detached bank ticks and the size of the missile circle follow the author's
-captures in `examples/hud/visual_ref`. The CAS formula, the ILS reference, the
-`B` letter, the energy caret and the moved heading scale are design choices of
+the fixed bank scale with its pointer, the place of the boresight cross, the size
+and place of the missile circle and the bomb fall line starting at the flight
+path marker follow the author's captures in `examples/hud/visual_ref`. The CAS formula, the ILS reference, the
+`B` letter, the energy caret and the 20.5 degree scale are design choices of
 this example. None of it was checked against a flight or simulator manual for
 this version. CCRP and dogfight presentations do not exist in this example.
 
@@ -506,31 +515,32 @@ independent scales (a ~58 degree pitch scale, an 18 degree azimuth scale and a
 14 degree elevation scale) that made the pitch ladder, radar/target cues and
 A-G cues disagree with each other.
 
-The default field of view is:
+The scale comes from the mil-sized reticles, which are authored at 0.0056 HUD
+units per mil:
 
-- `kHudPitchLadderVerticalFovDeg = 30.0f` (total vertical);
-- `kHudConformalVerticalFovDeg = 30.0f` and
-  `kHudConformalHorizontalFovDeg = 30.0f`;
-- `kHudConformalHalfWidthUnits = 1.0f` and `kHudConformalHalfHeightUnits = 1.0f`.
+- one degree is 17.4533 mils, so `0.0056 * 17.4533 = 0.0977` HUD units per
+  degree, on both axes;
+- the page spans `[-1, +1]`, which is **20.5 degrees** wide and high;
+- the zero angle is the **boresight cross**, at `(0, 0.82)`, not the page center.
+  The glass therefore shows about 1.8 degrees above the boresight and 18.6
+  degrees below it, which leaves room for the angle of attack of an approach.
 
-This is a deliberate product choice to reduce visual saturation. The
-implementation uses a 30 degree total vertical field of view so the pitch
-ladder remains legible at a glance while conformal cues retain useful travel.
+`HudConformalProjection()` returns these values, including `boresightPosition`.
+`ProjectBoresightAngularOffsetToHud()` returns page positions, while
+`ProjectPitchOffsetToHud()` returns a length along the ladder.
 
-The authored HUD page spans `[-1, +1]`, and half the field of view maps to the
-`1.0` unit half-extent. The scale is therefore:
+Earlier versions used 30 degrees around the page center. That scale disagreed
+with the mil-sized reticles: an angle in degrees was drawn a third shorter than
+the same angle in mils. The author's CCIP capture in `examples/hud/visual_ref`,
+measured on its pitch ladder and brought to the size of this page, gives 17 to 18
+degrees with the angles counted from the cross. The exact field of view of the
+aircraft was not checked in a manual.
 
-- `2.0 / 30.0 = 0.0666667` HUD units per degree, identical horizontally and
-  vertically, so conformal symbols keep the same scale on both axes;
-- pitch ladder bars every 5 degrees at `y = degrees * 0.0666667`
-  (`5 -> 0.333333`, `10 -> 0.666667`, `15 -> 1.0`).
-
-At level flight only the `+/-5`, `+/-10` and `+/-15` bars (plus the horizon)
-reach the aperture, so `+/-20`, `+/-25` and `+/-30` are no longer drawn. Bars
-above the horizon are solid; bars below are dashed; the `-2.5` degree bar is a
-separate landing-mode reticle. The authored
-`examples/hud/assets/reticles/hud_pitch_ladder.json` encodes exactly this
-scale, and `HudProjectionTests.PitchLadderJsonMatchesCppAngularScale` fails
+Pitch ladder bars are drawn every 5 degrees at `y = degrees * 0.0977`. Bars above
+the horizon are solid, bars below are dashed, and the `-2.5` degree bar is a
+separate landing-mode reticle. The ladder turns about the boresight cross. The
+authored `examples/hud/assets/reticles/hud_pitch_ladder.json` encodes exactly
+this scale, and `HudProjectionTests.PitchLadderJsonMatchesCppAngularScale` fails
 if the JSON and C++ scales ever drift apart.
 
 ### Conformal versus non-conformal symbology

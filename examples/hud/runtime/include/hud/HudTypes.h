@@ -557,9 +557,9 @@ struct HudAttitudeFrame
     HudVec2 fpmPosition {};
     /** True when the flight-path marker was clipped to the HUD aperture. */
     bool fpmLimited = false;
-    /** Bank-angle indicator HUD position. */
+    /** Center of the fixed bank scale. */
     HudVec2 bankAngleIndicatorPosition {};
-    /** Bank-angle indicator rotation in degrees. */
+    /** Rotation of the bank pointer around that center, in degrees; the pointer hangs toward the earth. */
     float bankAngleIndicatorRotationDegrees = 0.0f;
     /** True when the zenith cue should be shown. */
     bool zenithVisible = false;
@@ -786,7 +786,7 @@ struct HudApproachFrame
     bool declutterActive = false;
     /** True when roll indicator remains visible. */
     bool rollIndicatorVisible = true;
-    /** True when the heading tape moves to the upper glass: landing and air-to-ground. */
+    /** True when heading tape is shifted upward for landing. */
     bool headingTapeShiftedUp = false;
 };
 

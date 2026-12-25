@@ -253,8 +253,8 @@ void SyncWeaponInputFromMissileShots(HudInputSample& inputs, const std::vector<M
 // airborne scene it previously inherited from the runtime defaults explicitly.
 struct ClientSceneSample
 {
-    /** Aircraft pitch in radians (~2 degrees nose-up cruise). */
-    float pitchRad = 0.034906585f;
+    /** Aircraft pitch in radians (~3.3 degrees nose-up cruise). */
+    float pitchRad = 0.0576f;
     /** Mean sea level altitude in meters (~15000 ft). */
     float altitudeMeters = 4572.0f;
     /** Radar altitude above ground level in meters. */
@@ -301,7 +301,7 @@ constexpr ClientSceneSample kClientSceneSample {};
 
 // Fixed steerpoint of the bundled scene, relative to the simulation origin.
 constexpr int kSteerpointNumber = 4;
-constexpr Vec3d kSteerpointPositionNedMeters {18000.0, 1500.0, -3600.0};
+constexpr Vec3d kSteerpointPositionNedMeters {18000.0, 1000.0, -3600.0};
 
 // Publishes the steerpoint as the aircraft navigation system would: line of
 // sight in body axes, slant range and time from the closing ground speed.
@@ -581,8 +581,10 @@ void HudSimulation::Step()
     PublishSteerpoint(inputs_, aircraftState);
 
     TargetInputSample& target = inputs_.target;
-    target.azimuthRad = 7.0f * kDegreesToRadians * std::sin(aircraft.elapsedSeconds * 0.33f);
-    target.elevationRad = 3.5f * kDegreesToRadians * std::sin(aircraft.elapsedSeconds * 0.27f + 0.60f);
+    // The scripted target sweeps the part of the glass between the scales.
+    target.azimuthRad = 4.0f * kDegreesToRadians * std::sin(aircraft.elapsedSeconds * 0.33f);
+    target.elevationRad =
+        kDegreesToRadians * (-5.0f + 3.0f * std::sin(aircraft.elapsedSeconds * 0.27f + 0.60f));
     target.aspectRad = WrapRadiansTwoPi((125.0f + 34.0f * std::sin(aircraft.elapsedSeconds * 0.19f)) * kDegreesToRadians);
     target.closingSpeedMps =
         360.0f * kKnotsToMetersPerSecond +
