@@ -90,7 +90,7 @@
           "id": "horizon_left",
           "type": "line",
           "start": [
-            -0.62,
+            -2.2,
             0
           ],
           "end": [
@@ -108,7 +108,7 @@
             0
           ],
           "end": [
-            0.62,
+            2.2,
             0
           ],
           "stroke": "#33FF88FF",
@@ -201,6 +201,230 @@
           "thickness": 0.004
         },
         {
+          "id": "ghost_left_4",
+          "type": "line",
+          "start": [
+            -0.53,
+            0
+          ],
+          "end": [
+            -0.565,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_5",
+          "type": "line",
+          "start": [
+            -0.64,
+            0
+          ],
+          "end": [
+            -0.675,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_6",
+          "type": "line",
+          "start": [
+            -0.75,
+            0
+          ],
+          "end": [
+            -0.785,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_7",
+          "type": "line",
+          "start": [
+            -0.86,
+            0
+          ],
+          "end": [
+            -0.895,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_8",
+          "type": "line",
+          "start": [
+            -0.97,
+            0
+          ],
+          "end": [
+            -1.005,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_9",
+          "type": "line",
+          "start": [
+            -1.08,
+            0
+          ],
+          "end": [
+            -1.115,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_10",
+          "type": "line",
+          "start": [
+            -1.19,
+            0
+          ],
+          "end": [
+            -1.225,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_11",
+          "type": "line",
+          "start": [
+            -1.3,
+            0
+          ],
+          "end": [
+            -1.335,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_12",
+          "type": "line",
+          "start": [
+            -1.41,
+            0
+          ],
+          "end": [
+            -1.445,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_13",
+          "type": "line",
+          "start": [
+            -1.52,
+            0
+          ],
+          "end": [
+            -1.555,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_14",
+          "type": "line",
+          "start": [
+            -1.63,
+            0
+          ],
+          "end": [
+            -1.665,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_15",
+          "type": "line",
+          "start": [
+            -1.74,
+            0
+          ],
+          "end": [
+            -1.775,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_16",
+          "type": "line",
+          "start": [
+            -1.85,
+            0
+          ],
+          "end": [
+            -1.885,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_17",
+          "type": "line",
+          "start": [
+            -1.96,
+            0
+          ],
+          "end": [
+            -1.995,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_18",
+          "type": "line",
+          "start": [
+            -2.07,
+            0
+          ],
+          "end": [
+            -2.105,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_19",
+          "type": "line",
+          "start": [
+            -2.18,
+            0
+          ],
+          "end": [
+            -2.215,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
           "id": "ghost_right_0",
           "type": "line",
           "start": [
@@ -251,6 +475,230 @@
           ],
           "end": [
             0.455,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_4",
+          "type": "line",
+          "start": [
+            0.53,
+            0
+          ],
+          "end": [
+            0.565,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_5",
+          "type": "line",
+          "start": [
+            0.64,
+            0
+          ],
+          "end": [
+            0.675,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_6",
+          "type": "line",
+          "start": [
+            0.75,
+            0
+          ],
+          "end": [
+            0.785,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_7",
+          "type": "line",
+          "start": [
+            0.86,
+            0
+          ],
+          "end": [
+            0.895,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_8",
+          "type": "line",
+          "start": [
+            0.97,
+            0
+          ],
+          "end": [
+            1.005,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_9",
+          "type": "line",
+          "start": [
+            1.08,
+            0
+          ],
+          "end": [
+            1.115,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_10",
+          "type": "line",
+          "start": [
+            1.19,
+            0
+          ],
+          "end": [
+            1.225,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_11",
+          "type": "line",
+          "start": [
+            1.3,
+            0
+          ],
+          "end": [
+            1.335,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_12",
+          "type": "line",
+          "start": [
+            1.41,
+            0
+          ],
+          "end": [
+            1.445,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_13",
+          "type": "line",
+          "start": [
+            1.52,
+            0
+          ],
+          "end": [
+            1.555,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_14",
+          "type": "line",
+          "start": [
+            1.63,
+            0
+          ],
+          "end": [
+            1.665,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_15",
+          "type": "line",
+          "start": [
+            1.74,
+            0
+          ],
+          "end": [
+            1.775,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_16",
+          "type": "line",
+          "start": [
+            1.85,
+            0
+          ],
+          "end": [
+            1.885,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_17",
+          "type": "line",
+          "start": [
+            1.96,
+            0
+          ],
+          "end": [
+            1.995,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_18",
+          "type": "line",
+          "start": [
+            2.07,
+            0
+          ],
+          "end": [
+            2.105,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_19",
+          "type": "line",
+          "start": [
+            2.18,
+            0
+          ],
+          "end": [
+            2.215,
             0
           ],
           "stroke": "#33FF88FF",
@@ -379,6 +827,12 @@
       ]
     },
     {
+      "id": "landingPitchLine",
+      "template": "hud_landing_pitch_line",
+      "layerId": "ladder",
+      "visible": false
+    },
+    {
       "id": "ladderWindow",
       "layerId": "ladder",
       "clipping": {
@@ -394,7 +848,7 @@
             0
           ],
           "width": 1.04,
-          "height": 1.98,
+          "height": 2.04,
           "filled": false,
           "stroke": "#00000000",
           "thickness": 0.001
@@ -2883,12 +3337,6 @@
       "id": "ccipLimitX",
       "template": "hud_limit_x",
       "layerId": "weapon",
-      "visible": false
-    },
-    {
-      "id": "landingPitchLine",
-      "template": "hud_landing_pitch_line",
-      "layerId": "flight",
       "visible": false
     },
     {

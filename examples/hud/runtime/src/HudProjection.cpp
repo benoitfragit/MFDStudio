@@ -53,9 +53,14 @@ constexpr float kHudPitchLadderVerticalFovDeg = kHudConformalVerticalFovDeg;
 constexpr float kPitchToHudUnits = kHudUnitsPerDegree;
 constexpr float kApertureEpsilonHudUnits = 1.0e-4f;
 
-// Distance from the page center beyond which an earth-referenced line has left
-// the glass. The true horizon then ghosts on that edge.
-constexpr float kHorizonLimitHudUnits = 0.92f;
+// Half extents of the window that shows earth-referenced lines, reduced so that
+// a line on its edge still crosses it over a readable length. The true horizon
+// ghosts on that edge.
+constexpr float kEarthWindowHalfWidthHudUnits = 0.44f;
+constexpr float kEarthWindowHalfHeightHudUnits = 0.90f;
+// Below the boresight, the steering cue compresses the visible glass.
+constexpr float kSteeringCueVerticalGain = 0.22f;
+constexpr float kSteeringCueVerticalLimitHudUnits = 0.42f;
 constexpr float kDlzBottomY = -0.245f;
 constexpr float kDlzHeight = 0.49f;
 constexpr float kFunnelGeometryEpsilon = 0.000001f;
@@ -743,6 +748,15 @@ float BoresightDistanceAlongNormal(const float rotationDegrees) noexcept
         RotateHudVector(HudVec2 {0.0f, 1.0f}, rotationDegrees));
 }
 
+// Largest distance from the page center, along its normal, at which a line of
+// this rotation still crosses the window.
+float EarthLineDistanceLimit(const float rotationDegrees) noexcept
+{
+    const float rotationRadians = rotationDegrees * kDegreesToRadians;
+    return kEarthWindowHalfHeightHudUnits * std::fabs(std::cos(rotationRadians)) +
+        kEarthWindowHalfWidthHudUnits * std::fabs(std::sin(rotationRadians));
+}
+
 HudAttitudeFrame ResolveHudAttitude(const AircraftInputSample& aircraftInput) noexcept
 {
     const AircraftState aircraft = BuildAircraftStateForHud(aircraftInput);
@@ -775,12 +789,12 @@ HudAttitudeFrame ResolveHudAttitude(const AircraftInputSample& aircraftInput) no
     // while the line itself turns about the boresight cross.
     const float boresightDistance = BoresightDistanceAlongNormal(rollRotationDegrees);
     const float horizonDistance = boresightDistance + horizonRawY;
-    const float visibleHorizonDistance =
-        Clamp(horizonDistance, -kHorizonLimitHudUnits, kHorizonLimitHudUnits);
+    const float distanceLimit = EarthLineDistanceLimit(rollRotationDegrees);
+    const float visibleHorizonDistance = Clamp(horizonDistance, -distanceLimit, distanceLimit);
     frame.trueHorizonPosition =
         EarthLinePosition(visibleHorizonDistance - boresightDistance, rollRotationDegrees);
     frame.trueHorizonRotationDegrees = rollRotationDegrees;
-    frame.trueHorizonVisible = std::fabs(horizonDistance) <= kHorizonLimitHudUnits;
+    frame.trueHorizonVisible = std::fabs(horizonDistance) <= distanceLimit;
     frame.ghostHorizonVisible = !frame.trueHorizonVisible;
     frame.ghostHorizonPosition = frame.trueHorizonPosition;
     frame.ghostHorizonRotationDegrees = rollRotationDegrees;
@@ -805,7 +819,6 @@ HudAttitudeFrame ResolveHudAttitude(const AircraftInputSample& aircraftInput) no
             std::fabs(fpmRawPosition.x) > kFpmHorizontalLimitHudUnits ||
             std::fabs(fpmRawPosition.y) > kFpmVerticalLimitHudUnits;
     }
-    frame.bankAngleIndicatorPosition = detail::BankScaleHudPosition();
     frame.bankAngleIndicatorRotationDegrees = rollRotationDegrees;
     frame.zenithVisible = displayPitch > 68.0f;
     frame.zenithPosition = RotateHudVector(HudVec2 {0.0f, 0.48f}, rollRotationDegrees);
@@ -940,7 +953,10 @@ HudWeaponFrame BuildWeaponFrame(const HudInputSample& input) noexcept
     const HudVec2 targetOffset = SubtractHudVectors(frame.targetPosition, detail::GunBoreCrossHudPosition());
     frame.attackSteeringCuePosition = HudVec2 {
         Clamp(targetOffset.x * 0.55f, -0.30f, 0.30f),
-        Clamp(targetOffset.y * 0.45f - 0.04f, -0.26f, 0.26f)};
+        Clamp(
+            targetOffset.y * kSteeringCueVerticalGain - 0.04f,
+            -kSteeringCueVerticalLimitHudUnits,
+            kSteeringCueVerticalLimitHudUnits)};
     // The launch zone and time of flight are avionics facts computed by the
     // caller; the projection only positions the range cue on the DLZ scale.
     frame.launchZone = SanitizedLaunchZone(input.weapon.launchZone);
@@ -1072,7 +1088,10 @@ HudGunFrame BuildGunFrame(const HudInputSample& input) noexcept
         frame.strafeVisible && strafeInRangeFeet > 0.0f && frame.strafeSlantRangeFeet <= strafeInRangeFeet;
     frame.bulletTrackEndPosition = HudVec2 {
         Clamp(frame.strafePipperPosition.x * 0.72f, -0.42f, 0.42f),
-        Clamp(frame.strafePipperPosition.y + 0.22f, -kTargetCueLimitHudUnits, kTargetCueLimitHudUnits)};
+        Clamp(
+            frame.strafePipperPosition.y + 0.22f,
+            -kTargetCueLimitHudUnits,
+            detail::GunBoreCrossHudPosition().y)};
     return frame;
 }
 
@@ -1123,7 +1142,7 @@ HudApproachFrame BuildApproachFrame(const HudInputSample& input, const HudAttitu
     frame.minusTwoPointFivePitchLineVisible =
         frame.landingVisible &&
         std::fabs(BoresightDistanceAlongNormal(attitude.ladderRotationDegrees) + minusTwoPointFiveOffsetY) <=
-            kHorizonLimitHudUnits;
+            EarthLineDistanceLimit(attitude.ladderRotationDegrees);
     frame.minusTwoPointFivePitchLinePosition =
         EarthLinePosition(minusTwoPointFiveOffsetY, attitude.ladderRotationDegrees);
     frame.declutterActive =
@@ -1273,6 +1292,8 @@ HudFrame BuildHudFrame(const HudInputSample& input) noexcept
 {
     HudFrame frame;
     frame.attitude = ResolveHudAttitude(input.aircraft);
+    frame.attitude.bankAngleIndicatorPosition =
+        detail::BankScaleHudPosition(IsLandingPresentation(input));
     frame.airData = BuildAirDataFrame(input, frame.attitude);
     frame.weapon = BuildWeaponFrame(input);
     frame.gun = BuildGunFrame(input);

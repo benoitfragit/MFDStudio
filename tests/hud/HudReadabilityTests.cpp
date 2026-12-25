@@ -410,6 +410,79 @@ TEST(HudAttitudeTests, EquivalentAttitudeBeyondVerticalDrawsTheSameHorizon)
     EXPECT_NEAR(first.ladderPosition.y, second.ladderPosition.y, 1.0e-4f);
 }
 
+TEST(HudAttitudeTests, OneHorizonAlwaysCrossesTheWindow)
+{
+    constexpr float windowHalfWidth = 0.52f;
+    constexpr float windowHalfHeight = 0.98f;
+    for (int rollDegrees = -180; rollDegrees <= 180; rollDegrees += 5)
+    {
+        for (int pitchDegrees = -85; pitchDegrees <= 85; pitchDegrees += 5)
+        {
+            SCOPED_TRACE(::testing::Message() << "roll " << rollDegrees << " pitch " << pitchDegrees);
+            hud::HudInputSample input;
+            input.aircraft.rollRad = static_cast<float>(rollDegrees) * kDegreesToRadians;
+            input.aircraft.pitchRad = static_cast<float>(pitchDegrees) * kDegreesToRadians;
+            const hud::HudAttitudeFrame attitude = hud::BuildHudFrame(input).attitude;
+            ASSERT_NE(attitude.trueHorizonVisible, attitude.ghostHorizonVisible);
+
+            // Walk along the authored half length and measure what the window shows.
+            const float rotation = attitude.trueHorizonRotationDegrees * kDegreesToRadians;
+            const hud::HudVec2 center =
+                attitude.trueHorizonVisible ? attitude.trueHorizonPosition : attitude.ghostHorizonPosition;
+            constexpr float stepLength = 0.01f;
+            int visibleSteps = 0;
+            for (int step = -220; step <= 220; ++step)
+            {
+                const float along = static_cast<float>(step) * stepLength;
+                const bool inside =
+                    std::fabs(center.x + along * std::cos(rotation)) <= windowHalfWidth &&
+                    std::fabs(center.y + along * std::sin(rotation)) <= windowHalfHeight;
+                visibleSteps += inside ? 1 : 0;
+            }
+            EXPECT_GT(static_cast<float>(visibleSteps) * stepLength, 0.15f);
+        }
+    }
+}
+
+TEST(HudReadabilityTests, SteeringCueKeepsMovingBelowTheBoresight)
+{
+    hud::HudInputSample input = LevelFlightSample(15000.0f, 430.0f, 0.68f);
+    input.weapon.masterMode = hud::HudMasterMode::AirToAir;
+    input.weapon.weaponMode = hud::HudWeaponMode::AirToAirMissile;
+    input.weapon.masterArm = true;
+    input.target.valid = true;
+    input.target.elevationRad = -5.0f * kDegreesToRadians;
+    const float upper = hud::BuildHudFrame(input).weapon.attackSteeringCuePosition.y;
+    input.target.elevationRad = -12.0f * kDegreesToRadians;
+    EXPECT_LT(hud::BuildHudFrame(input).weapon.attackSteeringCuePosition.y, upper - 0.1f);
+}
+
+TEST(HudReadabilityTests, StrafeTrackNeverRisesAboveTheBoresight)
+{
+    hud::HudInputSample input = LevelFlightSample(5000.0f, 430.0f, 0.68f);
+    input.weapon.masterMode = hud::HudMasterMode::AirToGround;
+    input.weapon.weaponMode = hud::HudWeaponMode::AirToGroundStrafe;
+    input.weapon.gunMode = hud::HudGunMode::Strafe;
+    input.weapon.masterArm = true;
+    input.weapon.gunRoundsRemaining = 510;
+    input.airGround.valid = true;
+    for (const float depressionRad : {0.010f, 0.020f, 0.040f})
+    {
+        input.airGround.pipperDepressionRad = depressionRad;
+        EXPECT_LE(
+            hud::BuildHudFrame(input).gun.bulletTrackEndPosition.y,
+            hud::HudConformalProjection().boresightPosition.y);
+    }
+}
+
+TEST(HudReadabilityTests, BankScaleLeavesTheApproachArea)
+{
+    hud::HudInputSample input = LevelFlightSample(3000.0f, 160.0f, 0.25f);
+    const float cruiseY = hud::BuildHudFrame(input).attitude.bankAngleIndicatorPosition.y;
+    input.approach.landingModeActive = true;
+    EXPECT_LT(hud::BuildHudFrame(input).attitude.bankAngleIndicatorPosition.y, cruiseY - 0.3f);
+}
+
 TEST(HudAttitudeTests, LandingPitchLineKeepsItsAngleOrLeavesTheGlass)
 {
     hud::HudInputSample input = LevelFlightSample(1000.0f, 150.0f, 0.23f);

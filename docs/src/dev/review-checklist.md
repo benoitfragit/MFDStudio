@@ -447,6 +447,8 @@ showcase rework. The review reports are not part of the repository: the
 - **A bound is applied after rounding, or on the rounded grid.** (HUD-07)
 - **One page has one angular scale and one origin.** Express a mil-sized reticle and the pitch ladder
   in the same unit and compare them; project the zero angle and look for the cross. (HUD-12)
+- **When an origin or a scale moves, re-check every window, limit and clamp that assumed the old one.**
+  Sweep roll and pitch, and require that at least one horizon crosses the visible window. (HUD-13)
 - **A caption checks the mode it belongs to.** Read what it shows when a sub-mode is left over from
   another master mode, and when two presentations are active. (HUD-09)
 - **A float is bounded before it is cast to an integer**, NaN included: `max(NaN, 0)` is NaN. (HUD-10)
@@ -592,3 +594,4 @@ numbers, `R5-P` those of the two reviews of their fix, and `R5-V-` those of its 
 | HUD-10 | A missile time of NaN or 1e30 was cast to `int`: undefined behaviour, displayed as `T-2147483648` |
 | HUD-11 | Nineteen of twenty mutants of the first version passed its tests; the Rmax2 mark was checked at the value zero |
 | HUD-12 | Seen by the maintainer: angles were drawn over 30 degrees around the page center while the mil-sized reticles used 20.5 degrees and the boresight cross stood at the top |
+| HUD-13 | After the origin moved to the boresight cross, neither horizon was drawn in a banked climb: the limit ignored the side of the window |

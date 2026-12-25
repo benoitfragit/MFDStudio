@@ -90,7 +90,9 @@ any consumer executable, and the `_Exec` staging also receives
 
 `hud_showcase` publishes one named scene to the HUD window. Each scene presets
 the controls of the bundled mini-simulation; it contains no HUD coordinate, so
-the same picture can be reached by hand from the `hud_client` panel. Without
+the same picture can be approached by hand from the `hud_client` panel. The
+`landing` scene is the exception: its stick command lies inside the dead zone of
+the panel. Without
 `--animate`, the simulation stops at the documented instant and the picture does
 not change.
 
@@ -197,6 +199,7 @@ side. The "before" captures use the same scenes with the previous runtime.
   landing mode, where the flight path marker comes down.
 - **Bank scale.** The ticks are fixed, at 10, 20, 30, 45 and 60 degrees on each
   side. The pointer hangs toward the earth: in a right bank it moves right.
+  The scale moves down in landing mode, away from the flight path marker.
 - **Left data block.** `ARM` or `SIM`, Mach, the mode in use, then the selected
   weapon. Load factor is above the speed scale.
 - **Right data block.** Radar altitude, range in nautical miles (`F` for a
@@ -210,10 +213,13 @@ side. The "before" captures use the same scenes with the previous runtime.
   edge under a limit-X.
 - **ILS bars and steering cue** use the flight path marker as their reference:
   on course and on slope, the bars cross on it.
+- **Attack steering cue.** The circle with a tail, in the missile presentation, is
+  a compressed copy of the target offset from the boresight, drawn around the page
+  center.
 - **Energy cue.** The caret left of the flight path marker is above the wing
   when the aircraft gains energy, below when it loses energy.
-- **Ghost horizon.** Wings level, the horizon leaves the glass above about 17.8
-  degrees of nose-up pitch and below about 1 degree of nose-down pitch. A
+- **Ghost horizon.** Wings level, the horizon leaves the glass above about 17.6
+  degrees of nose-up pitch and below about 0.8 degree of nose-down pitch. A
   row of short dashes pinned at the edge then only shows on which side it lies;
   it is not at its true angle.
 - **Clipping.** The pitch ladder is cut at the speed and altitude scales, and its

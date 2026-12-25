@@ -31,10 +31,15 @@ constexpr HudVec2 MissileCircleHudPosition() noexcept
     return HudVec2 {0.0f, 0.42f};
 }
 
-/** @brief Returns the authored center of the fixed bank scale. @return Center in HUD page coordinates. */
-constexpr HudVec2 BankScaleHudPosition() noexcept
+/**
+ * @brief Returns the center of the fixed bank scale.
+ * @param landing True in the landing presentation: the flight-path marker comes
+ * down and the heading scale leaves the lower glass, so the bank scale moves there.
+ * @return Center in HUD page coordinates.
+ */
+constexpr HudVec2 BankScaleHudPosition(const bool landing) noexcept
 {
-    return HudVec2 {0.0f, -0.08f};
+    return HudVec2 {0.0f, landing ? -0.50f : -0.08f};
 }
 
 /** Authored spacing between two ticks of the speed and altitude combs. */

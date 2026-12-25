@@ -435,7 +435,7 @@ void ApplyAttitude(hud_ui::HUDMockupPage& hud, const HudFrame& frame)
     hud.nadirCue.SetRotationDegrees(attitude.ladderRotationDegrees);
 
     hud.levelRecoveryCue.SetVisible(attitude.levelRecoveryVisible);
-    hud.levelRecoveryCue.SetPosition(mfd::Vec2 {0.0f, attitude.inverted ? 0.26f : -0.22f});
+    hud.levelRecoveryCue.SetPosition(mfd::Vec2 {0.0f, attitude.inverted ? 0.26f : 0.10f});
     hud.levelRecoveryCue.SetRotationDegrees(attitude.inverted ? attitude.ladderRotationDegrees : 0.0f);
     if (attitude.levelRecoveryVisible)
     {

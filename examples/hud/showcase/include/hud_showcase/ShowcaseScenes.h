@@ -21,8 +21,9 @@ namespace hud_showcase
 /**
  * @brief One reproducible HUD scene, expressed as operator-panel settings.
  *
- * A scene holds no HUD coordinate: it only presets the controls that the
- * `hud_client` panel exposes, so every scene can also be reached by hand.
+ * A scene holds no HUD coordinate: it only presets the controls of the
+ * bundled mini-simulation, the ones the `hud_client` panel writes. A panel stick
+ * has a dead zone, so commands below ten percent are out of its reach.
  */
 struct ShowcaseScene
 {
