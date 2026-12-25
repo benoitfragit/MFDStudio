@@ -2,36 +2,60 @@
   "id": "hud_eegs_pipper_plus",
   "elements": [
     {
-      "id": "plus_vertical",
-      "type": "line",
-      "start": [0.0, -0.036],
-      "end": [0.0, 0.036],
-      "stroke": "#33FF88FF",
-      "thickness": 0.0048
-    },
-    {
       "id": "plus_horizontal",
       "type": "line",
-      "start": [-0.036, 0.0],
-      "end": [0.036, 0.0],
+      "start": [
+        -0.016,
+        0
+      ],
+      "end": [
+        0.016,
+        0
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0048
+      "thickness": 0.0054
     },
     {
-      "id": "oop_left",
+      "id": "plus_vertical",
       "type": "line",
-      "start": [-0.084, -0.030],
-      "end": [-0.084, 0.030],
+      "start": [
+        0,
+        -0.016
+      ],
+      "end": [
+        0,
+        0.016
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0044
+      "thickness": 0.0054
     },
     {
-      "id": "oop_right",
+      "id": "out_of_plane_left",
       "type": "line",
-      "start": [0.084, -0.030],
-      "end": [0.084, 0.030],
+      "start": [
+        -0.052,
+        0
+      ],
+      "end": [
+        -0.028,
+        0
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0044
+      "thickness": 0.0054
+    },
+    {
+      "id": "out_of_plane_right",
+      "type": "line",
+      "start": [
+        0.028,
+        0
+      ],
+      "end": [
+        0.052,
+        0
+      ],
+      "stroke": "#33FF88FF",
+      "thickness": 0.0054
     }
   ]
 }

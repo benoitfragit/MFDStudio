@@ -1,0 +1,28 @@
+{
+  "id": "hud_ccrp_target_box",
+  "elements": [
+    {
+      "id": "ccrp_target_box",
+      "type": "rectangle",
+      "position": [
+        0,
+        0
+      ],
+      "width": 0.056,
+      "height": 0.056,
+      "filled": false,
+      "stroke": "#33FF88FF",
+      "thickness": 0.0046
+    },
+    {
+      "id": "ccrp_target_dot",
+      "type": "circle",
+      "radius": 0.004,
+      "filled": true,
+      "stroke": "#33FF88FF",
+      "thickness": 0.002,
+      "segments": 16,
+      "fill": "#33FF88FF"
+    }
+  ]
+}

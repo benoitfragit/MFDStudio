@@ -12,9 +12,11 @@ add_executable(hud_client_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/HudPhysicsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/HudSimulationTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/HudSpatialTransformTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/HudSymbologyTests.cpp
     ${MFD_ROOT_DIR}/examples/hud/runtime/generated/HudUi.cpp
     ${MFD_ROOT_DIR}/examples/hud/runtime/src/HudController.cpp
     ${MFD_ROOT_DIR}/examples/hud/runtime/src/HudProjection.cpp
+    ${MFD_ROOT_DIR}/examples/hud/runtime/src/HudScales.cpp
     ${MFD_ROOT_DIR}/examples/hud/runtime/src/HudSpatialTransform.cpp
     ${MFD_ROOT_DIR}/examples/hud/main/src/GunProjectileSimulation.cpp
     ${MFD_ROOT_DIR}/examples/hud/main/src/HudAircraftDynamics.cpp

@@ -4,7 +4,7 @@
     {
       "id": "strafe_outer_50mr",
       "type": "circle",
-      "radius": 0.140,
+      "radius": 0.14,
       "filled": false,
       "stroke": "#33FF88FF",
       "thickness": 0.0054,
@@ -14,68 +14,105 @@
       "id": "strafe_inner_40mr",
       "type": "arc",
       "radius": 0.112,
-      "startAngleDegrees": 18,
-      "endAngleDegrees": 342,
+      "startAngleDegrees": 105,
+      "endAngleDegrees": 435,
       "segments": 88,
       "stroke": "#33FF88FF",
-      "thickness": 0.0048
+      "thickness": 0.0046
     },
     {
       "id": "range_tick_top",
       "type": "line",
-      "start": [0.0, 0.140],
-      "end": [0.0, 0.185],
+      "start": [
+        0.0,
+        0.14
+      ],
+      "end": [
+        0.0,
+        0.172
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.005
+      "thickness": 0.0054
     },
     {
       "id": "range_tick_bottom",
       "type": "line",
-      "start": [0.0, -0.140],
-      "end": [0.0, -0.185],
+      "start": [
+        0.0,
+        -0.14
+      ],
+      "end": [
+        0.0,
+        -0.172
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.005
+      "thickness": 0.0054
     },
     {
       "id": "range_tick_left",
       "type": "line",
-      "start": [-0.140, 0.0],
-      "end": [-0.185, 0.0],
+      "start": [
+        -0.14,
+        0.0
+      ],
+      "end": [
+        -0.172,
+        0.0
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.005
+      "thickness": 0.0054
     },
     {
       "id": "range_tick_right",
       "type": "line",
-      "start": [0.140, 0.0],
-      "end": [0.185, 0.0],
+      "start": [
+        0.14,
+        0.0
+      ],
+      "end": [
+        0.172,
+        0.0
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.005
+      "thickness": 0.0054
     },
     {
       "id": "moving_index_left",
       "type": "line",
-      "start": [-0.072, -0.030],
-      "end": [-0.072, 0.030],
+      "start": [
+        -0.072,
+        -0.02
+      ],
+      "end": [
+        -0.072,
+        0.02
+      ],
       "stroke": "#33FF88FF",
       "thickness": 0.0046
     },
     {
       "id": "moving_index_right",
       "type": "line",
-      "start": [0.072, -0.030],
-      "end": [0.072, 0.030],
+      "start": [
+        0.072,
+        -0.02
+      ],
+      "end": [
+        0.072,
+        0.02
+      ],
       "stroke": "#33FF88FF",
       "thickness": 0.0046
     },
     {
       "id": "strafe_pipper",
       "type": "circle",
-      "radius": 0.0056,
+      "radius": 0.005,
       "filled": true,
-      "fill": "#33FF88FF",
       "stroke": "#33FF88FF",
-      "thickness": 0.0018
+      "thickness": 0.0018,
+      "segments": 16,
+      "fill": "#33FF88FF"
     }
   ]
 }

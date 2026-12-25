@@ -1,0 +1,28 @@
+{
+  "id": "hud_steering_tadpole",
+  "elements": [
+    {
+      "id": "steering_circle",
+      "type": "circle",
+      "radius": 0.0168,
+      "filled": false,
+      "stroke": "#33FF88FF",
+      "thickness": 0.0054,
+      "segments": 32
+    },
+    {
+      "id": "steering_line",
+      "type": "line",
+      "start": [
+        0,
+        0.0168
+      ],
+      "end": [
+        0,
+        0.084
+      ],
+      "stroke": "#33FF88FF",
+      "thickness": 0.0054
+    }
+  ]
+}

@@ -4,23 +4,10 @@
     {
       "id": "diamond",
       "type": "diamond",
-      "size": 0.092,
+      "size": 0.047518,
       "filled": false,
       "stroke": "#33FF88FF",
-      "thickness": 0.0058
-    },
-    {
-      "id": "seeker_dot",
-      "type": "circle",
-      "position": [
-        0.0,
-        0.0
-      ],
-      "radius": 0.014,
-      "filled": true,
-      "fill": "#33FF88FF",
-      "stroke": "#33FF88FF",
-      "thickness": 0.0024
+      "thickness": 0.0054
     }
   ]
 }

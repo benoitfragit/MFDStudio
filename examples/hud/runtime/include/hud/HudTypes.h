@@ -11,6 +11,7 @@
  */
 
 #include <array>
+#include <cstddef>
 #include <string>
 
 namespace hud
@@ -107,7 +108,9 @@ enum class HudWeaponMode
     /** Air-to-ground Continuously Computed Impact Point bombing cues. */
     AirToGroundCcip,
     /** Air-to-ground strafe gunnery cues. */
-    AirToGroundStrafe
+    AirToGroundStrafe,
+    /** Air-to-ground Continuously Computed Release Point steering and release cues. */
+    AirToGroundCcrp
 };
 
 /**
@@ -193,6 +196,18 @@ struct AircraftInputSample
     float specificEnergyRateMps = 0.0f;
     /** True when afterburner is active. */
     bool afterburnerActive = false;
+    /**
+     * @brief Calibrated airspeed in meters per second.
+     *
+     * When `> 0`, the airspeed scale shows it with the letter `C`. When `<= 0`,
+     * no air data are available: the scale shows the inertial speed and says so
+     * with the letter `G`, so a ground speed is never presented as an airspeed.
+     */
+    float calibratedAirspeedMps = 0.0f;
+    /** Maximum normal acceleration reached since the last reset, in g; `<= 0` hides the readout. */
+    float maximumNormalLoadFactor = 0.0f;
+    /** Altitude-low warning setting in meters above ground; `<= 0` hides the `AL` readout. */
+    float altitudeLowSettingMeters = 0.0f;
 };
 
 /**
@@ -353,6 +368,22 @@ struct WeaponInputSample
     float activeMissileTimeRemainingSeconds = 0.0f;
     /** Flight phase for the newest active missile. */
     MissileFlightPhase activeMissilePhase = MissileFlightPhase::Impact;
+    /**
+     * @brief True when the selected missile is radar guided.
+     *
+     * Radar-guided missiles add four ticks to the missile diamond, show the
+     * attack steering cue and center their reticle lower than an infrared one.
+     */
+    bool radarGuidedMissile = false;
+    /**
+     * @brief Caller-resolved missile reticle radius in milliradians.
+     *
+     * Fixed seeker reticle of an infrared missile, or current allowable
+     * steering error of a radar-guided one. `<= 0` selects a 32.5 mR radius.
+     */
+    float missileReticleRadiusMils = 0.0f;
+    /** True while the avionics hold weapon-release consent; the flight path marker flashes. */
+    bool weaponReleaseConsent = false;
 };
 
 /**
@@ -390,6 +421,38 @@ struct AirGroundInputSample
     bool sensorOfInterestVisible = false;
     /** True when a target/steerpoint cue is semantically available for A-G display. */
     bool targetCueVisible = false;
+    /** CCRP target azimuth in radians relative to boresight; right is positive. Read when `targetCueVisible`. */
+    float targetAzimuthRad = 0.0f;
+    /** CCRP target depression in radians below boresight; down is positive. Read when `targetCueVisible`. */
+    float targetDepressionRad = 0.0f;
+    /** CCRP azimuth steering error in radians from the flight path to the steering line; right is positive. */
+    float steeringErrorRad = 0.0f;
+};
+
+/**
+ * @brief Steerpoint navigation inputs expected by the HUD adapter.
+ *
+ * The default describes an aircraft without navigation solution: every
+ * steerpoint cue and readout then stays blank instead of showing placeholders.
+ */
+struct NavigationInputSample
+{
+    /** True when the steerpoint solution below is valid. */
+    bool steerpointValid = false;
+    /** Selected steerpoint number; values outside `[1, 99]` hide the distance readout. */
+    int steerpointNumber = 0;
+    /** Horizontal distance to the steerpoint in meters. */
+    float distanceMeters = 0.0f;
+    /** Slant range to the steerpoint in meters; `<= 0` hides the slant-range readout. */
+    float slantRangeMeters = 0.0f;
+    /** Steerpoint bearing relative to the aircraft heading in radians; right is positive. */
+    float relativeBearingRad = 0.0f;
+    /** Steerpoint azimuth in radians relative to boresight; right is positive. */
+    float azimuthRad = 0.0f;
+    /** Steerpoint elevation in radians relative to boresight; up is positive. */
+    float elevationRad = 0.0f;
+    /** Time to go to the steerpoint in seconds; `<= 0` hides the readout. */
+    float timeToGoSeconds = 0.0f;
 };
 
 /**
@@ -468,6 +531,37 @@ struct HudInputSample
     ApproachInputSample approach {};
     /** Resolved ILS avionics state. */
     IlsInputSample ils {};
+    /** Resolved steerpoint navigation solution. */
+    NavigationInputSample navigation {};
+};
+
+/** Number of labelled marks available on each moving HUD scale. */
+constexpr std::size_t kHudScaleMarkCount = 5U;
+
+/**
+ * @brief One labelled mark of a moving HUD scale.
+ */
+struct HudScaleMark
+{
+    /** True when the mark is inside the scale window. */
+    bool visible = false;
+    /** Offset from the fixed index in HUD units, along the direction of increasing values. */
+    float offset = 0.0f;
+    /** Value of the mark in the display unit of its scale. */
+    int value = 0;
+};
+
+/**
+ * @brief Moving airspeed, altitude or heading scale read against a fixed index.
+ */
+struct HudMovingScale
+{
+    /** Shift of the regularly spaced ticks in HUD units, within one tick interval. */
+    float tickOffset = 0.0f;
+    /** Offset of the value zero from the fixed index in HUD units; nothing is drawn below it. */
+    float zeroOffset = 0.0f;
+    /** Labelled marks ordered by increasing value. */
+    std::array<HudScaleMark, kHudScaleMarkCount> marks {};
 };
 
 /**
@@ -505,6 +599,8 @@ struct HudAttitudeFrame
     HudVec2 bankAngleIndicatorPosition {};
     /** Bank-angle indicator rotation in degrees. */
     float bankAngleIndicatorRotationDegrees = 0.0f;
+    /** Roll-indicator caret rotation in degrees, limited to the +/-45 degree scale. */
+    float rollCaretRotationDegrees = 0.0f;
     /** True when the zenith cue should be shown. */
     bool zenithVisible = false;
     /** Zenith cue HUD position. */
@@ -538,6 +634,54 @@ struct HudAirDataFrame
     bool forceCalibratedAirspeed = false;
     /** True when low-altitude tape spacing should be used. */
     bool fineAltitudeScale = false;
+    /** Displayed speed in knots: calibrated airspeed when available, else inertial speed. */
+    float displayedSpeedKts = 0.0f;
+    /** True when `displayedSpeedKts` is a calibrated airspeed. */
+    bool calibratedAirspeedShown = false;
+    /** Airspeed scale: ticks every 10 knots, marks every 50 knots, mark values in tens of knots. */
+    HudMovingScale speedScale {};
+    /** Altitude scale: ticks every 100 feet (20 on approach), marks every five ticks, mark values in feet. */
+    HudMovingScale altitudeScale {};
+    /** Heading scale: ticks every 5 degrees, marks every 10 degrees, mark values in tens of degrees. */
+    HudMovingScale headingScale {};
+};
+
+/**
+ * @brief Locator line pointing from the gun bore cross toward a target outside the field of view.
+ */
+struct HudTargetLocator
+{
+    /** True when the locator line and its angle should be displayed. */
+    bool visible = false;
+    /** Line rotation in degrees, counter-clockwise from straight up. */
+    float rotationDegrees = 0.0f;
+    /** Angle between the boresight and the target in degrees. */
+    float angleDegrees = 0.0f;
+    /** HUD position of the angle readout. */
+    HudVec2 anglePosition {};
+};
+
+/**
+ * @brief Dynamic launch zone placed on its linear range scale.
+ *
+ * Every offset is measured in HUD units from the middle of the scale.
+ */
+struct HudLaunchZoneScale
+{
+    /** Range at the top of the scale in nautical miles; the bottom is zero. */
+    float topRangeNm = 0.0f;
+    /** True when the scale is expanded to 110 percent of the maximum range. */
+    bool expanded = false;
+    /** Offset of the maximum aerodynamic range. */
+    float rmax1Offset = 0.0f;
+    /** Offset of the no-escape maximum range. */
+    float rmax2Offset = 0.0f;
+    /** Offset of the no-escape minimum range. */
+    float rmin2Offset = 0.0f;
+    /** Offset of the minimum launch range. */
+    float rmin1Offset = 0.0f;
+    /** Offset of the current target range. */
+    float targetRangeOffset = 0.0f;
 };
 
 /**
@@ -587,7 +731,32 @@ struct HudWeaponFrame
     float activeMissileTimeRemainingSeconds = 0.0f;
     /** Display phase for the newest launched missile. */
     MissileFlightPhase activeMissilePhase = MissileFlightPhase::Impact;
+    /** Missile reticle center. */
+    HudVec2 missileCirclePosition {};
+    /** Missile reticle radius in HUD units. */
+    float missileCircleRadius = 0.0f;
+    /** True when the radar-guided ticks surround the missile diamond. */
+    bool missileDiamondTicksVisible = false;
+    /** True when the aspect caret should be displayed on the missile reticle. */
+    bool targetAspectVisible = false;
+    /** Aspect caret position on the missile reticle circumference. */
+    HudVec2 targetAspectPosition {};
+    /** Aspect caret rotation in degrees. */
+    float targetAspectRotationDegrees = 0.0f;
+    /** True when the 12000 foot range marks and tick should be displayed on the reticle. */
+    bool shortRangeCueVisible = false;
+    /** Range tick rotation in degrees; one clock hour is 1000 feet. */
+    float shortRangeRotationDegrees = 0.0f;
+    /** Launch zone placed on its range scale. */
+    HudLaunchZoneScale launchZoneScale {};
+    /** Closing speed in knots displayed next to the range caret. */
+    float closureKts = 0.0f;
+    /** Locator line shown instead of the target box outside the field of view. */
+    HudTargetLocator targetLocator {};
 };
+
+/** Number of FEDS dots: three pairs, left then right for each pair. */
+constexpr std::size_t kHudFedsDotCount = 6U;
 
 /**
  * @brief HUD-projected gun cues for A-A EEGS and A-G strafe.
@@ -660,6 +829,12 @@ struct HudGunFrame
     float targetRangeFeet = 0.0f;
     /** A-G strafe slant range in feet. */
     float strafeSlantRangeFeet = 0.0f;
+    /** FEDS dots on the funnel rails, relative to `eegsFunnelPosition`; left then right for each pair. */
+    std::array<HudVec2, kHudFedsDotCount> fedsPositions {};
+    /** Remaining target range arc in degrees; it unwinds from 360 below 12000 feet. */
+    float tdRangeArcDegrees = 360.0f;
+    /** Bullet-track start position at the gun bore cross. */
+    HudVec2 bulletTrackStartPosition {};
 };
 
 /**
@@ -697,6 +872,47 @@ struct HudAirGroundFrame
     float timeToReleaseSeconds = 0.0f;
     /** Time to go in seconds. */
     float timeToGoSeconds = 0.0f;
+    /** Bomb-fall-line start position, at the flight path marker. */
+    HudVec2 bombFallLineStart {};
+    /** Bomb-fall-line end position, at the pipper circle. */
+    HudVec2 bombFallLineEnd {};
+    /** True when CCRP symbology should be displayed. */
+    bool ccrpVisible = false;
+    /** True when the CCRP target box should be displayed. */
+    bool ccrpTargetVisible = false;
+    /** CCRP target box position. */
+    HudVec2 ccrpTargetPosition {};
+    /** Upper end of the azimuth steering line. */
+    HudVec2 steeringLineTop {};
+    /** Lower end of the azimuth steering line. */
+    HudVec2 steeringLineBottom {};
+    /** Rotation in degrees that keeps the release cue parallel to the horizon. */
+    float steeringRotationDegrees = 0.0f;
+    /** True during the last ten seconds before release. */
+    bool releaseCueVisible = false;
+    /** Release cue position; it reaches the flight path marker at release. */
+    HudVec2 releaseCuePosition {};
+    /** Locator line shown instead of the target box outside the field of view. */
+    HudTargetLocator targetLocator {};
+};
+
+/**
+ * @brief HUD-projected steerpoint cues.
+ */
+struct HudNavigationFrame
+{
+    /** True when the steerpoint diamond should be displayed. */
+    bool steerpointVisible = false;
+    /** Steerpoint diamond position, clamped to the HUD field of view. */
+    HudVec2 steerpointPosition {};
+    /** True when the steerpoint is outside the field of view; a limit-X marks it. */
+    bool steerpointLimited = false;
+    /** True when the great-circle steering cue should be displayed. */
+    bool greatCircleCueVisible = false;
+    /** Great-circle steering cue position. */
+    HudVec2 greatCircleCuePosition {};
+    /** Great-circle steering cue rotation in degrees; its line points to the relative bearing. */
+    float greatCircleCueRotationDegrees = 0.0f;
 };
 
 /**
@@ -718,8 +934,12 @@ struct HudApproachFrame
     bool declutterActive = false;
     /** True when roll indicator remains visible. */
     bool rollIndicatorVisible = true;
-    /** True when heading tape is shifted upward for landing. */
+    /** True when heading tape is shifted upward, for landing and for air-to-ground delivery. */
     bool headingTapeShiftedUp = false;
+    /** True when the angle-of-attack bracket should be displayed, with the landing gear down. */
+    bool angleOfAttackBracketVisible = false;
+    /** Angle-of-attack bracket position; its middle is 13 degrees below boresight. */
+    HudVec2 angleOfAttackBracketPosition {};
 };
 
 /**
@@ -733,9 +953,9 @@ struct HudIlsFrame
     float localizerDeviationDots = 0.0f;
     /** Clamped glideslope deviation in dots. */
     float glideslopeDeviationDots = 0.0f;
-    /** Localizer bar HUD position. */
+    /** Localizer bar HUD position; zero deviation is centered on the flight path marker. */
     HudVec2 localizerBarPosition {};
-    /** Glideslope bar HUD position. */
+    /** Glideslope bar HUD position; zero deviation is centered on the flight path marker. */
     HudVec2 glideslopeBarPosition {};
     /** True when ILS command-steering cue should be shown. */
     bool commandSteeringVisible = false;
@@ -766,6 +986,8 @@ struct HudFrame
     HudApproachFrame approach {};
     /** ILS bars and command-steering projection. */
     HudIlsFrame ils {};
+    /** Steerpoint projection. */
+    HudNavigationFrame navigation {};
 };
 /** @} */
 } // namespace hud

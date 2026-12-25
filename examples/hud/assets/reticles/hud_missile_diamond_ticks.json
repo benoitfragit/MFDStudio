@@ -1,0 +1,61 @@
+{
+  "id": "hud_missile_diamond_ticks",
+  "elements": [
+    {
+      "id": "tick_top",
+      "type": "line",
+      "start": [
+        0,
+        0.023759
+      ],
+      "end": [
+        0,
+        0.039759
+      ],
+      "stroke": "#33FF88FF",
+      "thickness": 0.0054
+    },
+    {
+      "id": "tick_bottom",
+      "type": "line",
+      "start": [
+        0,
+        -0.023759
+      ],
+      "end": [
+        0,
+        -0.039759
+      ],
+      "stroke": "#33FF88FF",
+      "thickness": 0.0054
+    },
+    {
+      "id": "tick_left",
+      "type": "line",
+      "start": [
+        -0.023759,
+        0
+      ],
+      "end": [
+        -0.039759,
+        0
+      ],
+      "stroke": "#33FF88FF",
+      "thickness": 0.0054
+    },
+    {
+      "id": "tick_right",
+      "type": "line",
+      "start": [
+        0.023759,
+        0
+      ],
+      "end": [
+        0.039759,
+        0
+      ],
+      "stroke": "#33FF88FF",
+      "thickness": 0.0054
+    }
+  ]
+}

@@ -2,28 +2,30 @@
   "id": "hud_ccip_puac",
   "elements": [
     {
-      "id": "puac_left",
-      "type": "line",
-      "start": [-0.055, -0.030],
-      "end": [-0.055, 0.030],
+      "id": "puac_staple",
+      "type": "polyline",
+      "points": [
+        [
+          -0.055,
+          0.03
+        ],
+        [
+          -0.055,
+          0
+        ],
+        [
+          0.055,
+          0
+        ],
+        [
+          0.055,
+          0.03
+        ]
+      ],
+      "closed": false,
+      "filled": false,
       "stroke": "#33FF88FF",
-      "thickness": 0.005
-    },
-    {
-      "id": "puac_right",
-      "type": "line",
-      "start": [0.055, -0.030],
-      "end": [0.055, 0.030],
-      "stroke": "#33FF88FF",
-      "thickness": 0.005
-    },
-    {
-      "id": "puac_bottom",
-      "type": "line",
-      "start": [-0.055, -0.030],
-      "end": [0.055, -0.030],
-      "stroke": "#33FF88FF",
-      "thickness": 0.005
+      "thickness": 0.0054
     }
   ]
 }

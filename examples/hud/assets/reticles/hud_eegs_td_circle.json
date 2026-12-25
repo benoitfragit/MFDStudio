@@ -2,21 +2,30 @@
   "id": "hud_eegs_td_circle",
   "elements": [
     {
-      "id": "td_range_circle",
-      "type": "circle",
-      "radius": 0.072,
-      "filled": false,
+      "id": "td_range_arc",
+      "type": "arc",
+      "radius": 0.056,
+      "startAngleDegrees": 90,
+      "endAngleDegrees": 450,
+      "segments": 72,
       "stroke": "#33FF88FF",
-      "thickness": 0.0052,
-      "segments": 72
+      "thickness": 0.0054,
+      "exposed": true
     },
     {
-      "id": "td_range_gap_mark",
+      "id": "td_range_tick",
       "type": "line",
-      "start": [-0.025, 0.066],
-      "end": [0.025, 0.066],
+      "start": [
+        0,
+        0.056
+      ],
+      "end": [
+        0,
+        0.04
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0046
+      "thickness": 0.0054,
+      "exposed": true
     }
   ]
 }

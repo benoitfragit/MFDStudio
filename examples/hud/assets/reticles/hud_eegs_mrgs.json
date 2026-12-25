@@ -2,52 +2,74 @@
   "id": "hud_eegs_mrgs",
   "elements": [
     {
-      "id": "mrgs_left_low",
-      "type": "bezier",
-      "controlPoints": [
-        [-0.125, 0.045],
-        [-0.100, 0.015],
-        [-0.060, 0.004]
+      "id": "mrgs_0",
+      "type": "line",
+      "start": [
+        -0.2,
+        -0.075
       ],
-      "segments": 12,
+      "end": [
+        -0.143925,
+        0.075
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0046
+      "thickness": 0.0054
     },
     {
-      "id": "mrgs_left_high",
-      "type": "bezier",
-      "controlPoints": [
-        [-0.112, 0.160],
-        [-0.088, 0.128],
-        [-0.052, 0.116]
+      "id": "mrgs_1",
+      "type": "line",
+      "start": [
+        -0.1,
+        -0.075
       ],
-      "segments": 12,
+      "end": [
+        -0.071963,
+        0.075
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0046
+      "thickness": 0.0054
     },
     {
-      "id": "mrgs_right_low",
-      "type": "bezier",
-      "controlPoints": [
-        [0.125, 0.045],
-        [0.100, 0.015],
-        [0.060, 0.004]
+      "id": "mrgs_2",
+      "type": "line",
+      "start": [
+        0.0,
+        -0.075
       ],
-      "segments": 12,
+      "end": [
+        0.0,
+        0.075
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0046
+      "thickness": 0.0054
     },
     {
-      "id": "mrgs_right_high",
-      "type": "bezier",
-      "controlPoints": [
-        [0.112, 0.160],
-        [0.088, 0.128],
-        [0.052, 0.116]
+      "id": "mrgs_3",
+      "type": "line",
+      "start": [
+        0.1,
+        -0.075
       ],
-      "segments": 12,
+      "end": [
+        0.071963,
+        0.075
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0046
+      "thickness": 0.0054
+    },
+    {
+      "id": "mrgs_4",
+      "type": "line",
+      "start": [
+        0.2,
+        -0.075
+      ],
+      "end": [
+        0.143925,
+        0.075
+      ],
+      "stroke": "#33FF88FF",
+      "thickness": 0.0054
     }
   ]
 }

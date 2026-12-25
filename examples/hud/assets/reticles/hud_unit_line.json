@@ -2,12 +2,19 @@
   "id": "hud_unit_line",
   "elements": [
     {
-      "id": "unit_line",
+      "id": "segment",
       "type": "line",
-      "start": [-0.5, 0.0],
-      "end": [0.5, 0.0],
+      "start": [
+        0,
+        0
+      ],
+      "end": [
+        0,
+        -0.1
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.005
+      "thickness": 0.0054,
+      "exposed": true
     }
   ]
 }

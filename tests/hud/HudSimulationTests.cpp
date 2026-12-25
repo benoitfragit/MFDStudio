@@ -49,7 +49,10 @@ using hud_main::SimulationControls;
 constexpr float kDegreesToRadians = 0.017453292519943295f;
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kFeetToMeters = 0.3048f;
-constexpr float kGunBoreCrossHudY = 0.82f;
+constexpr float kGunBoreCrossHudY = 0.0f;
+// The glass spans 7.5 degrees above the boresight and 22.5 degrees below it.
+constexpr float kGlassTopY = 0.5f;
+constexpr float kGlassBottomY = -1.5f;
 constexpr float kHudUnitsPerMil = 0.0056f;
 constexpr float kFunnelNearRangeFeet = 600.0f;
 constexpr float kFunnelFarRangeFeet = 3000.0f;
@@ -262,9 +265,11 @@ void ExpectConstrainedFunnelGeometry(const hud::HudFrame& frame)
         ASSERT_TRUE(IsFiniteHudVec(left));
         ASSERT_TRUE(IsFiniteHudVec(right));
         EXPECT_LE(std::fabs(left.x), 1.0001f);
-        EXPECT_LE(std::fabs(left.y), 1.0001f);
+        EXPECT_LE(left.y, kGlassTopY + 0.0001f);
+        EXPECT_GE(left.y, kGlassBottomY - 0.0001f);
         EXPECT_LE(std::fabs(right.x), 1.0001f);
-        EXPECT_LE(std::fabs(right.y), 1.0001f);
+        EXPECT_LE(right.y, kGlassTopY + 0.0001f);
+        EXPECT_GE(right.y, kGlassBottomY - 0.0001f);
 
         const hud::HudVec2 separation = SubtractHudPoints(right, left);
         const float width = std::hypot(separation.x, separation.y);
@@ -494,16 +499,21 @@ TEST(HudSimulationTests, LadderPivotsAboutHudCenterUnderBank)
     ASSERT_GT(std::fabs(frame.attitude.displayRollDegrees), 25.0f);
     ASSERT_LT(std::fabs(frame.attitude.displayPitchDegrees), 90.0f);
 
-    // Un-rotating the ladder position by the bank angle must recover a pure vertical
-    // pitch offset (no lateral component) below the horizon center: proof the ladder
-    // pivots about the HUD center, not the moving horizon point.
+    // Across the horizon, the ladder position is the pure pitch offset: proof the
+    // ladder pivots about the boresight, not the moving horizon point.
     const hud::HudVec2 pos = frame.attitude.ladderPosition;
     const float bankRadians = frame.attitude.displayRollDegrees * kDegreesToRadians;
-    const float unrotatedX = pos.x * std::cos(bankRadians) - pos.y * std::sin(bankRadians);
-    const float unrotatedY = pos.x * std::sin(bankRadians) + pos.y * std::cos(bankRadians);
+    const float alongHorizon = pos.x * std::cos(bankRadians) + pos.y * std::sin(bankRadians);
+    const float acrossHorizon = -pos.x * std::sin(bankRadians) + pos.y * std::cos(bankRadians);
+    const hud::HudVec2 fpm = frame.attitude.fpmPosition;
+    const float fpmAlongHorizon = fpm.x * std::cos(bankRadians) + fpm.y * std::sin(bankRadians);
 
-    EXPECT_NEAR(unrotatedX, 0.0f, 1.0e-4f);
-    EXPECT_LT(unrotatedY, 0.0f);
+    // Along the horizon, the center gap of the ladder follows the flight path marker.
+    EXPECT_NEAR(alongHorizon, fpmAlongHorizon, 1.0e-4f);
+    EXPECT_NEAR(
+        acrossHorizon,
+        ProjectPitchOffsetToHud(-frame.attitude.displayPitchDegrees).y,
+        1.0e-4f);
     // Under bank the world-space ladder offset genuinely gains a lateral component
     // (this is exactly what the previous {0, horizonRawY} placement got wrong).
     EXPECT_GT(std::fabs(pos.x), 1.0e-3f);
@@ -1974,13 +1984,18 @@ TEST(HudProjectionTests, ConformalProjectionCenterEdgesAndOutsideFov)
     EXPECT_TRUE(center.insideFov);
 
     const float halfHorizontalRad = (projection.horizontalFovDeg * 0.5f) * kDegreesToRadians;
-    const float halfVerticalRad = (projection.verticalFovDeg * 0.5f) * kDegreesToRadians;
 
     const hud::ProjectedHudPoint rightEdge = ProjectBoresightAngularOffsetToHud(halfHorizontalRad, 0.0f);
     EXPECT_NEAR(rightEdge.position.x, projection.halfWidthUnits, 1.0e-3f);
 
-    const hud::ProjectedHudPoint topEdge = ProjectBoresightAngularOffsetToHud(0.0f, halfVerticalRad);
-    EXPECT_NEAR(topEdge.position.y, projection.halfHeightUnits, 1.0e-3f);
+    // The boresight sits in the upper part of the glass, so the elevation limits differ.
+    const hud::ProjectedHudPoint topEdge =
+        ProjectBoresightAngularOffsetToHud(0.0f, 7.5f * kDegreesToRadians);
+    EXPECT_NEAR(topEdge.position.y, kGlassTopY, 1.0e-3f);
+    const hud::ProjectedHudPoint bottomEdge =
+        ProjectBoresightAngularOffsetToHud(0.0f, -22.4f * kDegreesToRadians);
+    EXPECT_TRUE(bottomEdge.insideFov);
+    EXPECT_GT(bottomEdge.position.y, kGlassBottomY);
 
     // Beyond the field of view the projector must report the symbol as outside,
     // and must clamp rather than run off the page.
@@ -1991,9 +2006,13 @@ TEST(HudProjectionTests, ConformalProjectionCenterEdgesAndOutsideFov)
     EXPECT_LE(std::fabs(outsideAzimuth.position.x), projection.halfWidthUnits + 1.0e-5f);
 
     const hud::ProjectedHudPoint outsideElevation =
-        ProjectBoresightAngularOffsetToHud(0.0f, halfVerticalRad + 4.0f * kDegreesToRadians);
+        ProjectBoresightAngularOffsetToHud(0.0f, 9.0f * kDegreesToRadians);
     EXPECT_FALSE(outsideElevation.insideFov);
-    EXPECT_LE(std::fabs(outsideElevation.position.y), projection.halfHeightUnits + 1.0e-5f);
+    EXPECT_FLOAT_EQ(outsideElevation.position.y, kGlassTopY);
+    const hud::ProjectedHudPoint belowGlass =
+        ProjectBoresightAngularOffsetToHud(0.0f, -24.0f * kDegreesToRadians);
+    EXPECT_FALSE(belowGlass.insideFov);
+    EXPECT_FLOAT_EQ(belowGlass.position.y, kGlassBottomY);
 }
 
 TEST(HudProjectionTests, TargetOutsideFovIsClampedAndLimitXIsPublished)
@@ -2078,7 +2097,7 @@ TEST(HudProjectionTests, CcipPipperOutsideFovStaysVisibleWithLimitX)
     EXPECT_TRUE(frame.airGround.ccipVisible);
     EXPECT_TRUE(frame.airGround.ccipPipperLimited);
     EXPECT_TRUE(frame.airGround.ccipLimitXVisible);
-    EXPECT_NEAR(frame.airGround.ccipPipperPosition.y, -HudConformalProjection().halfHeightUnits, 1.0e-3f);
+    EXPECT_NEAR(frame.airGround.ccipPipperPosition.y, kGlassBottomY, 1.0e-3f);
     EXPECT_TRUE(IsFiniteHudVec(frame.airGround.ccipPipperPosition));
     EXPECT_NEAR(frame.airGround.ccipLimitXPosition.y, frame.airGround.ccipPipperPosition.y, 1.0e-6f);
 }

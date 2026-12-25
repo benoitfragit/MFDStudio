@@ -2,12 +2,18 @@
   "id": "hud_eegs_pipper_minus",
   "elements": [
     {
-      "id": "minus_bar",
+      "id": "minus_horizontal",
       "type": "line",
-      "start": [-0.050, 0.0],
-      "end": [0.050, 0.0],
+      "start": [
+        -0.016,
+        0
+      ],
+      "end": [
+        0.016,
+        0
+      ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0052
+      "thickness": 0.0054
     }
   ]
 }

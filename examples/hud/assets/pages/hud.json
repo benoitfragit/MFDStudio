@@ -10,6 +10,9 @@
       "id": "ladder"
     },
     {
+      "id": "tapes"
+    },
+    {
       "id": "fixed"
     },
     {
@@ -40,177 +43,1278 @@
   "view": {
     "center": [
       0,
-      0
+      -0.5
     ],
     "zoom": 1
   },
   "staticReticles": [
     {
-      "id": "boresightCross",
-      "template": "hud_boresight",
-      "layerId": "fixed",
+      "id": "speedTicks",
+      "layerId": "tapes",
       "position": [
-        0,
-        0.82
+        -0.6,
+        -0.5
+      ],
+      "elements": [
+        {
+          "id": "tick_0",
+          "type": "line",
+          "start": [
+            0,
+            -0.32
+          ],
+          "end": [
+            -0.022,
+            -0.32
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_1",
+          "type": "line",
+          "start": [
+            0,
+            -0.288
+          ],
+          "end": [
+            -0.022,
+            -0.288
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_2",
+          "type": "line",
+          "start": [
+            0,
+            -0.256
+          ],
+          "end": [
+            -0.022,
+            -0.256
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_3",
+          "type": "line",
+          "start": [
+            0,
+            -0.224
+          ],
+          "end": [
+            -0.022,
+            -0.224
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_4",
+          "type": "line",
+          "start": [
+            0,
+            -0.192
+          ],
+          "end": [
+            -0.022,
+            -0.192
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_5",
+          "type": "line",
+          "start": [
+            0,
+            -0.16
+          ],
+          "end": [
+            -0.022,
+            -0.16
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_6",
+          "type": "line",
+          "start": [
+            0,
+            -0.128
+          ],
+          "end": [
+            -0.022,
+            -0.128
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_7",
+          "type": "line",
+          "start": [
+            0,
+            -0.096
+          ],
+          "end": [
+            -0.022,
+            -0.096
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_8",
+          "type": "line",
+          "start": [
+            0,
+            -0.064
+          ],
+          "end": [
+            -0.022,
+            -0.064
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_9",
+          "type": "line",
+          "start": [
+            0,
+            -0.032
+          ],
+          "end": [
+            -0.022,
+            -0.032
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_10",
+          "type": "line",
+          "start": [
+            0,
+            0.0
+          ],
+          "end": [
+            -0.022,
+            0.0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_11",
+          "type": "line",
+          "start": [
+            0,
+            0.032
+          ],
+          "end": [
+            -0.022,
+            0.032
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_12",
+          "type": "line",
+          "start": [
+            0,
+            0.064
+          ],
+          "end": [
+            -0.022,
+            0.064
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_13",
+          "type": "line",
+          "start": [
+            0,
+            0.096
+          ],
+          "end": [
+            -0.022,
+            0.096
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_14",
+          "type": "line",
+          "start": [
+            0,
+            0.128
+          ],
+          "end": [
+            -0.022,
+            0.128
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_15",
+          "type": "line",
+          "start": [
+            0,
+            0.16
+          ],
+          "end": [
+            -0.022,
+            0.16
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_16",
+          "type": "line",
+          "start": [
+            0,
+            0.192
+          ],
+          "end": [
+            -0.022,
+            0.192
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_17",
+          "type": "line",
+          "start": [
+            0,
+            0.224
+          ],
+          "end": [
+            -0.022,
+            0.224
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_18",
+          "type": "line",
+          "start": [
+            0,
+            0.256
+          ],
+          "end": [
+            -0.022,
+            0.256
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_19",
+          "type": "line",
+          "start": [
+            0,
+            0.288
+          ],
+          "end": [
+            -0.022,
+            0.288
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_20",
+          "type": "line",
+          "start": [
+            0,
+            0.32
+          ],
+          "end": [
+            -0.022,
+            0.32
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        }
       ]
     },
     {
-      "id": "referenceCuePack",
-      "layerId": "fixed",
+      "id": "speedMarks",
+      "layerId": "tapes",
+      "position": [
+        0,
+        -0.5
+      ],
       "elements": [
         {
-          "id": "boresight_diamond",
-          "type": "diamond",
+          "id": "mark_0_tick",
+          "type": "line",
+          "start": [
+            -0.6,
+            0
+          ],
+          "end": [
+            -0.636,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054,
+          "exposed": true,
           "position": [
             0,
-            0.64
-          ],
-          "size": 0.06,
-          "filled": false,
-          "stroke": "#33FF88FF",
-          "thickness": 0.0054
+            -0.256
+          ]
         },
         {
-          "id": "target_altitude_circle",
-          "type": "circle",
-          "position": [
-            0.28,
-            0.59
-          ],
-          "radius": 0.061,
-          "filled": false,
-          "stroke": "#33FF88FF",
-          "thickness": 0.0052
-        },
-        {
-          "id": "target_altitude_text",
+          "id": "mark_0_label",
           "type": "text",
-          "text": "19",
+          "text": "35",
           "position": [
-            0.28,
-            0.59
+            -0.652,
+            -0.256
           ],
-          "fontSize": 0.044,
+          "fontSize": 0.048,
+          "align": "right",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
+        },
+        {
+          "id": "mark_1_tick",
+          "type": "line",
+          "start": [
+            -0.6,
+            0
+          ],
+          "end": [
+            -0.636,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054,
+          "exposed": true,
+          "position": [
+            0,
+            -0.096
+          ]
+        },
+        {
+          "id": "mark_1_label",
+          "type": "text",
+          "text": "40",
+          "position": [
+            -0.652,
+            -0.096
+          ],
+          "fontSize": 0.048,
+          "align": "right",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
+        },
+        {
+          "id": "mark_2_tick",
+          "type": "line",
+          "start": [
+            -0.6,
+            0
+          ],
+          "end": [
+            -0.636,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054,
+          "exposed": true,
+          "position": [
+            0,
+            0.064
+          ]
+        },
+        {
+          "id": "mark_2_label",
+          "type": "text",
+          "text": "45",
+          "position": [
+            -0.652,
+            0.064
+          ],
+          "fontSize": 0.048,
+          "align": "right",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004,
+          "visible": false
+        },
+        {
+          "id": "mark_3_tick",
+          "type": "line",
+          "start": [
+            -0.6,
+            0
+          ],
+          "end": [
+            -0.636,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054,
+          "exposed": true,
+          "position": [
+            0,
+            0.224
+          ]
+        },
+        {
+          "id": "mark_3_label",
+          "type": "text",
+          "text": "50",
+          "position": [
+            -0.652,
+            0.224
+          ],
+          "fontSize": 0.048,
+          "align": "right",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
+        },
+        {
+          "id": "mark_4_tick",
+          "type": "line",
+          "start": [
+            -0.6,
+            0
+          ],
+          "end": [
+            -0.636,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054,
+          "exposed": true,
+          "position": [
+            0,
+            0.384
+          ],
+          "visible": false
+        },
+        {
+          "id": "mark_4_label",
+          "type": "text",
+          "text": "55",
+          "position": [
+            -0.652,
+            0.384
+          ],
+          "fontSize": 0.048,
+          "align": "right",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004,
+          "visible": false
+        }
+      ]
+    },
+    {
+      "id": "speedLowerMask",
+      "layerId": "tapes",
+      "position": [
+        -0.7,
+        -1.17
+      ],
+      "elements": [
+        {
+          "id": "erase_window",
+          "type": "rectangle",
+          "position": [
+            0,
+            0
+          ],
+          "width": 0.3,
+          "height": 0.7,
+          "filled": false,
+          "stroke": "#00000000",
+          "thickness": 0.0001
+        }
+      ],
+      "visible": false,
+      "clipping": {
+        "mode": "inner",
+        "primitive": "erase_window"
+      }
+    },
+    {
+      "id": "altitudeTicks",
+      "layerId": "tapes",
+      "position": [
+        0.6,
+        -0.5
+      ],
+      "elements": [
+        {
+          "id": "tick_0",
+          "type": "line",
+          "start": [
+            0,
+            -0.32
+          ],
+          "end": [
+            0.022,
+            -0.32
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_1",
+          "type": "line",
+          "start": [
+            0,
+            -0.288
+          ],
+          "end": [
+            0.022,
+            -0.288
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_2",
+          "type": "line",
+          "start": [
+            0,
+            -0.256
+          ],
+          "end": [
+            0.022,
+            -0.256
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_3",
+          "type": "line",
+          "start": [
+            0,
+            -0.224
+          ],
+          "end": [
+            0.022,
+            -0.224
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_4",
+          "type": "line",
+          "start": [
+            0,
+            -0.192
+          ],
+          "end": [
+            0.022,
+            -0.192
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_5",
+          "type": "line",
+          "start": [
+            0,
+            -0.16
+          ],
+          "end": [
+            0.022,
+            -0.16
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_6",
+          "type": "line",
+          "start": [
+            0,
+            -0.128
+          ],
+          "end": [
+            0.022,
+            -0.128
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_7",
+          "type": "line",
+          "start": [
+            0,
+            -0.096
+          ],
+          "end": [
+            0.022,
+            -0.096
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_8",
+          "type": "line",
+          "start": [
+            0,
+            -0.064
+          ],
+          "end": [
+            0.022,
+            -0.064
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_9",
+          "type": "line",
+          "start": [
+            0,
+            -0.032
+          ],
+          "end": [
+            0.022,
+            -0.032
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_10",
+          "type": "line",
+          "start": [
+            0,
+            0.0
+          ],
+          "end": [
+            0.022,
+            0.0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_11",
+          "type": "line",
+          "start": [
+            0,
+            0.032
+          ],
+          "end": [
+            0.022,
+            0.032
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_12",
+          "type": "line",
+          "start": [
+            0,
+            0.064
+          ],
+          "end": [
+            0.022,
+            0.064
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_13",
+          "type": "line",
+          "start": [
+            0,
+            0.096
+          ],
+          "end": [
+            0.022,
+            0.096
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_14",
+          "type": "line",
+          "start": [
+            0,
+            0.128
+          ],
+          "end": [
+            0.022,
+            0.128
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_15",
+          "type": "line",
+          "start": [
+            0,
+            0.16
+          ],
+          "end": [
+            0.022,
+            0.16
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_16",
+          "type": "line",
+          "start": [
+            0,
+            0.192
+          ],
+          "end": [
+            0.022,
+            0.192
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_17",
+          "type": "line",
+          "start": [
+            0,
+            0.224
+          ],
+          "end": [
+            0.022,
+            0.224
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_18",
+          "type": "line",
+          "start": [
+            0,
+            0.256
+          ],
+          "end": [
+            0.022,
+            0.256
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_19",
+          "type": "line",
+          "start": [
+            0,
+            0.288
+          ],
+          "end": [
+            0.022,
+            0.288
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_20",
+          "type": "line",
+          "start": [
+            0,
+            0.32
+          ],
+          "end": [
+            0.022,
+            0.32
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        }
+      ]
+    },
+    {
+      "id": "altitudeMarks",
+      "layerId": "tapes",
+      "position": [
+        0,
+        -0.5
+      ],
+      "elements": [
+        {
+          "id": "mark_0_tick",
+          "type": "line",
+          "start": [
+            0.6,
+            0
+          ],
+          "end": [
+            0.636,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054,
+          "exposed": true,
+          "position": [
+            0,
+            -0.32
+          ]
+        },
+        {
+          "id": "mark_0_label",
+          "type": "text",
+          "text": "14,0",
+          "position": [
+            0.652,
+            -0.32
+          ],
+          "fontSize": 0.048,
+          "align": "left",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
+        },
+        {
+          "id": "mark_1_tick",
+          "type": "line",
+          "start": [
+            0.6,
+            0
+          ],
+          "end": [
+            0.636,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054,
+          "exposed": true,
+          "position": [
+            0,
+            -0.16
+          ]
+        },
+        {
+          "id": "mark_1_label",
+          "type": "text",
+          "text": "14,5",
+          "position": [
+            0.652,
+            -0.16
+          ],
+          "fontSize": 0.048,
+          "align": "left",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
+        },
+        {
+          "id": "mark_2_tick",
+          "type": "line",
+          "start": [
+            0.6,
+            0
+          ],
+          "end": [
+            0.636,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054,
+          "exposed": true,
+          "position": [
+            0,
+            0.0
+          ]
+        },
+        {
+          "id": "mark_2_label",
+          "type": "text",
+          "text": "15,0",
+          "position": [
+            0.652,
+            0.0
+          ],
+          "fontSize": 0.048,
+          "align": "left",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004,
+          "visible": false
+        },
+        {
+          "id": "mark_3_tick",
+          "type": "line",
+          "start": [
+            0.6,
+            0
+          ],
+          "end": [
+            0.636,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054,
+          "exposed": true,
+          "position": [
+            0,
+            0.16
+          ]
+        },
+        {
+          "id": "mark_3_label",
+          "type": "text",
+          "text": "15,5",
+          "position": [
+            0.652,
+            0.16
+          ],
+          "fontSize": 0.048,
+          "align": "left",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
+        },
+        {
+          "id": "mark_4_tick",
+          "type": "line",
+          "start": [
+            0.6,
+            0
+          ],
+          "end": [
+            0.636,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054,
+          "exposed": true,
+          "position": [
+            0,
+            0.32
+          ]
+        },
+        {
+          "id": "mark_4_label",
+          "type": "text",
+          "text": "16,0",
+          "position": [
+            0.652,
+            0.32
+          ],
+          "fontSize": 0.048,
+          "align": "left",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
+        }
+      ]
+    },
+    {
+      "id": "altitudeLowerMask",
+      "layerId": "tapes",
+      "position": [
+        0.7,
+        -1.17
+      ],
+      "elements": [
+        {
+          "id": "erase_window",
+          "type": "rectangle",
+          "position": [
+            0,
+            0
+          ],
+          "width": 0.3,
+          "height": 0.7,
+          "filled": false,
+          "stroke": "#00000000",
+          "thickness": 0.0001
+        }
+      ],
+      "visible": false,
+      "clipping": {
+        "mode": "inner",
+        "primitive": "erase_window"
+      }
+    },
+    {
+      "id": "headingTicks",
+      "layerId": "tapes",
+      "position": [
+        0,
+        -1.36
+      ],
+      "elements": [
+        {
+          "id": "tick_0",
+          "type": "line",
+          "start": [
+            -0.165,
+            0.052
+          ],
+          "end": [
+            -0.165,
+            0.078
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_1",
+          "type": "line",
+          "start": [
+            -0.11,
+            0.052
+          ],
+          "end": [
+            -0.11,
+            0.078
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_2",
+          "type": "line",
+          "start": [
+            -0.055,
+            0.052
+          ],
+          "end": [
+            -0.055,
+            0.078
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_3",
+          "type": "line",
+          "start": [
+            0.0,
+            0.052
+          ],
+          "end": [
+            0.0,
+            0.078
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_4",
+          "type": "line",
+          "start": [
+            0.055,
+            0.052
+          ],
+          "end": [
+            0.055,
+            0.078
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_5",
+          "type": "line",
+          "start": [
+            0.11,
+            0.052
+          ],
+          "end": [
+            0.11,
+            0.078
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_6",
+          "type": "line",
+          "start": [
+            0.165,
+            0.052
+          ],
+          "end": [
+            0.165,
+            0.078
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "tick_7",
+          "type": "line",
+          "start": [
+            0.22,
+            0.052
+          ],
+          "end": [
+            0.22,
+            0.078
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        }
+      ]
+    },
+    {
+      "id": "headingMarks",
+      "layerId": "tapes",
+      "position": [
+        0,
+        -1.36
+      ],
+      "elements": [
+        {
+          "id": "mark_0_label",
+          "type": "text",
+          "text": "34",
+          "position": [
+            -0.22,
+            0
+          ],
+          "fontSize": 0.048,
           "align": "center",
           "stroke": "#33FF88FF",
           "exposed": true,
-          "letterSpacing": 0.006
+          "letterSpacing": 0.004,
+          "visible": false
         },
         {
-          "id": "bottom_fly_up_triangle",
-          "type": "triangle",
-          "points": [
-            [
-              0,
-              -0.8
-            ],
-            [
-              -0.04,
-              -0.885
-            ],
-            [
-              0.04,
-              -0.885
-            ]
+          "id": "mark_1_label",
+          "type": "text",
+          "text": "35",
+          "position": [
+            -0.11,
+            0
           ],
-          "filled": false,
+          "fontSize": 0.048,
+          "align": "center",
           "stroke": "#33FF88FF",
-          "thickness": 0.005
+          "exposed": true,
+          "letterSpacing": 0.004
         },
         {
-          "id": "bottom_x_0",
-          "type": "line",
-          "start": [
-            -0.03,
-            -1.015
+          "id": "mark_2_label",
+          "type": "text",
+          "text": "00",
+          "position": [
+            0.0,
+            0
           ],
-          "end": [
-            0.03,
-            -0.955
-          ],
+          "fontSize": 0.048,
+          "align": "center",
           "stroke": "#33FF88FF",
-          "thickness": 0.005
+          "exposed": true,
+          "letterSpacing": 0.004,
+          "visible": false
         },
         {
-          "id": "bottom_x_1",
-          "type": "line",
-          "start": [
-            -0.03,
-            -0.955
+          "id": "mark_3_label",
+          "type": "text",
+          "text": "01",
+          "position": [
+            0.11,
+            0
           ],
-          "end": [
-            0.03,
-            -1.015
-          ],
+          "fontSize": 0.048,
+          "align": "center",
           "stroke": "#33FF88FF",
-          "thickness": 0.005
+          "exposed": true,
+          "letterSpacing": 0.004
         },
         {
-          "id": "bottom_x_2",
-          "type": "line",
-          "start": [
-            -0.02,
-            -1.015
+          "id": "mark_4_label",
+          "type": "text",
+          "text": "02",
+          "position": [
+            0.22,
+            0
           ],
-          "end": [
-            0.04,
-            -0.955
-          ],
+          "fontSize": 0.048,
+          "align": "center",
           "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "bottom_x_3",
-          "type": "line",
-          "start": [
-            -0.04,
-            -0.955
-          ],
-          "end": [
-            0.02,
-            -1.015
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
+          "exposed": true,
+          "letterSpacing": 0.004,
+          "visible": false
         }
       ]
     },
     {
       "id": "pitchLadder",
       "template": "hud_pitch_ladder",
-      "layerId": "ladder"
+      "layerId": "ladder",
+      "position": [
+        0,
+        -0.2
+      ]
     },
     {
       "id": "trueHorizon",
       "layerId": "ladder",
+      "position": [
+        0,
+        -0.2
+      ],
       "elements": [
         {
           "id": "horizon_left",
           "type": "line",
           "start": [
-            -0.62,
+            -0.5,
             0
           ],
           "end": [
-            -0.075,
+            -0.1,
             0
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.0045
+          "thickness": 0.0054
         },
         {
           "id": "horizon_right",
           "type": "line",
           "start": [
-            0.075,
+            0.1,
             0
           ],
           "end": [
-            0.62,
+            0.5,
             0
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.0045
+          "thickness": 0.0054
         }
       ]
     },
@@ -222,32 +1326,241 @@
         {
           "id": "ghost_left",
           "type": "line",
-          "lineStyle": "dashed",
           "start": [
-            -0.7,
+            -0.5,
             0
           ],
           "end": [
-            -0.09,
+            -0.12,
             0
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.004
+          "thickness": 0.0054,
+          "lineStyle": "dashed"
         },
         {
           "id": "ghost_right",
           "type": "line",
-          "lineStyle": "dashed",
           "start": [
-            0.09,
+            0.12,
             0
           ],
           "end": [
-            0.7,
+            0.5,
             0
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.004
+          "thickness": 0.0054,
+          "lineStyle": "dashed"
+        }
+      ]
+    },
+    {
+      "id": "landingPitchLine",
+      "template": "hud_landing_pitch_line",
+      "layerId": "ladder",
+      "visible": false
+    },
+    {
+      "id": "ladderWindow",
+      "layerId": "ladder",
+      "position": [
+        0,
+        -0.385
+      ],
+      "elements": [
+        {
+          "id": "ladder_window",
+          "type": "rectangle",
+          "position": [
+            0,
+            0
+          ],
+          "width": 1.04,
+          "height": 1.29,
+          "filled": false,
+          "stroke": "#00000000",
+          "thickness": 0.0001
+        }
+      ],
+      "clipping": {
+        "mode": "outer",
+        "primitive": "ladder_window"
+      }
+    },
+    {
+      "id": "boresightCross",
+      "template": "hud_boresight",
+      "layerId": "fixed",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "rollIndicator",
+      "layerId": "fixed",
+      "position": [
+        0,
+        -0.78
+      ],
+      "elements": [
+        {
+          "id": "roll_mark_zero",
+          "type": "line",
+          "start": [
+            0.0,
+            -0.392
+          ],
+          "end": [
+            0.0,
+            -0.422
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        },
+        {
+          "id": "roll_mark_left_10",
+          "type": "line",
+          "start": [
+            -0.06807,
+            -0.386045
+          ],
+          "end": [
+            -0.071196,
+            -0.403771
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        },
+        {
+          "id": "roll_mark_right_10",
+          "type": "line",
+          "start": [
+            0.06807,
+            -0.386045
+          ],
+          "end": [
+            0.071196,
+            -0.403771
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        },
+        {
+          "id": "roll_mark_left_20",
+          "type": "line",
+          "start": [
+            -0.134072,
+            -0.36836
+          ],
+          "end": [
+            -0.140228,
+            -0.385274
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        },
+        {
+          "id": "roll_mark_right_20",
+          "type": "line",
+          "start": [
+            0.134072,
+            -0.36836
+          ],
+          "end": [
+            0.140228,
+            -0.385274
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        },
+        {
+          "id": "roll_mark_left_30",
+          "type": "line",
+          "start": [
+            -0.196,
+            -0.339482
+          ],
+          "end": [
+            -0.211,
+            -0.365463
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        },
+        {
+          "id": "roll_mark_right_30",
+          "type": "line",
+          "start": [
+            0.196,
+            -0.339482
+          ],
+          "end": [
+            0.211,
+            -0.365463
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        },
+        {
+          "id": "roll_mark_left_45",
+          "type": "line",
+          "start": [
+            -0.277186,
+            -0.277186
+          ],
+          "end": [
+            -0.298399,
+            -0.298399
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        },
+        {
+          "id": "roll_mark_right_45",
+          "type": "line",
+          "start": [
+            0.277186,
+            -0.277186
+          ],
+          "end": [
+            0.298399,
+            -0.298399
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        }
+      ]
+    },
+    {
+      "id": "rollIndicatorCaret",
+      "layerId": "fixed",
+      "position": [
+        0,
+        -0.78
+      ],
+      "elements": [
+        {
+          "id": "roll_caret",
+          "type": "triangle",
+          "points": [
+            [
+              0,
+              -0.386
+            ],
+            [
+              -0.014,
+              -0.358
+            ],
+            [
+              0.014,
+              -0.358
+            ]
+          ],
+          "filled": false,
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
         }
       ]
     },
@@ -257,60 +1570,116 @@
       "visible": false,
       "elements": [
         {
-          "id": "zenith_arm_vertical",
+          "id": "zenith_arm_0",
           "type": "line",
           "start": [
             0,
-            -0.05
+            0
           ],
           "end": [
-            0,
+            0.0,
             0.05
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.004
+          "thickness": 0.0046
         },
         {
-          "id": "zenith_arm_horizontal",
+          "id": "zenith_arm_1",
           "type": "line",
           "start": [
-            -0.05,
+            0,
             0
           ],
           "end": [
-            0.05,
+            0.024749,
+            0.024749
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "zenith_arm_2",
+          "type": "line",
+          "start": [
+            0,
             0
           ],
+          "end": [
+            0.035,
+            0.0
+          ],
           "stroke": "#33FF88FF",
-          "thickness": 0.004
+          "thickness": 0.0046
         },
         {
-          "id": "zenith_arm_diag_0",
+          "id": "zenith_arm_3",
           "type": "line",
           "start": [
-            -0.03,
-            -0.03
+            0,
+            0
           ],
           "end": [
-            0.03,
-            0.03
+            0.024749,
+            -0.024749
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.004
+          "thickness": 0.0046
         },
         {
-          "id": "zenith_arm_diag_1",
+          "id": "zenith_arm_4",
           "type": "line",
           "start": [
-            -0.03,
-            0.03
+            0,
+            0
           ],
           "end": [
-            0.03,
-            -0.03
+            0.0,
+            -0.1
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.004
+          "thickness": 0.0046
+        },
+        {
+          "id": "zenith_arm_5",
+          "type": "line",
+          "start": [
+            0,
+            0
+          ],
+          "end": [
+            -0.024749,
+            -0.024749
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "zenith_arm_6",
+          "type": "line",
+          "start": [
+            0,
+            0
+          ],
+          "end": [
+            -0.035,
+            -0.0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
+        },
+        {
+          "id": "zenith_arm_7",
+          "type": "line",
+          "start": [
+            0,
+            0
+          ],
+          "end": [
+            -0.024749,
+            0.024749
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046
         }
       ]
     },
@@ -322,249 +1691,167 @@
         {
           "id": "nadir_circle",
           "type": "circle",
-          "radius": 0.031,
+          "radius": 0.088,
           "filled": false,
           "stroke": "#33FF88FF",
-          "thickness": 0.004
+          "thickness": 0.0046,
+          "segments": 64
         },
         {
-          "id": "nadir_horizon_pointer",
+          "id": "nadir_horizon_line",
           "type": "line",
           "start": [
             0,
-            0.031
+            0.088
           ],
           "end": [
             0,
-            0.062
+            0.176
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.004
+          "thickness": 0.0046
         },
         {
-          "id": "nadir_inner_high",
+          "id": "nadir_fill_0",
           "type": "line",
           "start": [
-            -0.02,
-            0.012
+            -0.058207,
+            -0.066
           ],
           "end": [
-            0.02,
-            0.012
+            0.058207,
+            -0.066
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.003
+          "thickness": 0.0036
         },
         {
-          "id": "nadir_inner_low",
+          "id": "nadir_fill_1",
           "type": "line",
           "start": [
-            -0.02,
-            -0.012
+            -0.07621,
+            -0.044
           ],
           "end": [
-            0.02,
-            -0.012
+            0.07621,
+            -0.044
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.003
+          "thickness": 0.0036
+        },
+        {
+          "id": "nadir_fill_2",
+          "type": "line",
+          "start": [
+            -0.085206,
+            -0.022
+          ],
+          "end": [
+            0.085206,
+            -0.022
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0036
+        },
+        {
+          "id": "nadir_fill_3",
+          "type": "line",
+          "start": [
+            -0.088,
+            0.0
+          ],
+          "end": [
+            0.088,
+            0.0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0036
+        },
+        {
+          "id": "nadir_fill_4",
+          "type": "line",
+          "start": [
+            -0.085206,
+            0.022
+          ],
+          "end": [
+            0.085206,
+            0.022
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0036
+        },
+        {
+          "id": "nadir_fill_5",
+          "type": "line",
+          "start": [
+            -0.07621,
+            0.044
+          ],
+          "end": [
+            0.07621,
+            0.044
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0036
+        },
+        {
+          "id": "nadir_fill_6",
+          "type": "line",
+          "start": [
+            -0.058207,
+            0.066
+          ],
+          "end": [
+            0.058207,
+            0.066
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0036
         }
       ]
     },
     {
       "id": "flightPathMarker",
       "template": "hud_fpm",
-      "layerId": "flight"
+      "layerId": "flight",
+      "position": [
+        0,
+        -0.2
+      ]
     },
     {
       "id": "fpmLimitX",
-      "layerId": "flight",
-      "visible": false,
-      "elements": [
-        {
-          "id": "limit_x_0",
-          "type": "line",
-          "start": [
-            -0.05,
-            -0.05
-          ],
-          "end": [
-            0.05,
-            0.05
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0045
-        },
-        {
-          "id": "limit_x_1",
-          "type": "line",
-          "start": [
-            -0.05,
-            0.05
-          ],
-          "end": [
-            0.05,
-            -0.05
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0045
-        }
-      ]
-    },
-    {
-      "id": "bankAngleIndicator",
-      "layerId": "flight",
-      "elements": [
-        {
-          "id": "bank_arc",
-          "type": "arc",
-          "radius": 0.156,
-          "startAngleDegrees": 30,
-          "endAngleDegrees": 150,
-          "segments": 48,
-          "stroke": "#33FF88FF",
-          "thickness": 0.0048
-        },
-        {
-          "id": "bank_tick_0",
-          "type": "line",
-          "start": [
-            0,
-            0.1564
-          ],
-          "end": [
-            0,
-            0.1794
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0048
-        },
-        {
-          "id": "bank_tick_left_10",
-          "type": "line",
-          "start": [
-            -0.0271,
-            0.154
-          ],
-          "end": [
-            -0.0296,
-            0.1677
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.004
-        },
-        {
-          "id": "bank_tick_right_10",
-          "type": "line",
-          "start": [
-            0.0271,
-            0.154
-          ],
-          "end": [
-            0.0296,
-            0.1677
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.004
-        },
-        {
-          "id": "bank_tick_left_20",
-          "type": "line",
-          "start": [
-            -0.0535,
-            0.147
-          ],
-          "end": [
-            -0.0582,
-            0.16
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.004
-        },
-        {
-          "id": "bank_tick_right_20",
-          "type": "line",
-          "start": [
-            0.0535,
-            0.147
-          ],
-          "end": [
-            0.0582,
-            0.16
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.004
-        },
-        {
-          "id": "bank_tick_left_30",
-          "type": "line",
-          "start": [
-            -0.0782,
-            0.1355
-          ],
-          "end": [
-            -0.0897,
-            0.1554
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0048
-        },
-        {
-          "id": "bank_tick_right_30",
-          "type": "line",
-          "start": [
-            0.0782,
-            0.1355
-          ],
-          "end": [
-            0.0897,
-            0.1554
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0048
-        },
-        {
-          "id": "bank_tick_left_60",
-          "type": "line",
-          "start": [
-            -0.1355,
-            0.0782
-          ],
-          "end": [
-            -0.1554,
-            0.0897
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0048
-        },
-        {
-          "id": "bank_tick_right_60",
-          "type": "line",
-          "start": [
-            0.1355,
-            0.0782
-          ],
-          "end": [
-            0.1554,
-            0.0897
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0048
-        }
-      ]
-    },
-    {
-      "id": "energyChevronUp",
-      "template": "hud_energy_chevron",
+      "template": "hud_limit_x",
       "layerId": "flight",
       "visible": false
     },
     {
-      "id": "energyChevronDown",
-      "template": "hud_energy_chevron",
+      "id": "steerpointDiamond",
       "layerId": "flight",
       "visible": false,
-      "rotation": 180
+      "elements": [
+        {
+          "id": "steerpoint_diamond",
+          "type": "diamond",
+          "size": 0.05,
+          "filled": false,
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        }
+      ]
+    },
+    {
+      "id": "steerpointLimitX",
+      "template": "hud_limit_x",
+      "layerId": "flight",
+      "visible": false
+    },
+    {
+      "id": "greatCircleSteeringCue",
+      "template": "hud_steering_tadpole",
+      "layerId": "flight",
+      "visible": false
     },
     {
       "id": "levelRecoveryCue",
@@ -582,8 +1869,8 @@
             -0.05,
             -0.055
           ],
-          "stroke": "#F9D66FFF",
-          "thickness": 0.006
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
         },
         {
           "id": "recover_right",
@@ -596,8 +1883,8 @@
             0.05,
             -0.055
           ],
-          "stroke": "#F9D66FFF",
-          "thickness": 0.006
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
         },
         {
           "id": "recover_text",
@@ -605,1533 +1892,190 @@
           "text": "LVL",
           "position": [
             0,
-            -0.112
+            -0.1
           ],
-          "fontSize": 0.035,
+          "fontSize": 0.044,
           "align": "center",
-          "stroke": "#F9D66FFF",
-          "letterSpacing": 0.006
+          "stroke": "#33FF88FF",
+          "letterSpacing": 0.004
         }
       ]
     },
     {
-      "id": "speedTape",
-      "layerId": "labels",
+      "id": "angleOfAttackBracket",
+      "layerId": "flight",
+      "visible": false,
       "elements": [
         {
-          "id": "speed_rail",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.38
+          "id": "aoa_bracket",
+          "type": "polyline",
+          "points": [
+            [
+              0.03,
+              0.133333
+            ],
+            [
+              0,
+              0.133333
+            ],
+            [
+              0,
+              -0.133333
+            ],
+            [
+              0.03,
+              -0.133333
+            ]
           ],
-          "end": [
-            -0.43,
-            0.38
-          ],
+          "closed": false,
+          "filled": false,
           "stroke": "#33FF88FF",
-          "thickness": 0.0052
+          "thickness": 0.0054
         },
         {
-          "id": "speed_tick_0",
+          "id": "aoa_center",
           "type": "line",
           "start": [
-            -0.43,
-            -0.36
-          ],
-          "end": [
-            -0.488,
-            -0.36
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "speed_tick_1",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.336
-          ],
-          "end": [
-            -0.46,
-            -0.336
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_2",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.312
-          ],
-          "end": [
-            -0.46,
-            -0.312
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_3",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.288
-          ],
-          "end": [
-            -0.46,
-            -0.288
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_4",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.264
-          ],
-          "end": [
-            -0.46,
-            -0.264
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_5",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.24
-          ],
-          "end": [
-            -0.488,
-            -0.24
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "speed_tick_6",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.216
-          ],
-          "end": [
-            -0.46,
-            -0.216
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_7",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.192
-          ],
-          "end": [
-            -0.46,
-            -0.192
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_8",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.168
-          ],
-          "end": [
-            -0.46,
-            -0.168
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_9",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.144
-          ],
-          "end": [
-            -0.46,
-            -0.144
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_10",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.12
-          ],
-          "end": [
-            -0.488,
-            -0.12
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "speed_tick_11",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.096
-          ],
-          "end": [
-            -0.46,
-            -0.096
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_12",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.072
-          ],
-          "end": [
-            -0.46,
-            -0.072
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_13",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.048
-          ],
-          "end": [
-            -0.46,
-            -0.048
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_14",
-          "type": "line",
-          "start": [
-            -0.43,
-            -0.024
-          ],
-          "end": [
-            -0.46,
-            -0.024
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_15",
-          "type": "line",
-          "start": [
-            -0.43,
+            0,
             0
           ],
           "end": [
-            -0.488,
+            0.03,
             0
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "speed_tick_16",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.024
-          ],
-          "end": [
-            -0.46,
-            0.024
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_17",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.048
-          ],
-          "end": [
-            -0.46,
-            0.048
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_18",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.072
-          ],
-          "end": [
-            -0.46,
-            0.072
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_19",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.096
-          ],
-          "end": [
-            -0.46,
-            0.096
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_20",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.12
-          ],
-          "end": [
-            -0.488,
-            0.12
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "speed_tick_21",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.144
-          ],
-          "end": [
-            -0.46,
-            0.144
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_22",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.168
-          ],
-          "end": [
-            -0.46,
-            0.168
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_23",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.192
-          ],
-          "end": [
-            -0.46,
-            0.192
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_24",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.216
-          ],
-          "end": [
-            -0.46,
-            0.216
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_25",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.24
-          ],
-          "end": [
-            -0.488,
-            0.24
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "speed_tick_26",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.264
-          ],
-          "end": [
-            -0.46,
-            0.264
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_27",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.288
-          ],
-          "end": [
-            -0.46,
-            0.288
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_28",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.312
-          ],
-          "end": [
-            -0.46,
-            0.312
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_29",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.336
-          ],
-          "end": [
-            -0.46,
-            0.336
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "speed_tick_30",
-          "type": "line",
-          "start": [
-            -0.43,
-            0.36
-          ],
-          "end": [
-            -0.488,
-            0.36
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
+          "thickness": 0.0054
+        }
+      ]
+    },
+    {
+      "id": "speedReadout",
+      "layerId": "labels",
+      "position": [
+        0,
+        -0.5
+      ],
+      "elements": [
         {
           "id": "speed_box",
           "type": "polyline",
           "points": [
             [
-              -0.715,
-              -0.055
-            ],
-            [
-              -0.505,
-              -0.055
-            ],
-            [
-              -0.465,
+              -0.638,
               0
             ],
             [
-              -0.505,
-              0.055
+              -0.668,
+              0.042
             ],
             [
-              -0.715,
-              0.055
+              -0.865,
+              0.042
+            ],
+            [
+              -0.865,
+              -0.042
+            ],
+            [
+              -0.668,
+              -0.042
             ]
           ],
           "closed": true,
           "filled": false,
           "stroke": "#33FF88FF",
-          "thickness": 0.0056
+          "thickness": 0.0054
         },
         {
           "id": "speed_value",
           "type": "text",
           "text": "430",
           "position": [
-            -0.61,
+            -0.685,
             0
           ],
-          "fontSize": 0.078,
-          "align": "center",
+          "fontSize": 0.064,
+          "align": "right",
           "stroke": "#7BFFB4FF",
           "exposed": true,
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "speed_kind",
-          "type": "text",
-          "text": "C",
-          "position": [
-            -0.49,
-            -0.075
-          ],
-          "fontSize": 0.05,
-          "align": "center",
-          "stroke": "#33FF88FF",
-          "exposed": true,
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "speed_top",
-          "type": "text",
-          "text": "45",
-          "position": [
-            -0.505,
-            0.24
-          ],
-          "fontSize": 0.052,
-          "align": "right",
-          "stroke": "#33FF88FF",
-          "exposed": true,
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "speed_bottom",
-          "type": "text",
-          "text": "35",
-          "position": [
-            -0.505,
-            -0.24
-          ],
-          "fontSize": 0.052,
-          "align": "right",
-          "stroke": "#33FF88FF",
-          "exposed": true,
-          "letterSpacing": 0.006
+          "letterSpacing": 0.004
         }
       ]
     },
     {
-      "id": "altitudeTape",
+      "id": "altitudeReadout",
       "layerId": "labels",
+      "position": [
+        0,
+        -0.5
+      ],
       "elements": [
         {
-          "id": "alt_rail",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.38
-          ],
-          "end": [
-            0.43,
-            0.38
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0052
-        },
-        {
-          "id": "alt_tick_0",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.36
-          ],
-          "end": [
-            0.488,
-            -0.36
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "alt_tick_1",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.336
-          ],
-          "end": [
-            0.46,
-            -0.336
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_2",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.312
-          ],
-          "end": [
-            0.46,
-            -0.312
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_3",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.288
-          ],
-          "end": [
-            0.46,
-            -0.288
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_4",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.264
-          ],
-          "end": [
-            0.46,
-            -0.264
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_5",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.24
-          ],
-          "end": [
-            0.488,
-            -0.24
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "alt_tick_6",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.216
-          ],
-          "end": [
-            0.46,
-            -0.216
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_7",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.192
-          ],
-          "end": [
-            0.46,
-            -0.192
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_8",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.168
-          ],
-          "end": [
-            0.46,
-            -0.168
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_9",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.144
-          ],
-          "end": [
-            0.46,
-            -0.144
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_10",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.12
-          ],
-          "end": [
-            0.488,
-            -0.12
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "alt_tick_11",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.096
-          ],
-          "end": [
-            0.46,
-            -0.096
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_12",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.072
-          ],
-          "end": [
-            0.46,
-            -0.072
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_13",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.048
-          ],
-          "end": [
-            0.46,
-            -0.048
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_14",
-          "type": "line",
-          "start": [
-            0.43,
-            -0.024
-          ],
-          "end": [
-            0.46,
-            -0.024
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_15",
-          "type": "line",
-          "start": [
-            0.43,
-            0
-          ],
-          "end": [
-            0.488,
-            0
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "alt_tick_16",
-          "type": "line",
-          "start": [
-            0.43,
-            0.024
-          ],
-          "end": [
-            0.46,
-            0.024
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_17",
-          "type": "line",
-          "start": [
-            0.43,
-            0.048
-          ],
-          "end": [
-            0.46,
-            0.048
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_18",
-          "type": "line",
-          "start": [
-            0.43,
-            0.072
-          ],
-          "end": [
-            0.46,
-            0.072
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_19",
-          "type": "line",
-          "start": [
-            0.43,
-            0.096
-          ],
-          "end": [
-            0.46,
-            0.096
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_20",
-          "type": "line",
-          "start": [
-            0.43,
-            0.12
-          ],
-          "end": [
-            0.488,
-            0.12
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "alt_tick_21",
-          "type": "line",
-          "start": [
-            0.43,
-            0.144
-          ],
-          "end": [
-            0.46,
-            0.144
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_22",
-          "type": "line",
-          "start": [
-            0.43,
-            0.168
-          ],
-          "end": [
-            0.46,
-            0.168
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_23",
-          "type": "line",
-          "start": [
-            0.43,
-            0.192
-          ],
-          "end": [
-            0.46,
-            0.192
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_24",
-          "type": "line",
-          "start": [
-            0.43,
-            0.216
-          ],
-          "end": [
-            0.46,
-            0.216
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_25",
-          "type": "line",
-          "start": [
-            0.43,
-            0.24
-          ],
-          "end": [
-            0.488,
-            0.24
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "alt_tick_26",
-          "type": "line",
-          "start": [
-            0.43,
-            0.264
-          ],
-          "end": [
-            0.46,
-            0.264
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_27",
-          "type": "line",
-          "start": [
-            0.43,
-            0.288
-          ],
-          "end": [
-            0.46,
-            0.288
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_28",
-          "type": "line",
-          "start": [
-            0.43,
-            0.312
-          ],
-          "end": [
-            0.46,
-            0.312
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_29",
-          "type": "line",
-          "start": [
-            0.43,
-            0.336
-          ],
-          "end": [
-            0.46,
-            0.336
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0036
-        },
-        {
-          "id": "alt_tick_30",
-          "type": "line",
-          "start": [
-            0.43,
-            0.36
-          ],
-          "end": [
-            0.488,
-            0.36
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "alt_box",
+          "id": "altitude_box",
           "type": "polyline",
           "points": [
             [
-              0.505,
-              -0.055
-            ],
-            [
-              0.715,
-              -0.055
-            ],
-            [
-              0.715,
-              0.055
-            ],
-            [
-              0.505,
-              0.055
-            ],
-            [
-              0.465,
+              0.638,
               0
+            ],
+            [
+              0.668,
+              0.042
+            ],
+            [
+              0.945,
+              0.042
+            ],
+            [
+              0.945,
+              -0.042
+            ],
+            [
+              0.668,
+              -0.042
             ]
           ],
           "closed": true,
           "filled": false,
           "stroke": "#33FF88FF",
-          "thickness": 0.0056
+          "thickness": 0.0054
         },
         {
-          "id": "alt_value",
+          "id": "altitude_value",
           "type": "text",
-          "text": "15000",
+          "text": "15,000",
           "position": [
-            0.61,
+            0.93,
             0
           ],
-          "fontSize": 0.073,
-          "align": "center",
+          "fontSize": 0.064,
+          "align": "right",
           "stroke": "#7BFFB4FF",
           "exposed": true,
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "alt_mode",
-          "type": "text",
-          "text": "R",
-          "position": [
-            0.49,
-            -0.075
-          ],
-          "fontSize": 0.05,
-          "align": "center",
-          "stroke": "#33FF88FF",
-          "exposed": true,
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "alt_top",
-          "type": "text",
-          "text": "15.5",
-          "position": [
-            0.37,
-            0.24
-          ],
-          "fontSize": 0.052,
-          "align": "right",
-          "stroke": "#33FF88FF",
-          "exposed": true,
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "alt_bottom",
-          "type": "text",
-          "text": "14.5",
-          "position": [
-            0.37,
-            -0.24
-          ],
-          "fontSize": 0.052,
-          "align": "right",
-          "stroke": "#33FF88FF",
-          "exposed": true,
-          "letterSpacing": 0.006
+          "letterSpacing": 0.004
         }
       ]
     },
     {
-      "id": "verticalVelocity",
+      "id": "headingReadout",
       "layerId": "labels",
-      "elements": [
-        {
-          "id": "vvi_rail",
-          "type": "line",
-          "start": [
-            0.835,
-            -0.43
-          ],
-          "end": [
-            0.835,
-            0.43
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_0",
-          "type": "line",
-          "start": [
-            0.835,
-            -0.42
-          ],
-          "end": [
-            0.87,
-            -0.42
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_1",
-          "type": "line",
-          "start": [
-            0.835,
-            -0.378
-          ],
-          "end": [
-            0.855,
-            -0.378
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_2",
-          "type": "line",
-          "start": [
-            0.835,
-            -0.336
-          ],
-          "end": [
-            0.855,
-            -0.336
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_3",
-          "type": "line",
-          "start": [
-            0.835,
-            -0.294
-          ],
-          "end": [
-            0.855,
-            -0.294
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_4",
-          "type": "line",
-          "start": [
-            0.835,
-            -0.252
-          ],
-          "end": [
-            0.855,
-            -0.252
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_5",
-          "type": "line",
-          "start": [
-            0.835,
-            -0.21
-          ],
-          "end": [
-            0.87,
-            -0.21
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_6",
-          "type": "line",
-          "start": [
-            0.835,
-            -0.168
-          ],
-          "end": [
-            0.855,
-            -0.168
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_7",
-          "type": "line",
-          "start": [
-            0.835,
-            -0.126
-          ],
-          "end": [
-            0.855,
-            -0.126
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_8",
-          "type": "line",
-          "start": [
-            0.835,
-            -0.084
-          ],
-          "end": [
-            0.855,
-            -0.084
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_9",
-          "type": "line",
-          "start": [
-            0.835,
-            -0.042
-          ],
-          "end": [
-            0.855,
-            -0.042
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_10",
-          "type": "line",
-          "start": [
-            0.835,
-            0
-          ],
-          "end": [
-            0.87,
-            0
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_11",
-          "type": "line",
-          "start": [
-            0.835,
-            0.042
-          ],
-          "end": [
-            0.855,
-            0.042
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_12",
-          "type": "line",
-          "start": [
-            0.835,
-            0.084
-          ],
-          "end": [
-            0.855,
-            0.084
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_13",
-          "type": "line",
-          "start": [
-            0.835,
-            0.126
-          ],
-          "end": [
-            0.855,
-            0.126
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_14",
-          "type": "line",
-          "start": [
-            0.835,
-            0.168
-          ],
-          "end": [
-            0.855,
-            0.168
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_15",
-          "type": "line",
-          "start": [
-            0.835,
-            0.21
-          ],
-          "end": [
-            0.87,
-            0.21
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_16",
-          "type": "line",
-          "start": [
-            0.835,
-            0.252
-          ],
-          "end": [
-            0.855,
-            0.252
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_17",
-          "type": "line",
-          "start": [
-            0.835,
-            0.294
-          ],
-          "end": [
-            0.855,
-            0.294
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_18",
-          "type": "line",
-          "start": [
-            0.835,
-            0.336
-          ],
-          "end": [
-            0.855,
-            0.336
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_19",
-          "type": "line",
-          "start": [
-            0.835,
-            0.378
-          ],
-          "end": [
-            0.855,
-            0.378
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_tick_20",
-          "type": "line",
-          "start": [
-            0.835,
-            0.42
-          ],
-          "end": [
-            0.87,
-            0.42
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042
-        },
-        {
-          "id": "vvi_caret",
-          "type": "polyline",
-          "points": [
-            [
-              0.805,
-              0
-            ],
-            [
-              0.838,
-              0.026
-            ],
-            [
-              0.838,
-              -0.026
-            ],
-            [
-              0.805,
-              0
-            ]
-          ],
-          "closed": false,
-          "filled": false,
-          "stroke": "#33FF88FF",
-          "thickness": 0.0042,
-          "exposed": true
-        },
-        {
-          "id": "vvi_value",
-          "type": "text",
-          "text": "+00",
-          "position": [
-            0.878,
-            0
-          ],
-          "fontSize": 0.041,
-          "align": "left",
-          "stroke": "#33FF88FF",
-          "exposed": true,
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "vvi_label_p2000",
-          "type": "text",
-          "text": "2",
-          "position": [
-            0.885,
-            -0.42
-          ],
-          "fontSize": 0.041,
-          "align": "left",
-          "stroke": "#33FF88FF",
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "vvi_label_p1000",
-          "type": "text",
-          "text": "1",
-          "position": [
-            0.885,
-            -0.21
-          ],
-          "fontSize": 0.041,
-          "align": "left",
-          "stroke": "#33FF88FF",
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "vvi_label_m1000",
-          "type": "text",
-          "text": "1",
-          "position": [
-            0.885,
-            0.21
-          ],
-          "fontSize": 0.041,
-          "align": "left",
-          "stroke": "#33FF88FF",
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "vvi_label_m2000",
-          "type": "text",
-          "text": "2",
-          "position": [
-            0.885,
-            0.42
-          ],
-          "fontSize": 0.041,
-          "align": "left",
-          "stroke": "#33FF88FF",
-          "letterSpacing": 0.006
-        }
+      "position": [
+        0,
+        -1.36
       ],
-      "visible": false
-    },
-    {
-      "id": "headingTape",
-      "layerId": "labels",
       "elements": [
-        {
-          "id": "heading_rail",
-          "type": "line",
-          "start": [
-            -0.34,
-            -0.47
-          ],
-          "end": [
-            0.34,
-            -0.47
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
         {
           "id": "heading_box",
           "type": "rectangle",
           "position": [
             0,
-            -0.545
+            0
           ],
-          "width": 0.19,
-          "height": 0.092,
+          "width": 0.13,
+          "height": 0.07,
           "filled": false,
           "stroke": "#33FF88FF",
-          "thickness": 0.005
+          "thickness": 0.0046
         },
         {
           "id": "heading_value",
@@ -2139,270 +2083,215 @@
           "text": "000",
           "position": [
             0,
-            -0.545
+            0
           ],
-          "fontSize": 0.06,
+          "fontSize": 0.056,
           "align": "center",
           "stroke": "#7BFFB4FF",
           "exposed": true,
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "heading_left",
-          "type": "text",
-          "text": "35",
-          "position": [
-            -0.3,
-            -0.545
-          ],
-          "fontSize": 0.049,
-          "align": "center",
-          "stroke": "#33FF88FF",
-          "exposed": true,
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "heading_right",
-          "type": "text",
-          "text": "01",
-          "position": [
-            0.3,
-            -0.545
-          ],
-          "fontSize": 0.049,
-          "align": "center",
-          "stroke": "#33FF88FF",
-          "exposed": true,
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "heading_tick_left_mid",
-          "type": "line",
-          "start": [
-            -0.165,
-            -0.45
-          ],
-          "end": [
-            -0.165,
-            -0.42
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.004
-        },
-        {
-          "id": "heading_tick_center_left",
-          "type": "line",
-          "start": [
-            -0.075,
-            -0.45
-          ],
-          "end": [
-            -0.075,
-            -0.425
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.004
-        },
-        {
-          "id": "heading_tick_center",
-          "type": "line",
-          "start": [
-            0,
-            -0.45
-          ],
-          "end": [
-            0,
-            -0.415
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.004
-        },
-        {
-          "id": "heading_tick_center_right",
-          "type": "line",
-          "start": [
-            0.075,
-            -0.45
-          ],
-          "end": [
-            0.075,
-            -0.425
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.004
-        },
-        {
-          "id": "heading_tick_right_mid",
-          "type": "line",
-          "start": [
-            0.165,
-            -0.45
-          ],
-          "end": [
-            0.165,
-            -0.42
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.004
+          "letterSpacing": 0.004
         },
         {
           "id": "heading_index",
-          "type": "triangle",
-          "points": [
-            [
-              0,
-              -0.405
-            ],
-            [
-              -0.012,
-              -0.44
-            ],
-            [
-              0.012,
-              -0.44
-            ]
+          "type": "line",
+          "start": [
+            0,
+            0.082
           ],
-          "filled": false,
+          "end": [
+            0,
+            0.11
+          ],
           "stroke": "#33FF88FF",
-          "thickness": 0.005
+          "thickness": 0.0054
+        }
+      ],
+      "clipping": {
+        "mode": "inner",
+        "primitive": "heading_box"
+      }
+    },
+    {
+      "id": "airDataLabels",
+      "layerId": "labels",
+      "position": [
+        0,
+        -0.5
+      ],
+      "elements": [
+        {
+          "id": "speed_kind",
+          "type": "text",
+          "text": "C",
+          "position": [
+            -0.565,
+            0.045
+          ],
+          "fontSize": 0.05,
+          "align": "center",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
+        },
+        {
+          "id": "load_factor_value",
+          "type": "text",
+          "text": "1.0",
+          "position": [
+            -0.6,
+            0.385
+          ],
+          "fontSize": 0.052,
+          "align": "right",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
         }
       ]
     },
     {
       "id": "leftStatus",
       "layerId": "labels",
+      "position": [
+        0,
+        -0.5
+      ],
       "elements": [
+        {
+          "id": "arm_value",
+          "type": "text",
+          "text": "ARM",
+          "position": [
+            -0.93,
+            -0.44
+          ],
+          "fontSize": 0.052,
+          "align": "left",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
+        },
         {
           "id": "mach_value",
           "type": "text",
-          "text": "M 0.72",
+          "text": "0.72",
           "position": [
-            -0.64,
-            -0.57
+            -0.93,
+            -0.51
           ],
           "fontSize": 0.052,
           "align": "left",
           "stroke": "#33FF88FF",
           "exposed": true,
-          "letterSpacing": 0.006
+          "letterSpacing": 0.004
         },
         {
-          "id": "g_value",
+          "id": "max_g_value",
           "type": "text",
-          "text": "G 1.0",
+          "text": "1.0",
           "position": [
-            -0.64,
-            -0.63
+            -0.93,
+            -0.58
           ],
           "fontSize": 0.052,
           "align": "left",
           "stroke": "#33FF88FF",
           "exposed": true,
-          "letterSpacing": 0.006
+          "letterSpacing": 0.004
         },
         {
           "id": "mode_value",
           "type": "text",
           "text": "NAV",
           "position": [
-            -0.64,
-            -0.75
+            -0.93,
+            -0.65
           ],
           "fontSize": 0.052,
           "align": "left",
           "stroke": "#33FF88FF",
           "exposed": true,
-          "letterSpacing": 0.006
-        },
-        {
-          "id": "weapon_value",
-          "type": "text",
-          "text": "A120C 4",
-          "position": [
-            -0.64,
-            -0.69
-          ],
-          "fontSize": 0.052,
-          "align": "left",
-          "stroke": "#33FF88FF",
-          "exposed": true,
-          "letterSpacing": 0.006
+          "letterSpacing": 0.004
         }
       ]
     },
     {
       "id": "rightStatus",
       "layerId": "labels",
+      "position": [
+        0,
+        -0.5
+      ],
       "elements": [
         {
           "id": "radar_altitude_value",
           "type": "text",
-          "text": "R 14900",
+          "text": "R 14,900",
           "position": [
-            0.56,
-            -0.57
+            0.6,
+            -0.44
           ],
-          "fontSize": 0.049,
+          "fontSize": 0.052,
           "align": "left",
           "stroke": "#33FF88FF",
           "exposed": true,
-          "letterSpacing": 0.006
+          "letterSpacing": 0.004
         },
         {
-          "id": "energy_value",
+          "id": "altitude_low_value",
           "type": "text",
-          "text": "E +0.0",
+          "text": "AL 500",
           "position": [
-            0.56,
-            -0.63
+            0.6,
+            -0.51
           ],
-          "fontSize": 0.049,
+          "fontSize": 0.052,
           "align": "left",
           "stroke": "#33FF88FF",
           "exposed": true,
-          "letterSpacing": 0.006
+          "letterSpacing": 0.004
         },
         {
-          "id": "target_value",
+          "id": "range_value",
           "type": "text",
-          "text": "TGT 18.0",
+          "text": "B012.4",
           "position": [
-            0.56,
-            -0.69
+            0.6,
+            -0.58
           ],
-          "fontSize": 0.049,
+          "fontSize": 0.052,
           "align": "left",
           "stroke": "#33FF88FF",
           "exposed": true,
-          "letterSpacing": 0.006
+          "letterSpacing": 0.004
         },
         {
           "id": "time_value",
           "type": "text",
-          "text": "T 000",
+          "text": "001:38",
           "position": [
-            0.56,
-            -0.75
+            0.6,
+            -0.65
           ],
-          "fontSize": 0.049,
+          "fontSize": 0.052,
           "align": "left",
           "stroke": "#33FF88FF",
           "exposed": true,
-          "letterSpacing": 0.006
+          "letterSpacing": 0.004
         },
         {
-          "id": "status_caption",
+          "id": "steerpoint_value",
           "type": "text",
-          "text": "HUD",
+          "text": "012>04",
           "position": [
-            0.56,
-            -0.81
+            0.6,
+            -0.72
           ],
-          "fontSize": 0.049,
+          "fontSize": 0.052,
           "align": "left",
           "stroke": "#33FF88FF",
           "exposed": true,
-          "letterSpacing": 0.006
+          "letterSpacing": 0.004
         }
       ]
     },
@@ -2414,59 +2303,41 @@
         {
           "id": "td_box",
           "type": "rectangle",
-          "width": 0.124,
-          "height": 0.124,
-          "filled": false,
-          "stroke": "#33FF88FF",
-          "thickness": 0.0058
-        },
-        {
-          "id": "secondary_td_box",
-          "type": "rectangle",
           "position": [
-            0.16,
+            0,
             0
           ],
-          "width": 0.074,
-          "height": 0.074,
+          "width": 0.14,
+          "height": 0.14,
           "filled": false,
           "stroke": "#33FF88FF",
-          "thickness": 0.005,
-          "lineStyle": "dashed"
+          "thickness": 0.0046
         },
         {
-          "id": "td_cross_vertical",
-          "type": "line",
-          "start": [
+          "id": "target_altitude_value",
+          "type": "text",
+          "text": "21",
+          "position": [
             0,
-            -0.05
+            -0.1
           ],
-          "end": [
-            0,
-            0.05
-          ],
+          "fontSize": 0.044,
+          "align": "center",
           "stroke": "#33FF88FF",
-          "thickness": 0.0048
-        },
-        {
-          "id": "td_cross_horizontal",
-          "type": "line",
-          "start": [
-            -0.05,
-            0
-          ],
-          "end": [
-            0.05,
-            0
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0048
+          "exposed": true,
+          "letterSpacing": 0.004
         }
       ]
     },
     {
       "id": "missileDiamond",
       "template": "hud_missile_diamond",
+      "layerId": "weapon",
+      "visible": false
+    },
+    {
+      "id": "missileDiamondTicks",
+      "template": "hud_missile_diamond_ticks",
       "layerId": "weapon",
       "visible": false
     },
@@ -2484,235 +2355,373 @@
         {
           "id": "missile_circle",
           "type": "circle",
-          "radius": 0.55,
+          "radius": 0.182,
           "filled": false,
           "stroke": "#33FF88FF",
-          "thickness": 0.0052,
-          "segments": 112
-        },
+          "thickness": 0.0054,
+          "segments": 112,
+          "exposed": true
+        }
+      ]
+    },
+    {
+      "id": "missileRangeMarks",
+      "layerId": "weapon",
+      "visible": false,
+      "elements": [
         {
           "id": "range_mark_12",
           "type": "line",
           "start": [
-            0,
-            0.5488
+            0.0,
+            0.182
           ],
           "end": [
-            0,
-            0.5958
+            0.0,
+            0.207
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "range_mark_9",
-          "type": "line",
-          "start": [
-            -0.5488,
-            0
-          ],
-          "end": [
-            -0.5958,
-            0
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
-        },
-        {
-          "id": "range_mark_6",
-          "type": "line",
-          "start": [
-            0,
-            -0.5488
-          ],
-          "end": [
-            0,
-            -0.5958
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.005
+          "thickness": 0.0054
         },
         {
           "id": "range_mark_3",
           "type": "line",
           "start": [
-            0.5488,
-            0
+            0.182,
+            0.0
           ],
           "end": [
-            0.5958,
-            0
+            0.207,
+            0.0
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.005
+          "thickness": 0.0054
+        },
+        {
+          "id": "range_mark_6",
+          "type": "line",
+          "start": [
+            0.0,
+            -0.182
+          ],
+          "end": [
+            0.0,
+            -0.207
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        },
+        {
+          "id": "range_mark_9",
+          "type": "line",
+          "start": [
+            -0.182,
+            0.0
+          ],
+          "end": [
+            -0.207,
+            0.0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        }
+      ]
+    },
+    {
+      "id": "missileRangeTick",
+      "layerId": "weapon",
+      "visible": false,
+      "elements": [
+        {
+          "id": "range_tick",
+          "type": "line",
+          "start": [
+            0,
+            0.182
+          ],
+          "end": [
+            0,
+            0.15
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.012
+        }
+      ]
+    },
+    {
+      "id": "targetAspectCaret",
+      "layerId": "weapon",
+      "visible": false,
+      "elements": [
+        {
+          "id": "aspect_caret",
+          "type": "triangle",
+          "points": [
+            [
+              0,
+              0.006
+            ],
+            [
+              0.016,
+              0.034
+            ],
+            [
+              -0.016,
+              0.034
+            ]
+          ],
+          "filled": true,
+          "stroke": "#33FF88FF",
+          "thickness": 0.0046,
+          "fill": "#33FF88FF"
+        }
+      ]
+    },
+    {
+      "id": "targetLocatorLine",
+      "layerId": "weapon",
+      "visible": false,
+      "elements": [
+        {
+          "id": "locator_line",
+          "type": "line",
+          "start": [
+            0,
+            0.045
+          ],
+          "end": [
+            0,
+            0.269
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.0054
+        }
+      ]
+    },
+    {
+      "id": "targetLocatorAngle",
+      "layerId": "weapon",
+      "visible": false,
+      "elements": [
+        {
+          "id": "locator_angle_value",
+          "type": "text",
+          "text": "00",
+          "position": [
+            0,
+            0
+          ],
+          "fontSize": 0.044,
+          "align": "center",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
         }
       ]
     },
     {
       "id": "dynamicLaunchZone",
       "layerId": "weapon",
+      "position": [
+        0.48,
+        -0.5
+      ],
       "visible": false,
       "elements": [
         {
-          "id": "dlz_range_line",
+          "id": "dlz_top",
           "type": "line",
           "start": [
-            0.345,
-            -0.2907
+            -0.012,
+            0.22
           ],
           "end": [
-            0.345,
-            0.2907
+            0.035,
+            0.22
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.0052
+          "thickness": 0.0046
         },
         {
-          "id": "dlz_rmax1",
+          "id": "dlz_bottom",
           "type": "line",
           "start": [
-            0.345,
-            0.2907
+            -0.012,
+            -0.22
           ],
           "end": [
-            0.397,
-            0.2907
+            0.035,
+            -0.22
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.0052
+          "thickness": 0.0046
         },
         {
-          "id": "dlz_rmax2",
-          "type": "line",
-          "start": [
-            0.345,
-            0.1254
+          "id": "dlz_kinematic",
+          "type": "polyline",
+          "points": [
+            [
+              0.035,
+              0.18
+            ],
+            [
+              0,
+              0.18
+            ],
+            [
+              0,
+              -0.18
+            ],
+            [
+              0.035,
+              -0.18
+            ]
           ],
-          "end": [
-            0.397,
-            0.1254
-          ],
+          "closed": false,
+          "filled": false,
           "stroke": "#33FF88FF",
-          "thickness": 0.0052
+          "thickness": 0.0054,
+          "exposed": true
         },
         {
-          "id": "dlz_rtr",
-          "type": "line",
-          "start": [
-            0.345,
-            0.0399
+          "id": "dlz_maneuver",
+          "type": "polyline",
+          "points": [
+            [
+              0,
+              0.08
+            ],
+            [
+              0.018,
+              0.08
+            ],
+            [
+              0.018,
+              -0.12
+            ],
+            [
+              0,
+              -0.12
+            ]
           ],
-          "end": [
-            0.38,
-            0.0399
-          ],
+          "closed": false,
+          "filled": false,
           "stroke": "#33FF88FF",
-          "thickness": 0.0052
+          "thickness": 0.0054,
+          "exposed": true
         },
         {
-          "id": "dlz_raa",
-          "type": "line",
-          "start": [
-            0.345,
-            -0.0912
+          "id": "dlz_scale_value",
+          "type": "text",
+          "text": "20",
+          "position": [
+            0.012,
+            0.255
           ],
-          "end": [
-            0.38,
-            -0.0912
-          ],
+          "fontSize": 0.042,
+          "align": "center",
           "stroke": "#33FF88FF",
-          "thickness": 0.0052
+          "exposed": true,
+          "letterSpacing": 0.004
         },
         {
-          "id": "dlz_rmin2",
-          "type": "line",
-          "start": [
-            0.345,
-            -0.1824
+          "id": "dlz_time_value",
+          "type": "text",
+          "text": "A12",
+          "position": [
+            0.012,
+            -0.262
           ],
-          "end": [
-            0.397,
-            -0.1824
-          ],
+          "fontSize": 0.042,
+          "align": "center",
           "stroke": "#33FF88FF",
-          "thickness": 0.0052
-        },
-        {
-          "id": "dlz_rmin1",
-          "type": "line",
-          "start": [
-            0.345,
-            -0.2907
-          ],
-          "end": [
-            0.397,
-            -0.2907
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0052
+          "exposed": true,
+          "letterSpacing": 0.004
         }
       ]
     },
     {
       "id": "rangeCue",
       "layerId": "weapon",
+      "position": [
+        0.48,
+        -0.5
+      ],
       "visible": false,
       "elements": [
         {
-          "id": "range_cue",
-          "type": "triangle",
+          "id": "range_caret",
+          "type": "polyline",
           "points": [
             [
-              0.312,
+              -0.032,
+              0.018
+            ],
+            [
+              -0.008,
               0
             ],
             [
-              0.345,
-              0.0274
-            ],
-            [
-              0.345,
-              -0.0274
+              -0.032,
+              -0.018
             ]
           ],
-          "filled": true,
-          "fill": "#33FF88FF",
+          "closed": false,
+          "filled": false,
           "stroke": "#33FF88FF",
-          "thickness": 0.0035
+          "thickness": 0.0054
+        },
+        {
+          "id": "closure_value",
+          "type": "text",
+          "text": "360",
+          "position": [
+            -0.045,
+            0
+          ],
+          "fontSize": 0.042,
+          "align": "right",
+          "stroke": "#33FF88FF",
+          "exposed": true,
+          "letterSpacing": 0.004
         }
       ]
     },
     {
       "id": "breakX",
       "layerId": "weapon",
+      "position": [
+        0,
+        -0.5
+      ],
       "visible": false,
       "elements": [
         {
           "id": "break_x_0",
           "type": "line",
           "start": [
-            -0.115,
-            -0.115
+            -0.2,
+            -0.2
           ],
           "end": [
-            0.115,
-            0.115
+            0.2,
+            0.2
           ],
-          "stroke": "#F9D66FFF",
+          "stroke": "#33FF88FF",
           "thickness": 0.008
         },
         {
           "id": "break_x_1",
           "type": "line",
           "start": [
-            -0.115,
-            0.115
+            -0.2,
+            0.2
           ],
           "end": [
-            0.115,
-            -0.115
+            0.2,
+            -0.2
           ],
-          "stroke": "#F9D66FFF",
+          "stroke": "#33FF88FF",
           "thickness": 0.008
         }
       ]
@@ -2725,24 +2734,11 @@
         {
           "id": "asc_circle",
           "type": "circle",
-          "radius": 0.054,
+          "radius": 0.0224,
           "filled": false,
           "stroke": "#33FF88FF",
-          "thickness": 0.0054
-        },
-        {
-          "id": "asc_tail",
-          "type": "line",
-          "start": [
-            0,
-            -0.078
-          ],
-          "end": [
-            0,
-            -0.148
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0054
+          "thickness": 0.0054,
+          "segments": 40
         }
       ]
     },
@@ -2822,12 +2818,7 @@
       "id": "ccipBombFallLine",
       "template": "hud_unit_line",
       "layerId": "weapon",
-      "visible": false,
-      "rotationDegrees": 90,
-      "scale": [
-        1,
-        1
-      ]
+      "visible": false
     },
     {
       "id": "ccipPipper",
@@ -2854,9 +2845,21 @@
       "visible": false
     },
     {
-      "id": "landingPitchLine",
-      "template": "hud_landing_pitch_line",
-      "layerId": "flight",
+      "id": "ccrpSteeringLine",
+      "template": "hud_unit_line",
+      "layerId": "weapon",
+      "visible": false
+    },
+    {
+      "id": "ccrpTargetBox",
+      "template": "hud_ccrp_target_box",
+      "layerId": "weapon",
+      "visible": false
+    },
+    {
+      "id": "ccrpSolutionCue",
+      "template": "hud_ccip_solution_cue",
+      "layerId": "weapon",
       "visible": false
     },
     {

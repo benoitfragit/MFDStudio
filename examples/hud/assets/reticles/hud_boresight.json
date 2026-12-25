@@ -2,60 +2,60 @@
   "id": "hud_boresight",
   "elements": [
     {
-      "id": "cross_vertical_lower",
+      "id": "up",
       "type": "line",
       "start": [
-        0.0,
-        -0.076
+        0,
+        0.012
       ],
       "end": [
-        0.0,
-        -0.025
+        0,
+        0.039
       ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0056
+      "thickness": 0.0054
     },
     {
-      "id": "cross_vertical_upper",
+      "id": "down",
       "type": "line",
       "start": [
-        0.0,
-        0.025
+        0,
+        -0.012
       ],
       "end": [
-        0.0,
-        0.076
+        0,
+        -0.039
       ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0056
+      "thickness": 0.0054
     },
     {
-      "id": "cross_left",
+      "id": "left",
       "type": "line",
       "start": [
-        -0.076,
-        0.0
+        -0.012,
+        0
       ],
       "end": [
-        -0.025,
-        0.0
+        -0.039,
+        0
       ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0056
+      "thickness": 0.0054
     },
     {
-      "id": "cross_right",
+      "id": "right",
       "type": "line",
       "start": [
-        0.025,
-        0.0
+        0.012,
+        0
       ],
       "end": [
-        0.076,
-        0.0
+        0.039,
+        0
       ],
       "stroke": "#33FF88FF",
-      "thickness": 0.0056
+      "thickness": 0.0054
     }
   ]
 }
