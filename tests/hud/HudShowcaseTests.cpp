@@ -51,6 +51,8 @@ TEST(HudShowcaseTests, EachSceneShowsThePresentationItDocuments)
     EXPECT_TRUE(CaptureFrame(scenes, "landing").ils.barsVisible);
     EXPECT_TRUE(CaptureFrame(scenes, "missile").weapon.dynamicLaunchZoneVisible);
     EXPECT_TRUE(CaptureFrame(scenes, "eegs").gun.eegsFunnelVisible);
+    EXPECT_TRUE(CaptureFrame(scenes, "eegs-turn").gun.eegsFunnelVisible);
+    EXPECT_GT(CaptureFrame(scenes, "eegs-turn").attitude.displayRollDegrees, 20.0f);
     EXPECT_TRUE(CaptureFrame(scenes, "ccip").airGround.ccipVisible);
     EXPECT_TRUE(CaptureFrame(scenes, "strafe").gun.strafeVisible);
 }

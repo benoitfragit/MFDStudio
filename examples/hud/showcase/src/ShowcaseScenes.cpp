@@ -51,6 +51,18 @@ ShowcaseScene BankedTurnScene()
     return scene;
 }
 
+ShowcaseScene BankedGunScene()
+{
+    ShowcaseScene scene {
+        "eegs-turn",
+        "Air-to-air gun presentation in a turn",
+        WeaponControls(HudMasterMode::AirToAir, HudWeaponMode::AirToAirGun, HudGunMode::Eegs),
+        2.0f};
+    scene.controls.pilot.rollCommand = 0.25f;
+    scene.controls.pilot.pitchCommand = 0.5f;
+    return scene;
+}
+
 ShowcaseScene LandingScene()
 {
     ShowcaseScene scene {"landing", "ILS approach, gear down", SimulationControls {}, kDefaultCaptureSeconds};
@@ -81,6 +93,7 @@ std::vector<ShowcaseScene> BuildShowcaseScenes()
             "Air-to-air gun presentation, no lock",
             WeaponControls(HudMasterMode::AirToAir, HudWeaponMode::AirToAirGun, HudGunMode::Eegs),
             kDefaultCaptureSeconds},
+        BankedGunScene(),
         ShowcaseScene {
             "ccip",
             "Air-to-ground CCIP presentation",

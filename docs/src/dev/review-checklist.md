@@ -445,6 +445,11 @@ showcase rework. The review reports are not part of the repository: the
 - **Fields are added at the end of public structs.** An insertion compiles and shifts every positional
   initializer. (HUD-06)
 - **A bound is applied after rounding, or on the rounded grid.** (HUD-07)
+- **A caption checks the mode it belongs to.** Read what it shows when a sub-mode is left over from
+  another master mode, and when two presentations are active. (HUD-09)
+- **A float is bounded before it is cast to an integer**, NaN included: `max(NaN, 0)` is NaN. (HUD-10)
+- **A test input makes the expected value differ from the untouched one.** An expected position of
+  zero also passes when nothing sets it. (HUD-11)
 - **A real-time loop that catches up has a limit.** Check what happens after the process was
   suspended. (HUD-08)
 
@@ -581,3 +586,6 @@ numbers, `R5-P` those of the two reviews of their fix, and `R5-V-` those of its 
 | HUD-06 | A new field in the middle of `AircraftState` shifted every positional initializer after it |
 | HUD-07 | An altitude clamped to 99,999 then rounded to ten feet read `100,000` |
 | HUD-08 | The scene publisher replayed every missed tick after a pause: 259 packets in 200 ms after five seconds |
+| HUD-09 | The mode line read `ILS` over an active CCIP, and `CCIP` in navigation mode with a leftover weapon mode |
+| HUD-10 | A missile time of NaN or 1e30 was cast to `int`: undefined behaviour, displayed as `T-2147483648` |
+| HUD-11 | Nineteen of twenty mutants of the first version passed its tests; the Rmax2 mark was checked at the value zero |

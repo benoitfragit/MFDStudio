@@ -126,6 +126,7 @@ The equivalent settings in the `hud_client` panel, starting from a reset:
 | `landing` | Mode LDG, gear down, landing mode, ILS powered, selected and valid, command steering | 3 s |
 | `missile` | Mode A-A, missile | 3 s |
 | `eegs` | Mode A-A, gun with EEGS, no lock | 3 s |
+| `eegs-turn` | Mode A-A, gun with EEGS, no lock, stick at 25 % right and 50 % nose-up | 2 s |
 | `ccip` | Mode A-G, CCIP | 3 s |
 | `strafe` | Mode A-G, STRF | 3 s |
 
@@ -140,6 +141,10 @@ The navigation scene is the picture at the top of this page.
 | Missile (`missile`) | Gun (`eegs`) |
 |---|---|
 | ![Missile presentation](../images/hud/hud-scene-missile.png) | ![Gun presentation](../images/hud/hud-scene-eegs.png) |
+
+![Gun presentation in a turn](../images/hud/hud-scene-eegs-turn.png)
+
+*Gun presentation in a turn (`eegs-turn`): the funnel hangs along gravity.*
 
 | CCIP (`ccip`) | Strafe (`strafe`) |
 |---|---|
@@ -189,13 +194,20 @@ side. The "before" captures use the same scenes with the previous runtime.
   weapon. Load factor is above the speed scale.
 - **Right data block.** Radar altitude, range in nautical miles (`F` for a
   target or impact point, `B` for the steerpoint), time, then distance and number
-  of the steerpoint (`009>04`). A field without valid data stays blank.
+  of the steerpoint (`009>04`). The time is the time to the steerpoint, except in
+  CCIP (time to release, `REL --` when unknown) and with a missile selected
+  (`A` for its computed flight time, `T` for the missile in flight). Radar altitude
+  shows `R ----` when it is unavailable or unreliable. The other fields stay blank
+  without valid data.
 - **Steerpoint diamond.** It is conformal. Beyond the scales it stays at the
   edge under a limit-X.
 - **ILS bars and steering cue** use the flight path marker as their reference:
   on course and on slope, the bars cross on it.
 - **Energy cue.** The caret left of the flight path marker is above the wing
   when the aircraft gains energy, below when it loses energy.
+- **Ghost horizon.** Beyond 9.45 degrees of pitch the horizon leaves the glass. A
+  row of short dashes pinned at the edge then only shows on which side it lies;
+  it is not at its true angle.
 - **Clipping.** The pitch ladder is cut at the speed and altitude scales, and its
   rungs are hidden behind the heading scale. Where stencil clipping is not
   available, the lines simply cross.
@@ -724,8 +736,10 @@ continuously. Exact degree elevation converts that quadratic to the authored
 five-point quartic Bezier format without changing its shape.
 
 Both rails use one transverse axis for the complete frame. Their control
-points are `centerline +/- halfWidth`, with a positive linear interpolation
-between the physical near and far widths. The resulting walls remain parallel,
+points are `centerline +/- halfWidth`. The half-width is a second quadratic
+fitted to the physical widths of the stations: angular width follows the inverse
+of range, so the walls flare toward the near end instead of forming a straight V.
+It is kept convex and strictly decreasing. The resulting walls stay
 separated and monotonically narrowing for every rendered Bezier parameter;
 they cannot exchange sides or form independent S curves. After applying the
 high Gun Bore Cross anchor, the complete control hull is translated only when

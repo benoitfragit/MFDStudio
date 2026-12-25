@@ -152,7 +152,7 @@ TEST(HudMovingScaleTests, HostileInputsStayFiniteAndBounded)
         input.weapon.masterMode = hud::HudMasterMode::AirToAir;
         input.weapon.weaponMode = hud::HudWeaponMode::AirToAirMissile;
         input.weapon.masterArm = true;
-        input.weapon.missileInFlight = (hostile > 0.0f);
+        input.weapon.missileInFlight = true;
         input.weapon.activeMissileTimeRemainingSeconds = hostile;
         input.weapon.selectedMissileTimeOfFlightSeconds = hostile;
         input.target.valid = true;
@@ -180,6 +180,9 @@ TEST(HudMovingScaleTests, HostileInputsStayFiniteAndBounded)
             hud::detail::kHeadingScaleTickSpacingHudUnits);
         EXPECT_TRUE(std::isfinite(frame.navigation.steerpointPosition.x));
         EXPECT_TRUE(std::isfinite(frame.navigation.steerpointPosition.y));
+
+        EXPECT_TRUE(std::isfinite(frame.weapon.activeMissileTimeRemainingSeconds));
+        EXPECT_TRUE(std::isfinite(frame.weapon.selectedMissileTimeOfFlightSeconds));
 
         // The text formatting layer must survive the same values.
         hud_ui::HudUi ui;
@@ -290,15 +293,15 @@ TEST(HudReadabilityTests, LaunchZoneMarksFollowTheirInput)
     input.weapon.masterArm = true;
     input.weapon.selectedWeaponQuantity = 1;
     input.weapon.launchZone.rmax1Nm = 20.0f;
-    input.weapon.launchZone.rmax2Nm = 10.0f;
+    input.weapon.launchZone.rmax2Nm = 15.0f;
     input.weapon.launchZone.rmin2Nm = 4.0f;
     input.weapon.launchZone.rmin1Nm = 2.0f;
     input.target.valid = true;
     input.target.rangeMeters = 10.0f * kNauticalMileToMeters;
 
     const hud::HudWeaponFrame weapon = hud::BuildHudFrame(input).weapon;
-    EXPECT_NEAR(weapon.rangeCuePosition.y, weapon.launchZoneRmax2Y, 1.0e-4f);
-    EXPECT_NEAR(weapon.launchZoneRmax2Y, 0.0f, 1.0e-4f);
+    EXPECT_NEAR(weapon.rangeCuePosition.y, 0.0f, 1.0e-4f);
+    EXPECT_NEAR(weapon.launchZoneRmax2Y, 0.1225f, 1.0e-4f);
     EXPECT_LT(weapon.launchZoneRmin2Y, weapon.launchZoneRmax2Y);
     EXPECT_LT(weapon.launchZoneRmin1Y, weapon.launchZoneRmin2Y);
 
@@ -368,8 +371,42 @@ TEST(HudAttitudeTests, HorizonBanksLikeTheEarthSeenFromTheBody)
             EXPECT_NEAR(distanceToLine, 0.0f, 0.01f);
         }
         EXPECT_FLOAT_EQ(attitude.bankAngleIndicatorRotationDegrees, rollDegrees);
+
+        // The other earth-referenced symbols share the same rotation.
+        input.approach.landingModeActive = true;
+        input.weapon.masterMode = hud::HudMasterMode::AirToAir;
+        input.weapon.masterArm = true;
+        input.target.valid = true;
+        const hud::HudFrame frame = hud::BuildHudFrame(input);
+        const hud::HudVec2 landingLine = frame.approach.minusTwoPointFivePitchLinePosition;
+        EXPECT_GT(landingLine.x * std::sin(lineRadians), 0.0f);
+        EXPECT_LT(landingLine.y, 0.0f);
+        EXPECT_LT(attitude.zenithPosition.x * std::sin(lineRadians), 0.0f);
+        hud_ui::HudUi ui;
+        ui.Initialize();
+        const hud::HudController controller;
+        controller.Populate(ui, input);
+        EXPECT_FLOAT_EQ(ui.HUD().landingPitchLine.GetRotationDegrees(), rollDegrees);
+        EXPECT_FLOAT_EQ(ui.HUD().attackSteeringCue.GetRotationDegrees(), rollDegrees);
+        EXPECT_FLOAT_EQ(ui.HUD().bankAngleIndicator.GetRotationDegrees(), rollDegrees);
         EXPECT_FLOAT_EQ(attitude.ladderRotationDegrees, attitude.trueHorizonRotationDegrees);
     }
+}
+
+TEST(HudAttitudeTests, EquivalentAttitudeBeyondVerticalDrawsTheSameHorizon)
+{
+    // Pitch 175 with roll 20 is the attitude pitch 5, roll -160, half a turn away.
+    hud::HudInputSample folded;
+    folded.aircraft.pitchRad = 175.0f * kDegreesToRadians;
+    folded.aircraft.rollRad = 20.0f * kDegreesToRadians;
+    hud::HudInputSample direct;
+    direct.aircraft.pitchRad = 5.0f * kDegreesToRadians;
+    direct.aircraft.rollRad = -160.0f * kDegreesToRadians;
+    const hud::HudAttitudeFrame first = hud::BuildHudFrame(folded).attitude;
+    const hud::HudAttitudeFrame second = hud::BuildHudFrame(direct).attitude;
+    EXPECT_NEAR(first.ladderRotationDegrees, second.ladderRotationDegrees, 1.0e-3f);
+    EXPECT_NEAR(first.ladderPosition.x, second.ladderPosition.x, 1.0e-4f);
+    EXPECT_NEAR(first.ladderPosition.y, second.ladderPosition.y, 1.0e-4f);
 }
 
 TEST(HudAttitudeTests, LandingPitchLineKeepsItsAngleOrLeavesTheGlass)
@@ -417,6 +454,7 @@ TEST(HudReadabilityTests, ScaleHandlesFollowTheFrame)
     EXPECT_FLOAT_EQ(page.headingTape.HeadingMark3().GetPosition().x, airData.headingScale.marks[3].offset);
     // 0.68 M at 15,050 ft is about 345 KCAS, well below the 430 kt true airspeed.
     EXPECT_EQ(page.speedTape.SpeedLabel2().GetText(), "35");
+    EXPECT_NEAR(std::stof(std::string(page.speedTape.SpeedValue().GetText())), 345.0f, 3.0f);
 
     input.weapon.masterMode = hud::HudMasterMode::AirToGround;
     controller.Populate(ui, input);
@@ -514,6 +552,66 @@ TEST(HudContractTests, PositionalInitializationOfFrameStructsIsUnchanged)
     EXPECT_FLOAT_EQ(state.mach, 0.65f);
     EXPECT_FLOAT_EQ(state.altitudeFeet, 15000.0f);
     EXPECT_FLOAT_EQ(state.radarAltitudeFeet, 14500.0f);
+
+    // Aggregates list their fields in declaration order: added ones come last.
+    const hud::HudWeaponFrame weapon {
+        true, true, {}, false, {}, false, false, {}, 1.0f, true, true, true, {}, false, true, {}, {}, 12.0f, true, 7.0f};
+    EXPECT_FLOAT_EQ(weapon.selectedMissileTimeOfFlightSeconds, 12.0f);
+    EXPECT_FLOAT_EQ(weapon.activeMissileTimeRemainingSeconds, 7.0f);
+}
+
+TEST(HudReadabilityTests, AirToGroundRangesAreInNauticalMiles)
+{
+    hud_ui::HudUi ui;
+    ui.Initialize();
+    const hud::HudController controller;
+    hud::HudInputSample input = LevelFlightSample(15000.0f, 430.0f, 0.68f);
+    input.weapon.masterMode = hud::HudMasterMode::AirToGround;
+    input.weapon.masterArm = true;
+    input.weapon.gunRoundsRemaining = 510;
+    input.airGround.valid = true;
+    input.airGround.slantRangeMeters = 3.9f * kNauticalMileToMeters;
+
+    input.weapon.weaponMode = hud::HudWeaponMode::AirToGroundCcip;
+    controller.Populate(ui, input);
+    EXPECT_EQ(ui.HUD().rightStatus.RangeValue().GetText(), "F003.9");
+    input.weapon.weaponMode = hud::HudWeaponMode::AirToGroundStrafe;
+    input.weapon.gunMode = hud::HudGunMode::Strafe;
+    controller.Populate(ui, input);
+    EXPECT_EQ(ui.HUD().rightStatus.RangeValue().GetText(), "F003.9");
+}
+
+TEST(HudReadabilityTests, FunnelWallsFlareInsteadOfFormingAStraightV)
+{
+    hud::HudInputSample input = LevelFlightSample(15000.0f, 430.0f, 0.68f);
+    input.weapon.masterMode = hud::HudMasterMode::AirToAir;
+    input.weapon.weaponMode = hud::HudWeaponMode::AirToAirGun;
+    input.weapon.gunMode = hud::HudGunMode::Eegs;
+    input.weapon.masterArm = true;
+    input.weapon.gunRoundsRemaining = 510;
+    for (std::size_t index = 0U; index < input.gunTrajectory.points.size(); ++index)
+    {
+        const float fraction =
+            static_cast<float>(index) / static_cast<float>(input.gunTrajectory.points.size() - 1U);
+        hud::GunTrajectoryPointNed& point = input.gunTrajectory.points[index];
+        point.northMeters = (600.0f + 2400.0f * fraction) * kFeetToMeters;
+        point.downMeters = 1.0f + 6.0f * fraction * fraction;
+        point.valid = true;
+    }
+
+    const hud::HudGunFrame gun = hud::BuildHudFrame(input).gun;
+    ASSERT_TRUE(gun.eegsFunnelVisible);
+    const auto gapAt = [&gun](const std::size_t index)
+    {
+        return gun.eegsFunnelRightControlPoints[index].x - gun.eegsFunnelLeftControlPoints[index].x;
+    };
+    EXPECT_LT(gapAt(2U), 0.45f * (gapAt(0U) + gapAt(4U)));
+    for (std::size_t index = 1U; index < gun.eegsFunnelLeftControlPoints.size(); ++index)
+    {
+        EXPECT_LT(gapAt(index), gapAt(index - 1U));
+    }
+    // A flat trajectory still draws a funnel long enough to read.
+    EXPECT_GT(gun.eegsFunnelLeftControlPoints.front().y - gun.eegsFunnelLeftControlPoints.back().y, 0.5f);
 }
 
 TEST(HudReadabilityTests, HeadingTapeLeavesTheLowerGlassToAirToGroundSymbols)

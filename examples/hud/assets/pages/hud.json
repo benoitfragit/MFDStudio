@@ -117,35 +117,140 @@
       ]
     },
     {
+      "id": "headingLabelMask",
+      "layerId": "ladder",
+      "clipping": {
+        "mode": "inner",
+        "primitive": "heading_label_mask"
+      },
+      "elements": [
+        {
+          "id": "heading_label_mask",
+          "type": "rectangle",
+          "position": [
+            0,
+            -0.545
+          ],
+          "width": 0.7,
+          "height": 0.056,
+          "filled": false,
+          "stroke": "#00000000",
+          "thickness": 0.001
+        }
+      ]
+    },
+    {
       "id": "ghostHorizon",
       "layerId": "ladder",
       "visible": false,
       "elements": [
         {
-          "id": "ghost_left",
+          "id": "ghost_left_0",
           "type": "line",
-          "lineStyle": "dashed",
           "start": [
-            -0.7,
+            -0.09,
             0
           ],
           "end": [
-            -0.09,
+            -0.125,
             0
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.004
         },
         {
-          "id": "ghost_right",
+          "id": "ghost_left_1",
           "type": "line",
-          "lineStyle": "dashed",
+          "start": [
+            -0.2,
+            0
+          ],
+          "end": [
+            -0.235,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_2",
+          "type": "line",
+          "start": [
+            -0.31,
+            0
+          ],
+          "end": [
+            -0.345,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_left_3",
+          "type": "line",
+          "start": [
+            -0.42,
+            0
+          ],
+          "end": [
+            -0.455,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_0",
+          "type": "line",
           "start": [
             0.09,
             0
           ],
           "end": [
-            0.7,
+            0.125,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_1",
+          "type": "line",
+          "start": [
+            0.2,
+            0
+          ],
+          "end": [
+            0.235,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_2",
+          "type": "line",
+          "start": [
+            0.31,
+            0
+          ],
+          "end": [
+            0.345,
+            0
+          ],
+          "stroke": "#33FF88FF",
+          "thickness": 0.004
+        },
+        {
+          "id": "ghost_right_3",
+          "type": "line",
+          "start": [
+            0.42,
+            0
+          ],
+          "end": [
+            0.455,
             0
           ],
           "stroke": "#33FF88FF",

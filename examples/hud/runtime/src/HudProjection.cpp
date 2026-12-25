@@ -74,7 +74,7 @@ constexpr float kFunnelGeometryEpsilon = 0.000001f;
 // abruptly changing ballistic history is projected into the finite HUD page.
 // These bounds affect only its display mechanization; physical endpoint widths
 // still come from target wingspan and the 600/3000-foot slant ranges.
-constexpr float kMinimumFunnelAxisLengthHudUnits = 0.24f;
+constexpr float kMinimumFunnelAxisLengthHudUnits = 0.52f;
 constexpr float kMaximumFunnelAxisLengthHudUnits = 0.72f;
 constexpr float kMaximumNearStationOffsetHudUnits = 0.16f;
 constexpr float kMaximumFunnelBendFraction = 0.18f;
@@ -82,6 +82,9 @@ constexpr float kMinimumFunnelControlProgress = 0.20f;
 constexpr float kMaximumFunnelControlProgress = 0.80f;
 constexpr float kFunnelBallisticDirectionWeight = 0.10f;
 constexpr float kMinimumFunnelWidthReductionFraction = 0.01f;
+// Share of the total narrowing kept for the far half, so the walls never touch
+// a constant width before their end.
+constexpr float kMinimumFunnelFarTaperFraction = 0.12f;
 constexpr float kMaximumFunnelHalfWidthHudUnits = 0.40f;
 constexpr float kFunnelApertureMarginHudUnits = 0.02f;
 constexpr float kFpmHorizontalLimitHudUnits = 0.54f;
@@ -504,6 +507,38 @@ void TranslateFunnelRails(FunnelRails& rails, const HudVec2 translation) noexcep
     }
 }
 
+// Half-width halfway along the funnel, taken from the physical stations. The
+// angular width follows the inverse of range, so the walls flare toward the
+// near end instead of forming a straight V.
+float FunnelWidthControl(const ProjectedFunnelStations& stations,
+                         const float nearHalfWidth,
+                         const float farHalfWidth) noexcept
+{
+    float weightedResidual = 0.0f;
+    float squaredBasisSum = 0.0f;
+    for (std::size_t index = 1U; index + 1U < stations.count; ++index)
+    {
+        const float t = static_cast<float>(index) / static_cast<float>(stations.count - 1U);
+        const float oneMinusT = 1.0f - t;
+        const float controlBasis = 2.0f * oneMinusT * t;
+        const float endpoints = nearHalfWidth * oneMinusT * oneMinusT + farHalfWidth * t * t;
+        weightedResidual += (stations.halfWidths[index] - endpoints) * controlBasis;
+        squaredBasisSum += controlBasis * controlBasis;
+    }
+
+    const float straightControl = (nearHalfWidth + farHalfWidth) * 0.5f;
+    if (squaredBasisSum <= kFunnelGeometryEpsilon)
+    {
+        return straightControl;
+    }
+
+    // Between these bounds the width is convex and strictly decreasing.
+    return Clamp(
+        weightedResidual / squaredBasisSum,
+        farHalfWidth + (nearHalfWidth - farHalfWidth) * kMinimumFunnelFarTaperFraction,
+        straightControl);
+}
+
 FunnelRails BuildConstrainedFunnelRails(const ProjectedFunnelStations& stations,
                                         const AircraftInputSample& aircraft) noexcept
 {
@@ -531,12 +566,15 @@ FunnelRails BuildConstrainedFunnelRails(const ProjectedFunnelStations& stations,
         kFunnelGeometryEpsilon,
         maximumFarHalfWidth);
 
+    // The width uses the same degree elevation as the centerline: carry it in the
+    // x component of a second curve.
+    const HudFunnelControlPoints widthControls = ElevateQuadraticToQuartic(QuadraticHudCurve {
+        HudVec2 {nearHalfWidth, 0.0f},
+        HudVec2 {FunnelWidthControl(stations, nearHalfWidth, farHalfWidth), 0.0f},
+        HudVec2 {farHalfWidth, 0.0f}});
     for (std::size_t index = 0U; index < centerControls.size(); ++index)
     {
-        const float t = static_cast<float>(index) /
-            static_cast<float>(centerControls.size() - 1U);
-        const float halfWidth = nearHalfWidth + (farHalfWidth - nearHalfWidth) * t;
-        const HudVec2 halfWidthOffset = ScaleHudVector(rightNormal, halfWidth);
+        const HudVec2 halfWidthOffset = ScaleHudVector(rightNormal, widthControls[index].x);
         rails.left[index] = SubtractHudVectors(centerControls[index], halfWidthOffset);
         rails.right[index] = AddHudVectors(centerControls[index], halfWidthOffset);
     }
@@ -953,8 +991,8 @@ HudGunFrame BuildGunFrame(const HudInputSample& input) noexcept
     {
         // Both walls derive from one constrained quadratic centerline and one
         // transverse axis. Degree elevation preserves that centerline exactly
-        // while matching the authored five-control-point primitive. A linearly
-        // decreasing physical half-width makes crossings and twists impossible
+        // while matching the authored five-control-point primitive. A convex,
+        // strictly decreasing half-width makes crossings and twists impossible
         // for every rendered Bezier parameter.
         const FunnelRails rails = BuildConstrainedFunnelRails(
             funnelStations,
@@ -972,7 +1010,7 @@ HudGunFrame BuildGunFrame(const HudInputSample& input) noexcept
 
     frame.mrgsPosition = HudVec2 {
         0.0f,
-        0.065f};
+        0.13f};
     frame.mrgsRotationDegrees = frame.eegsFunnelRotationDegrees;
 
     if (frame.tdCircleVisible)

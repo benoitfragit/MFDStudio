@@ -780,6 +780,7 @@ void ApplyLandingApproach(hud_ui::HUDMockupPage& hud, const HudInputSample& inpu
     const float headingTapeY = approach.headingTapeShiftedUp ? kUpperHeadingTapeOffsetY : 0.0f;
     hud.headingTape.SetPosition(mfd::Vec2 {0.0f, headingTapeY});
     hud.headingLadderMask.SetPosition(mfd::Vec2 {0.0f, headingTapeY});
+    hud.headingLabelMask.SetPosition(mfd::Vec2 {0.0f, headingTapeY});
     hud.headingTicks.SetPosition(mfd::Vec2 {frame.airData.headingScale.tickOffset, headingTapeY});
     const bool flightPathMarkerVisible = input.approach.flightPathMarkerAvailable &&
         detail::ResolveAircraftVelocityDirection(input.aircraft).valid;
