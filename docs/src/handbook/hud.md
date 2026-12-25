@@ -567,11 +567,26 @@ version 4.37:
 | Pitch bars | Every 5 degrees, 25 mR long, dashed below the horizon | 112 |
 | Ghost horizon | On a circle of 8 degrees radius | 112 |
 | Nadir symbol | Circle 31.4 mR across, 15.7 mR line | 112 |
+| ILS steering cue | The great circle steering cue: 6 mR circle, 12 mR line | 108 |
 
-The gun, CCIP, strafe, missile and ILS reticles were not checked in the manual.
-They keep the milliradian sizes they were authored with, redrawn at the new scale;
-the strafe reticle is still 50 mR across. The gap in the middle of the pitch bars
-and the length of the bank marks are design choices. The attitude awareness arc
+The author's captures in `examples/hud/visual_ref` give the other air-to-ground
+sizes. Each capture carries its own ruler: the 5 and 10 degree pitch bars for CCIP,
+the 50 mR circle for strafe. On that ruler the flight path marker of the capture
+measures 10 mR and its pitch bars 26 mR, which matches the manual. The values are
+rounded to the nearest half or whole milliradian:
+
+| Symbol | Value | Capture |
+|---|---|---|
+| Boresight cross | 15 mR across | `hud_ag_ccip_reference.png` |
+| Gap in the pitch bars | 17 mR on each side, 7 mR ticks | `hud_ag_ccip_reference.png` |
+| CCIP pipper | 12 mR across | `hud_ag_ccip_reference.png` |
+| Solution cue | 15 mR wide | `hud_ag_ccip_reference.png` |
+| Pull-up anticipation cue | 20 mR wide, 4 mR ends | `hud_ag_ccip_reference.png` |
+| Strafe reticle | 50 and 40 mR circles, 6 mR ticks, indices at 16 mR | `hud_ag_strf_reference.png` |
+
+The gun and missile reticles have no such ruler. They keep the milliradian sizes
+they were authored with, redrawn at the new scale. The length of the bank marks is a
+design choice. The attitude awareness arc
 belongs to the dogfight presentation, which this example does not have.
 
 Pitch ladder bars are drawn every 5 degrees at `y = degrees * 0.08`. Bars above

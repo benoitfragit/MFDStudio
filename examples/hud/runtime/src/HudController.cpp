@@ -30,7 +30,7 @@ namespace
 constexpr mfd::ColorRgba kHudGreen {51, 255, 136, 255};
 constexpr mfd::ColorRgba kHudBright {123, 255, 180, 255};
 // Authored radius of hud_ccip_pipper, where the bomb fall line stops.
-constexpr float kCcipPipperRadiusHudUnits = 0.045f;
+constexpr float kCcipPipperRadiusHudUnits = 0.0275f;
 constexpr float kUpperHeadingTapeOffsetY = 1.22f;
 constexpr float kMaximumDisplayedRangeNm = 999.0f;
 constexpr float kMaximumDisplayedCountdownSeconds = 999.0f;

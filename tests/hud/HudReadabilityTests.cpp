@@ -549,6 +549,13 @@ TEST(HudAssetTests, ReticlesHaveTheirMilliradianSizes)
         MilsToHudUnits(25.0f),
         kAuthoredTolerance);
 
+    const std::string cross = ReadHudAsset("reticles/hud_boresight.json");
+    EXPECT_NEAR(ReadAuthoredNumber(cross, "cross_right", "end"), MilsToHudUnits(7.5f), kAuthoredTolerance);
+    const std::string pipper = ReadHudAsset("reticles/hud_ccip_pipper.json");
+    EXPECT_NEAR(ReadAuthoredNumber(pipper, "ccip_pipper_circle", "radius"), MilsToHudUnits(6.0f), kAuthoredTolerance);
+    const std::string steering = ReadHudAsset("reticles/hud_ils_command_steering.json");
+    EXPECT_NEAR(ReadAuthoredNumber(steering, "cmd_circle", "radius"), MilsToHudUnits(3.0f), kAuthoredTolerance);
+
     const std::string strafe = ReadHudAsset("reticles/hud_strafe_reticle.json");
     EXPECT_NEAR(ReadAuthoredNumber(strafe, "strafe_outer_50mr", "radius"), MilsToHudUnits(25.0f), kAuthoredTolerance);
 

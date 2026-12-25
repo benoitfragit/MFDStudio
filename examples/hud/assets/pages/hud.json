@@ -863,7 +863,7 @@
         {
           "id": "steerpoint_diamond",
           "type": "diamond",
-          "size": 0.05,
+          "size": 0.0413,
           "filled": false,
           "stroke": "#33FF88FF",
           "thickness": 0.005

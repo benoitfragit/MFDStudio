@@ -5,11 +5,11 @@
       "id": "landing_pitch_left_0",
       "type": "line",
       "start": [
-        -0.2456,
+        -0.1925,
         0.0
       ],
       "end": [
-        -0.1473,
+        -0.1467,
         0.0
       ],
       "stroke": "#33FF88FF",
@@ -20,11 +20,11 @@
       "id": "landing_pitch_left_1",
       "type": "line",
       "start": [
-        -0.1146,
+        -0.1238,
         0.0
       ],
       "end": [
-        -0.0491,
+        -0.0779,
         0.0
       ],
       "stroke": "#33FF88FF",
@@ -35,11 +35,11 @@
       "id": "landing_pitch_right_0",
       "type": "line",
       "start": [
-        0.0491,
+        0.0779,
         0.0
       ],
       "end": [
-        0.1146,
+        0.1238,
         0.0
       ],
       "stroke": "#33FF88FF",
@@ -50,11 +50,11 @@
       "id": "landing_pitch_right_1",
       "type": "line",
       "start": [
-        0.1473,
+        0.1467,
         0.0
       ],
       "end": [
-        0.2456,
+        0.1925,
         0.0
       ],
       "stroke": "#33FF88FF",
@@ -66,7 +66,7 @@
       "type": "text",
       "text": "2.5",
       "position": [
-        -0.2947,
+        -0.2338,
         0.0
       ],
       "fontSize": 0.044,
@@ -79,7 +79,7 @@
       "type": "text",
       "text": "2.5",
       "position": [
-        0.2947,
+        0.2338,
         0.0
       ],
       "fontSize": 0.044,
