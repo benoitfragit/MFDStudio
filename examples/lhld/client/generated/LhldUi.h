@@ -45,6 +45,412 @@ using TextHandle = mfd::client::TextHandle;
 using TimeHandle = mfd::client::TimeHandle;
 using WindowDisplay = mfd::client::WindowDisplay;
 
+class DatalinkFriendlyDynamicReticle final : private mfd::client::DynamicReticle
+{
+public:
+    explicit DatalinkFriendlyDynamicReticle(std::string_view reticleId);
+    using mfd::client::DynamicReticle::Blink;
+    using mfd::client::DynamicReticle::ClearDirty;
+    using mfd::client::DynamicReticle::Id;
+    using mfd::client::DynamicReticle::IsAlive;
+    using mfd::client::DynamicReticle::IsStrobeCaptured;
+    using mfd::client::DynamicReticle::SetVisible;
+    using mfd::client::DynamicReticle::SetBlinkEnabled;
+    using mfd::client::DynamicReticle::SetBlink;
+    using mfd::client::DynamicReticle::SetBlinkType;
+    using mfd::client::DynamicReticle::ClearBlinkType;
+    using mfd::client::DynamicReticle::SetPosition;
+    using mfd::client::DynamicReticle::SetRotationDegrees;
+    using mfd::client::DynamicReticle::SetColor;
+    using mfd::client::DynamicReticle::SetThickness;
+    using mfd::client::DynamicReticle::GetVisible;
+    using mfd::client::DynamicReticle::GetPosition;
+    using mfd::client::DynamicReticle::GetRotationDegrees;
+    using mfd::client::DynamicReticle::GetScale;
+    using mfd::client::DynamicReticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    CircleHandle& Symbol() noexcept;
+    LineHandle& HeadingVector() noexcept;
+    TextHandle& Altitude() noexcept;
+
+private:
+    friend class DatalinkFriendlyDynamicReticleSet;
+    CircleHandle symbol_;
+    LineHandle headingVector_;
+    TextHandle altitude_;
+};
+
+class DatalinkFriendlyDynamicReticleSet final : private mfd::client::GeneratedDynamicReticleSet
+{
+public:
+    explicit DatalinkFriendlyDynamicReticleSet(std::string_view pageName, mfd::TransportId pageTransportId = 0, RuntimeFeedbackState* feedbackState = nullptr);
+    using mfd::client::GeneratedDynamicReticleSet::AppendCommands;
+    using mfd::client::GeneratedDynamicReticleSet::AppendRemovalCommands;
+    using mfd::client::GeneratedDynamicReticleSet::ClearDirty;
+    using mfd::client::GeneratedDynamicReticleSet::ResetToAuthored;
+    using mfd::client::GeneratedDynamicReticleSet::SetStrobeMagnetEnabled;
+    using mfd::client::GeneratedDynamicReticleSet::SetVisible;
+    DatalinkFriendlyDynamicReticle& Create();
+    void Remove(DatalinkFriendlyDynamicReticle& reticle);
+
+protected:
+    std::unique_ptr<mfd::client::DynamicReticle> CreateReticle(std::string_view reticleId) override;
+};
+
+class DatalinkHostileDynamicReticle final : private mfd::client::DynamicReticle
+{
+public:
+    explicit DatalinkHostileDynamicReticle(std::string_view reticleId);
+    using mfd::client::DynamicReticle::Blink;
+    using mfd::client::DynamicReticle::ClearDirty;
+    using mfd::client::DynamicReticle::Id;
+    using mfd::client::DynamicReticle::IsAlive;
+    using mfd::client::DynamicReticle::IsStrobeCaptured;
+    using mfd::client::DynamicReticle::SetVisible;
+    using mfd::client::DynamicReticle::SetBlinkEnabled;
+    using mfd::client::DynamicReticle::SetBlink;
+    using mfd::client::DynamicReticle::SetBlinkType;
+    using mfd::client::DynamicReticle::ClearBlinkType;
+    using mfd::client::DynamicReticle::SetPosition;
+    using mfd::client::DynamicReticle::SetRotationDegrees;
+    using mfd::client::DynamicReticle::SetColor;
+    using mfd::client::DynamicReticle::SetThickness;
+    using mfd::client::DynamicReticle::GetVisible;
+    using mfd::client::DynamicReticle::GetPosition;
+    using mfd::client::DynamicReticle::GetRotationDegrees;
+    using mfd::client::DynamicReticle::GetScale;
+    using mfd::client::DynamicReticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TriangleHandle& Symbol() noexcept;
+    LineHandle& HeadingVector() noexcept;
+    TextHandle& Altitude() noexcept;
+
+private:
+    friend class DatalinkHostileDynamicReticleSet;
+    TriangleHandle symbol_;
+    LineHandle headingVector_;
+    TextHandle altitude_;
+};
+
+class DatalinkHostileDynamicReticleSet final : private mfd::client::GeneratedDynamicReticleSet
+{
+public:
+    explicit DatalinkHostileDynamicReticleSet(std::string_view pageName, mfd::TransportId pageTransportId = 0, RuntimeFeedbackState* feedbackState = nullptr);
+    using mfd::client::GeneratedDynamicReticleSet::AppendCommands;
+    using mfd::client::GeneratedDynamicReticleSet::AppendRemovalCommands;
+    using mfd::client::GeneratedDynamicReticleSet::ClearDirty;
+    using mfd::client::GeneratedDynamicReticleSet::ResetToAuthored;
+    using mfd::client::GeneratedDynamicReticleSet::SetStrobeMagnetEnabled;
+    using mfd::client::GeneratedDynamicReticleSet::SetVisible;
+    DatalinkHostileDynamicReticle& Create();
+    void Remove(DatalinkHostileDynamicReticle& reticle);
+
+protected:
+    std::unique_ptr<mfd::client::DynamicReticle> CreateReticle(std::string_view reticleId) override;
+};
+
+class DatalinkUnknownDynamicReticle final : private mfd::client::DynamicReticle
+{
+public:
+    explicit DatalinkUnknownDynamicReticle(std::string_view reticleId);
+    using mfd::client::DynamicReticle::Blink;
+    using mfd::client::DynamicReticle::ClearDirty;
+    using mfd::client::DynamicReticle::Id;
+    using mfd::client::DynamicReticle::IsAlive;
+    using mfd::client::DynamicReticle::IsStrobeCaptured;
+    using mfd::client::DynamicReticle::SetVisible;
+    using mfd::client::DynamicReticle::SetBlinkEnabled;
+    using mfd::client::DynamicReticle::SetBlink;
+    using mfd::client::DynamicReticle::SetBlinkType;
+    using mfd::client::DynamicReticle::ClearBlinkType;
+    using mfd::client::DynamicReticle::SetPosition;
+    using mfd::client::DynamicReticle::SetRotationDegrees;
+    using mfd::client::DynamicReticle::SetColor;
+    using mfd::client::DynamicReticle::SetThickness;
+    using mfd::client::DynamicReticle::GetVisible;
+    using mfd::client::DynamicReticle::GetPosition;
+    using mfd::client::DynamicReticle::GetRotationDegrees;
+    using mfd::client::DynamicReticle::GetScale;
+    using mfd::client::DynamicReticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    RectangleHandle& Symbol() noexcept;
+    LineHandle& HeadingVector() noexcept;
+    TextHandle& Altitude() noexcept;
+
+private:
+    friend class DatalinkUnknownDynamicReticleSet;
+    RectangleHandle symbol_;
+    LineHandle headingVector_;
+    TextHandle altitude_;
+};
+
+class DatalinkUnknownDynamicReticleSet final : private mfd::client::GeneratedDynamicReticleSet
+{
+public:
+    explicit DatalinkUnknownDynamicReticleSet(std::string_view pageName, mfd::TransportId pageTransportId = 0, RuntimeFeedbackState* feedbackState = nullptr);
+    using mfd::client::GeneratedDynamicReticleSet::AppendCommands;
+    using mfd::client::GeneratedDynamicReticleSet::AppendRemovalCommands;
+    using mfd::client::GeneratedDynamicReticleSet::ClearDirty;
+    using mfd::client::GeneratedDynamicReticleSet::ResetToAuthored;
+    using mfd::client::GeneratedDynamicReticleSet::SetStrobeMagnetEnabled;
+    using mfd::client::GeneratedDynamicReticleSet::SetVisible;
+    DatalinkUnknownDynamicReticle& Create();
+    void Remove(DatalinkUnknownDynamicReticle& reticle);
+
+protected:
+    std::unique_ptr<mfd::client::DynamicReticle> CreateReticle(std::string_view reticleId) override;
+};
+
+class DatalinkWingmanDynamicReticle final : private mfd::client::DynamicReticle
+{
+public:
+    explicit DatalinkWingmanDynamicReticle(std::string_view reticleId);
+    using mfd::client::DynamicReticle::Blink;
+    using mfd::client::DynamicReticle::ClearDirty;
+    using mfd::client::DynamicReticle::Id;
+    using mfd::client::DynamicReticle::IsAlive;
+    using mfd::client::DynamicReticle::IsStrobeCaptured;
+    using mfd::client::DynamicReticle::SetVisible;
+    using mfd::client::DynamicReticle::SetBlinkEnabled;
+    using mfd::client::DynamicReticle::SetBlink;
+    using mfd::client::DynamicReticle::SetBlinkType;
+    using mfd::client::DynamicReticle::ClearBlinkType;
+    using mfd::client::DynamicReticle::SetPosition;
+    using mfd::client::DynamicReticle::SetRotationDegrees;
+    using mfd::client::DynamicReticle::SetColor;
+    using mfd::client::DynamicReticle::SetThickness;
+    using mfd::client::DynamicReticle::GetVisible;
+    using mfd::client::DynamicReticle::GetPosition;
+    using mfd::client::DynamicReticle::GetRotationDegrees;
+    using mfd::client::DynamicReticle::GetScale;
+    using mfd::client::DynamicReticle::GetText;
+    CircleHandle& Symbol() noexcept;
+    LineHandle& HeadingVector() noexcept;
+    TextHandle& FlightNumber() noexcept;
+    TextHandle& Altitude() noexcept;
+
+private:
+    friend class DatalinkWingmanDynamicReticleSet;
+    CircleHandle symbol_;
+    LineHandle headingVector_;
+    TextHandle flightNumber_;
+    TextHandle altitude_;
+};
+
+class DatalinkWingmanDynamicReticleSet final : private mfd::client::GeneratedDynamicReticleSet
+{
+public:
+    explicit DatalinkWingmanDynamicReticleSet(std::string_view pageName, mfd::TransportId pageTransportId = 0, RuntimeFeedbackState* feedbackState = nullptr);
+    using mfd::client::GeneratedDynamicReticleSet::AppendCommands;
+    using mfd::client::GeneratedDynamicReticleSet::AppendRemovalCommands;
+    using mfd::client::GeneratedDynamicReticleSet::ClearDirty;
+    using mfd::client::GeneratedDynamicReticleSet::ResetToAuthored;
+    using mfd::client::GeneratedDynamicReticleSet::SetStrobeMagnetEnabled;
+    using mfd::client::GeneratedDynamicReticleSet::SetVisible;
+    DatalinkWingmanDynamicReticle& Create();
+    void Remove(DatalinkWingmanDynamicReticle& reticle);
+
+protected:
+    std::unique_ptr<mfd::client::DynamicReticle> CreateReticle(std::string_view reticleId) override;
+};
+
+class GmReturnDynamicReticle final : private mfd::client::DynamicReticle
+{
+public:
+    explicit GmReturnDynamicReticle(std::string_view reticleId);
+    using mfd::client::DynamicReticle::Blink;
+    using mfd::client::DynamicReticle::ClearDirty;
+    using mfd::client::DynamicReticle::Id;
+    using mfd::client::DynamicReticle::IsAlive;
+    using mfd::client::DynamicReticle::IsStrobeCaptured;
+    using mfd::client::DynamicReticle::SetVisible;
+    using mfd::client::DynamicReticle::SetBlinkEnabled;
+    using mfd::client::DynamicReticle::SetBlink;
+    using mfd::client::DynamicReticle::SetBlinkType;
+    using mfd::client::DynamicReticle::ClearBlinkType;
+    using mfd::client::DynamicReticle::SetPosition;
+    using mfd::client::DynamicReticle::SetRotationDegrees;
+    using mfd::client::DynamicReticle::SetColor;
+    using mfd::client::DynamicReticle::SetThickness;
+    using mfd::client::DynamicReticle::GetVisible;
+    using mfd::client::DynamicReticle::GetPosition;
+    using mfd::client::DynamicReticle::GetRotationDegrees;
+    using mfd::client::DynamicReticle::GetScale;
+    using mfd::client::DynamicReticle::GetText;
+    RectangleHandle& Blob() noexcept;
+
+private:
+    friend class GmReturnDynamicReticleSet;
+    RectangleHandle blob_;
+};
+
+class GmReturnDynamicReticleSet final : private mfd::client::GeneratedDynamicReticleSet
+{
+public:
+    explicit GmReturnDynamicReticleSet(std::string_view pageName, mfd::TransportId pageTransportId = 0, RuntimeFeedbackState* feedbackState = nullptr);
+    using mfd::client::GeneratedDynamicReticleSet::AppendCommands;
+    using mfd::client::GeneratedDynamicReticleSet::AppendRemovalCommands;
+    using mfd::client::GeneratedDynamicReticleSet::ClearDirty;
+    using mfd::client::GeneratedDynamicReticleSet::ResetToAuthored;
+    using mfd::client::GeneratedDynamicReticleSet::SetStrobeMagnetEnabled;
+    using mfd::client::GeneratedDynamicReticleSet::SetVisible;
+    GmReturnDynamicReticle& Create();
+    void Remove(GmReturnDynamicReticle& reticle);
+
+protected:
+    std::unique_ptr<mfd::client::DynamicReticle> CreateReticle(std::string_view reticleId) override;
+};
+
+class GmSteerpointDynamicReticle final : private mfd::client::DynamicReticle
+{
+public:
+    explicit GmSteerpointDynamicReticle(std::string_view reticleId);
+    using mfd::client::DynamicReticle::Blink;
+    using mfd::client::DynamicReticle::ClearDirty;
+    using mfd::client::DynamicReticle::Id;
+    using mfd::client::DynamicReticle::IsAlive;
+    using mfd::client::DynamicReticle::IsStrobeCaptured;
+    using mfd::client::DynamicReticle::SetVisible;
+    using mfd::client::DynamicReticle::SetBlinkEnabled;
+    using mfd::client::DynamicReticle::SetBlink;
+    using mfd::client::DynamicReticle::SetBlinkType;
+    using mfd::client::DynamicReticle::ClearBlinkType;
+    using mfd::client::DynamicReticle::SetPosition;
+    using mfd::client::DynamicReticle::SetRotationDegrees;
+    using mfd::client::DynamicReticle::SetColor;
+    using mfd::client::DynamicReticle::SetThickness;
+    using mfd::client::DynamicReticle::GetVisible;
+    using mfd::client::DynamicReticle::GetPosition;
+    using mfd::client::DynamicReticle::GetRotationDegrees;
+    using mfd::client::DynamicReticle::GetScale;
+    using mfd::client::DynamicReticle::GetText;
+    PolylineHandle& Mark() noexcept;
+
+private:
+    friend class GmSteerpointDynamicReticleSet;
+    PolylineHandle mark_;
+};
+
+class GmSteerpointDynamicReticleSet final : private mfd::client::GeneratedDynamicReticleSet
+{
+public:
+    explicit GmSteerpointDynamicReticleSet(std::string_view pageName, mfd::TransportId pageTransportId = 0, RuntimeFeedbackState* feedbackState = nullptr);
+    using mfd::client::GeneratedDynamicReticleSet::AppendCommands;
+    using mfd::client::GeneratedDynamicReticleSet::AppendRemovalCommands;
+    using mfd::client::GeneratedDynamicReticleSet::ClearDirty;
+    using mfd::client::GeneratedDynamicReticleSet::ResetToAuthored;
+    using mfd::client::GeneratedDynamicReticleSet::SetStrobeMagnetEnabled;
+    using mfd::client::GeneratedDynamicReticleSet::SetVisible;
+    GmSteerpointDynamicReticle& Create();
+    void Remove(GmSteerpointDynamicReticle& reticle);
+
+protected:
+    std::unique_ptr<mfd::client::DynamicReticle> CreateReticle(std::string_view reticleId) override;
+};
+
+class NavThreatRingDynamicReticle final : private mfd::client::DynamicReticle
+{
+public:
+    explicit NavThreatRingDynamicReticle(std::string_view reticleId);
+    using mfd::client::DynamicReticle::Blink;
+    using mfd::client::DynamicReticle::ClearDirty;
+    using mfd::client::DynamicReticle::Id;
+    using mfd::client::DynamicReticle::IsAlive;
+    using mfd::client::DynamicReticle::IsStrobeCaptured;
+    using mfd::client::DynamicReticle::SetVisible;
+    using mfd::client::DynamicReticle::SetBlinkEnabled;
+    using mfd::client::DynamicReticle::SetBlink;
+    using mfd::client::DynamicReticle::SetBlinkType;
+    using mfd::client::DynamicReticle::ClearBlinkType;
+    using mfd::client::DynamicReticle::SetPosition;
+    using mfd::client::DynamicReticle::SetRotationDegrees;
+    using mfd::client::DynamicReticle::SetColor;
+    using mfd::client::DynamicReticle::SetThickness;
+    using mfd::client::DynamicReticle::GetVisible;
+    using mfd::client::DynamicReticle::GetPosition;
+    using mfd::client::DynamicReticle::GetRotationDegrees;
+    using mfd::client::DynamicReticle::GetScale;
+    using mfd::client::DynamicReticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    CircleHandle& Ring() noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    friend class NavThreatRingDynamicReticleSet;
+    CircleHandle ring_;
+    TextHandle label_;
+};
+
+class NavThreatRingDynamicReticleSet final : private mfd::client::GeneratedDynamicReticleSet
+{
+public:
+    explicit NavThreatRingDynamicReticleSet(std::string_view pageName, mfd::TransportId pageTransportId = 0, RuntimeFeedbackState* feedbackState = nullptr);
+    using mfd::client::GeneratedDynamicReticleSet::AppendCommands;
+    using mfd::client::GeneratedDynamicReticleSet::AppendRemovalCommands;
+    using mfd::client::GeneratedDynamicReticleSet::ClearDirty;
+    using mfd::client::GeneratedDynamicReticleSet::ResetToAuthored;
+    using mfd::client::GeneratedDynamicReticleSet::SetStrobeMagnetEnabled;
+    using mfd::client::GeneratedDynamicReticleSet::SetVisible;
+    NavThreatRingDynamicReticle& Create();
+    void Remove(NavThreatRingDynamicReticle& reticle);
+
+protected:
+    std::unique_ptr<mfd::client::DynamicReticle> CreateReticle(std::string_view reticleId) override;
+};
+
+class RadarAcmTrackDynamicReticle final : private mfd::client::DynamicReticle
+{
+public:
+    explicit RadarAcmTrackDynamicReticle(std::string_view reticleId);
+    using mfd::client::DynamicReticle::Blink;
+    using mfd::client::DynamicReticle::ClearDirty;
+    using mfd::client::DynamicReticle::Id;
+    using mfd::client::DynamicReticle::IsAlive;
+    using mfd::client::DynamicReticle::IsStrobeCaptured;
+    using mfd::client::DynamicReticle::SetVisible;
+    using mfd::client::DynamicReticle::SetBlinkEnabled;
+    using mfd::client::DynamicReticle::SetBlink;
+    using mfd::client::DynamicReticle::SetBlinkType;
+    using mfd::client::DynamicReticle::ClearBlinkType;
+    using mfd::client::DynamicReticle::SetPosition;
+    using mfd::client::DynamicReticle::SetRotationDegrees;
+    using mfd::client::DynamicReticle::SetColor;
+    using mfd::client::DynamicReticle::SetThickness;
+    using mfd::client::DynamicReticle::GetVisible;
+    using mfd::client::DynamicReticle::GetPosition;
+    using mfd::client::DynamicReticle::GetRotationDegrees;
+    using mfd::client::DynamicReticle::GetScale;
+    using mfd::client::DynamicReticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& TrackAltitude() noexcept;
+
+private:
+    friend class RadarAcmTrackDynamicReticleSet;
+    TextHandle trackAltitude_;
+};
+
+class RadarAcmTrackDynamicReticleSet final : private mfd::client::GeneratedDynamicReticleSet
+{
+public:
+    explicit RadarAcmTrackDynamicReticleSet(std::string_view pageName, mfd::TransportId pageTransportId = 0, RuntimeFeedbackState* feedbackState = nullptr);
+    using mfd::client::GeneratedDynamicReticleSet::AppendCommands;
+    using mfd::client::GeneratedDynamicReticleSet::AppendRemovalCommands;
+    using mfd::client::GeneratedDynamicReticleSet::ClearDirty;
+    using mfd::client::GeneratedDynamicReticleSet::ResetToAuthored;
+    using mfd::client::GeneratedDynamicReticleSet::SetStrobeMagnetEnabled;
+    using mfd::client::GeneratedDynamicReticleSet::SetVisible;
+    RadarAcmTrackDynamicReticle& Create();
+    void Remove(RadarAcmTrackDynamicReticle& reticle);
+
+protected:
+    std::unique_ptr<mfd::client::DynamicReticle> CreateReticle(std::string_view reticleId) override;
+};
+
 class RadarBuggedTrackDynamicReticle final : private mfd::client::DynamicReticle
 {
 public:
@@ -70,10 +476,14 @@ public:
     using mfd::client::DynamicReticle::GetText;
     void SetValue(std::string value);
     std::string_view GetValue() const noexcept;
+    SquareHandle& TrackSymbol() noexcept;
+    LineHandle& TrackVector() noexcept;
     TextHandle& TrackAltitude() noexcept;
 
 private:
     friend class RadarBuggedTrackDynamicReticleSet;
+    SquareHandle trackSymbol_;
+    LineHandle trackVector_;
     TextHandle trackAltitude_;
 };
 
@@ -89,6 +499,55 @@ public:
     using mfd::client::GeneratedDynamicReticleSet::SetVisible;
     RadarBuggedTrackDynamicReticle& Create();
     void Remove(RadarBuggedTrackDynamicReticle& reticle);
+
+protected:
+    std::unique_ptr<mfd::client::DynamicReticle> CreateReticle(std::string_view reticleId) override;
+};
+
+class RadarIffReplyDynamicReticle final : private mfd::client::DynamicReticle
+{
+public:
+    explicit RadarIffReplyDynamicReticle(std::string_view reticleId);
+    using mfd::client::DynamicReticle::Blink;
+    using mfd::client::DynamicReticle::ClearDirty;
+    using mfd::client::DynamicReticle::Id;
+    using mfd::client::DynamicReticle::IsAlive;
+    using mfd::client::DynamicReticle::IsStrobeCaptured;
+    using mfd::client::DynamicReticle::SetVisible;
+    using mfd::client::DynamicReticle::SetBlinkEnabled;
+    using mfd::client::DynamicReticle::SetBlink;
+    using mfd::client::DynamicReticle::SetBlinkType;
+    using mfd::client::DynamicReticle::ClearBlinkType;
+    using mfd::client::DynamicReticle::SetPosition;
+    using mfd::client::DynamicReticle::SetRotationDegrees;
+    using mfd::client::DynamicReticle::SetColor;
+    using mfd::client::DynamicReticle::SetThickness;
+    using mfd::client::DynamicReticle::GetVisible;
+    using mfd::client::DynamicReticle::GetPosition;
+    using mfd::client::DynamicReticle::GetRotationDegrees;
+    using mfd::client::DynamicReticle::GetScale;
+    using mfd::client::DynamicReticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Mode() noexcept;
+
+private:
+    friend class RadarIffReplyDynamicReticleSet;
+    TextHandle mode_;
+};
+
+class RadarIffReplyDynamicReticleSet final : private mfd::client::GeneratedDynamicReticleSet
+{
+public:
+    explicit RadarIffReplyDynamicReticleSet(std::string_view pageName, mfd::TransportId pageTransportId = 0, RuntimeFeedbackState* feedbackState = nullptr);
+    using mfd::client::GeneratedDynamicReticleSet::AppendCommands;
+    using mfd::client::GeneratedDynamicReticleSet::AppendRemovalCommands;
+    using mfd::client::GeneratedDynamicReticleSet::ClearDirty;
+    using mfd::client::GeneratedDynamicReticleSet::ResetToAuthored;
+    using mfd::client::GeneratedDynamicReticleSet::SetStrobeMagnetEnabled;
+    using mfd::client::GeneratedDynamicReticleSet::SetVisible;
+    RadarIffReplyDynamicReticle& Create();
+    void Remove(RadarIffReplyDynamicReticle& reticle);
 
 protected:
     std::unique_ptr<mfd::client::DynamicReticle> CreateReticle(std::string_view reticleId) override;
@@ -119,10 +578,14 @@ public:
     using mfd::client::DynamicReticle::GetText;
     void SetValue(std::string value);
     std::string_view GetValue() const noexcept;
+    SquareHandle& TrackSymbol() noexcept;
+    LineHandle& TrackVector() noexcept;
     TextHandle& TrackAltitude() noexcept;
 
 private:
     friend class RadarRwsTrackDynamicReticleSet;
+    SquareHandle trackSymbol_;
+    LineHandle trackVector_;
     TextHandle trackAltitude_;
 };
 
@@ -168,10 +631,14 @@ public:
     using mfd::client::DynamicReticle::GetText;
     void SetValue(std::string value);
     std::string_view GetValue() const noexcept;
+    SquareHandle& TrackSymbol() noexcept;
+    LineHandle& AspectVector() noexcept;
     TextHandle& TrackAltitude() noexcept;
 
 private:
     friend class RadarSttTrackDynamicReticleSet;
+    SquareHandle trackSymbol_;
+    LineHandle aspectVector_;
     TextHandle trackAltitude_;
 };
 
@@ -217,10 +684,14 @@ public:
     using mfd::client::DynamicReticle::GetText;
     void SetValue(std::string value);
     std::string_view GetValue() const noexcept;
+    SquareHandle& TrackSymbol() noexcept;
+    LineHandle& TrackVector() noexcept;
     TextHandle& TrackAltitude() noexcept;
 
 private:
     friend class RadarTwsTrackDynamicReticleSet;
+    SquareHandle trackSymbol_;
+    LineHandle trackVector_;
     TextHandle trackAltitude_;
 };
 
@@ -423,10 +894,6 @@ public:
     TextHandle& RightTwo() noexcept;
     TextHandle& RightThree() noexcept;
     TextHandle& RightFour() noexcept;
-    TextHandle& Swap() noexcept;
-    TextHandle& Fcr() noexcept;
-    TextHandle& Test() noexcept;
-    TextHandle& Declutter() noexcept;
 
 private:
     TextHandle rangeTop_;
@@ -435,10 +902,6 @@ private:
     TextHandle rightTwo_;
     TextHandle rightThree_;
     TextHandle rightFour_;
-    TextHandle swap_;
-    TextHandle fcr_;
-    TextHandle test_;
-    TextHandle declutter_;
 };
 
 class RadarRadarTopLabelsReticle final : private mfd::client::Reticle
@@ -809,6 +1272,43 @@ private:
     TextHandle message_;
 };
 
+class RadarRadarLaunchZoneReticle final : private mfd::client::Reticle
+{
+public:
+    RadarRadarLaunchZoneReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    LineHandle& Column() noexcept;
+    LineHandle& Maximum() noexcept;
+    LineHandle& Minimum() noexcept;
+    RectangleHandle& ManeuverZone() noexcept;
+    PolylineHandle& TargetCaret() noexcept;
+
+private:
+    LineHandle column_;
+    LineHandle maximum_;
+    LineHandle minimum_;
+    RectangleHandle maneuverZone_;
+    PolylineHandle targetCaret_;
+};
+
 class RadarOsbLegendsReticle final : private mfd::client::Reticle
 {
 public:
@@ -876,6 +1376,97 @@ private:
     TextHandle osb20_;
 };
 
+class RadarOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    RadarOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
+class RadarSoiBorderReticle final : private mfd::client::Reticle
+{
+public:
+    RadarSoiBorderReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    RectangleHandle& Border() noexcept;
+
+private:
+    RectangleHandle border_;
+};
+
+class RadarNotSoiReticle final : private mfd::client::Reticle
+{
+public:
+    RadarNotSoiReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Message() noexcept;
+
+private:
+    TextHandle message_;
+};
+
 class RadarAcquisitionStrobeReticle final : private mfd::client::Reticle
 {
 public:
@@ -925,7 +1516,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "03ee696af3d9ff06aeb64e2b123a94045e4bf7d8824cc59206f73191c5ebb6be";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit RadarMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -941,6 +1532,12 @@ public:
     RadarTwsTrackDynamicReticleSet& DynamicRadarTwsTrack() noexcept;
     RadarBuggedTrackDynamicReticleSet& DynamicRadarBuggedTrack() noexcept;
     RadarSttTrackDynamicReticleSet& DynamicRadarSttTrack() noexcept;
+    RadarAcmTrackDynamicReticleSet& DynamicRadarAcmTrack() noexcept;
+    RadarIffReplyDynamicReticleSet& DynamicRadarIffReply() noexcept;
+    DatalinkFriendlyDynamicReticleSet& DynamicDatalinkFriendly() noexcept;
+    DatalinkWingmanDynamicReticleSet& DynamicDatalinkWingman() noexcept;
+    DatalinkUnknownDynamicReticleSet& DynamicDatalinkUnknown() noexcept;
+    DatalinkHostileDynamicReticleSet& DynamicDatalinkHostile() noexcept;
 
     BlinkType fast {"fast", 10579882429258731661U};
     BlinkType caution {"caution", 16267563161619148549U};
@@ -967,13 +1564,23 @@ public:
     RadarRadarDatablockReticle radarDatablock;
     RadarRadarSttInterceptCrossReticle radarSttInterceptCross;
     RadarRadarMessageReticle radarMessage;
+    RadarRadarLaunchZoneReticle radarLaunchZone;
     RadarOsbLegendsReticle osbLegends;
+    RadarOsbHighlightReticle osbHighlight;
+    RadarSoiBorderReticle soiBorder;
+    RadarNotSoiReticle notSoi;
 
 private:
     RadarRwsTrackDynamicReticleSet dynamicRadarRwsTrack_;
     RadarTwsTrackDynamicReticleSet dynamicRadarTwsTrack_;
     RadarBuggedTrackDynamicReticleSet dynamicRadarBuggedTrack_;
     RadarSttTrackDynamicReticleSet dynamicRadarSttTrack_;
+    RadarAcmTrackDynamicReticleSet dynamicRadarAcmTrack_;
+    RadarIffReplyDynamicReticleSet dynamicRadarIffReply_;
+    DatalinkFriendlyDynamicReticleSet dynamicDatalinkFriendly_;
+    DatalinkWingmanDynamicReticleSet dynamicDatalinkWingman_;
+    DatalinkUnknownDynamicReticleSet dynamicDatalinkUnknown_;
+    DatalinkHostileDynamicReticleSet dynamicDatalinkHostile_;
 };
 
 class SmsSmsStationsReticle final : private mfd::client::Reticle
@@ -999,14 +1606,6 @@ public:
     using mfd::client::Reticle::GetRotationDegrees;
     using mfd::client::Reticle::GetScale;
     using mfd::client::Reticle::GetText;
-    TextHandle& StationTitle() noexcept;
-    TextHandle& QtyTitle() noexcept;
-    TextHandle& ConfigTitle() noexcept;
-    TextHandle& ModeTitle() noexcept;
-    TextHandle& WeaponTitle() noexcept;
-    TextHandle& TimeTitle() noexcept;
-    TextHandle& PairTitle() noexcept;
-    TextHandle& NoseTailTitle() noexcept;
     TextHandle& Sta1() noexcept;
     TextHandle& Sta2() noexcept;
     TextHandle& Sta3() noexcept;
@@ -1018,14 +1617,6 @@ public:
     TextHandle& Sta9() noexcept;
 
 private:
-    TextHandle stationTitle_;
-    TextHandle qtyTitle_;
-    TextHandle configTitle_;
-    TextHandle modeTitle_;
-    TextHandle weaponTitle_;
-    TextHandle timeTitle_;
-    TextHandle pairTitle_;
-    TextHandle noseTailTitle_;
     TextHandle sta1_;
     TextHandle sta2_;
     TextHandle sta3_;
@@ -1060,16 +1651,16 @@ public:
     using mfd::client::Reticle::GetRotationDegrees;
     using mfd::client::Reticle::GetScale;
     using mfd::client::Reticle::GetText;
-    SquareHandle& Box() noexcept;
+    RectangleHandle& Box() noexcept;
 
 private:
-    SquareHandle box_;
+    RectangleHandle box_;
 };
 
-class SmsSmsHeaderReticle final : private mfd::client::Reticle
+class SmsSmsWeaponReticle final : private mfd::client::Reticle
 {
 public:
-    SmsSmsHeaderReticle();
+    SmsSmsWeaponReticle();
     using mfd::client::Reticle::AppendCommands;
     using mfd::client::Reticle::Blink;
     using mfd::client::Reticle::ClearDirty;
@@ -1089,88 +1680,14 @@ public:
     using mfd::client::Reticle::GetRotationDegrees;
     using mfd::client::Reticle::GetScale;
     using mfd::client::Reticle::GetText;
-    TextHandle& MasterMode() noexcept;
-    TextHandle& Weapon() noexcept;
-    TextHandle& Submode() noexcept;
-    TextHandle& Arm() noexcept;
-    TextHandle& Inv() noexcept;
-    TextHandle& Cntl() noexcept;
+    TextHandle& Status() noexcept;
+    TextHandle& Station() noexcept;
+    TextHandle& Advisory() noexcept;
 
 private:
-    TextHandle masterMode_;
-    TextHandle weapon_;
-    TextHandle submode_;
-    TextHandle arm_;
-    TextHandle inv_;
-    TextHandle cntl_;
-};
-
-class SmsSmsSelectedReticle final : private mfd::client::Reticle
-{
-public:
-    SmsSmsSelectedReticle();
-    using mfd::client::Reticle::AppendCommands;
-    using mfd::client::Reticle::Blink;
-    using mfd::client::Reticle::ClearDirty;
-    using mfd::client::Reticle::ResetToAuthored;
-    using mfd::client::Reticle::SetVisible;
-    using mfd::client::Reticle::SetBlinkEnabled;
-    using mfd::client::Reticle::SetBlink;
-    using mfd::client::Reticle::SetBlinkType;
-    using mfd::client::Reticle::ClearBlinkType;
-    using mfd::client::Reticle::SetPosition;
-    using mfd::client::Reticle::SetRotationDegrees;
-    using mfd::client::Reticle::SetScale;
-    using mfd::client::Reticle::SetColor;
-    using mfd::client::Reticle::SetThickness;
-    using mfd::client::Reticle::GetVisible;
-    using mfd::client::Reticle::GetPosition;
-    using mfd::client::Reticle::GetRotationDegrees;
-    using mfd::client::Reticle::GetScale;
-    using mfd::client::Reticle::GetText;
-    TextHandle& Param1() noexcept;
-    TextHandle& Param2() noexcept;
-    TextHandle& Param3() noexcept;
-    TextHandle& Count() noexcept;
-    TextHandle& Profile() noexcept;
-
-private:
-    TextHandle param1_;
-    TextHandle param2_;
-    TextHandle param3_;
-    TextHandle count_;
-    TextHandle profile_;
-};
-
-class SmsSmsStatusReticle final : private mfd::client::Reticle
-{
-public:
-    SmsSmsStatusReticle();
-    using mfd::client::Reticle::AppendCommands;
-    using mfd::client::Reticle::Blink;
-    using mfd::client::Reticle::ClearDirty;
-    using mfd::client::Reticle::ResetToAuthored;
-    using mfd::client::Reticle::SetVisible;
-    using mfd::client::Reticle::SetBlinkEnabled;
-    using mfd::client::Reticle::SetBlink;
-    using mfd::client::Reticle::SetBlinkType;
-    using mfd::client::Reticle::ClearBlinkType;
-    using mfd::client::Reticle::SetPosition;
-    using mfd::client::Reticle::SetRotationDegrees;
-    using mfd::client::Reticle::SetScale;
-    using mfd::client::Reticle::SetColor;
-    using mfd::client::Reticle::SetThickness;
-    using mfd::client::Reticle::GetVisible;
-    using mfd::client::Reticle::GetPosition;
-    using mfd::client::Reticle::GetRotationDegrees;
-    using mfd::client::Reticle::GetScale;
-    using mfd::client::Reticle::GetText;
-    void SetValue(std::string value);
-    std::string_view GetValue() const noexcept;
-    TextHandle& StatusText() noexcept;
-
-private:
-    TextHandle statusText_;
+    TextHandle status_;
+    TextHandle station_;
+    TextHandle advisory_;
 };
 
 class SmsOsbLegendsReticle final : private mfd::client::Reticle
@@ -1240,6 +1757,37 @@ private:
     TextHandle osb20_;
 };
 
+class SmsOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    SmsOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
 class SmsMockupPage
 {
 private:
@@ -1260,7 +1808,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "03ee696af3d9ff06aeb64e2b123a94045e4bf7d8824cc59206f73191c5ebb6be";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit SmsMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -1269,8 +1817,8 @@ public:
     void Run() noexcept;
     void Initialize() noexcept;
     std::size_t AppendCommands(std::vector<mfd::UserCommand>& commands);
-    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string statusText);
-    void SetStatusCaption(std::string value);
+    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string);
+    void SetStatusCaption(std::string);
 
     BlinkType fast {"fast", 5919364228754407593U};
     BlinkType caution {"caution", 8524480141115302654U};
@@ -1278,12 +1826,67 @@ public:
     StrobeHandle strobe;
     SmsSmsStationsReticle smsStations;
     SmsSmsSelectBoxReticle smsSelectBox;
-    SmsSmsHeaderReticle smsHeader;
-    SmsSmsSelectedReticle smsSelected;
-    SmsSmsStatusReticle smsStatus;
+    SmsSmsWeaponReticle smsWeapon;
     SmsOsbLegendsReticle osbLegends;
+    SmsOsbHighlightReticle osbHighlight;
 
 private:
+};
+
+class NavNavRingsCenteredReticle final : private mfd::client::Reticle
+{
+public:
+    NavNavRingsCenteredReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+
+private:
+    // No exposed primitive for this authored reticle.
+};
+
+class NavNavRingsDepressedReticle final : private mfd::client::Reticle
+{
+public:
+    NavNavRingsDepressedReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+
+private:
+    // No exposed primitive for this authored reticle.
 };
 
 class NavNavCompassReticle final : private mfd::client::Reticle
@@ -1309,16 +1912,9 @@ public:
     using mfd::client::Reticle::GetRotationDegrees;
     using mfd::client::Reticle::GetScale;
     using mfd::client::Reticle::GetText;
-    TextHandle& LabelN() noexcept;
-    TextHandle& LabelE() noexcept;
-    TextHandle& LabelS() noexcept;
-    TextHandle& LabelW() noexcept;
 
 private:
-    TextHandle labelN_;
-    TextHandle labelE_;
-    TextHandle labelS_;
-    TextHandle labelW_;
+    // No exposed primitive for this authored reticle.
 };
 
 class NavNavBullseyeReticle final : private mfd::client::Reticle
@@ -1800,6 +2396,39 @@ private:
     TextHandle stptNum_;
 };
 
+class NavNavRadarVolumeReticle final : private mfd::client::Reticle
+{
+public:
+    NavNavRadarVolumeReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    LineHandle& LeftLimit() noexcept;
+    LineHandle& RightLimit() noexcept;
+    ArcHandle& RangeCap() noexcept;
+
+private:
+    LineHandle leftLimit_;
+    LineHandle rightLimit_;
+    ArcHandle rangeCap_;
+};
+
 class NavNavOwnshipReticle final : private mfd::client::Reticle
 {
 public:
@@ -1828,10 +2457,10 @@ private:
     // No exposed primitive for this authored reticle.
 };
 
-class NavNavHeadingBoxReticle final : private mfd::client::Reticle
+class NavNavRangeReticle final : private mfd::client::Reticle
 {
 public:
-    NavNavHeadingBoxReticle();
+    NavNavRangeReticle();
     using mfd::client::Reticle::AppendCommands;
     using mfd::client::Reticle::Blink;
     using mfd::client::Reticle::ClearDirty;
@@ -1853,10 +2482,41 @@ public:
     using mfd::client::Reticle::GetText;
     void SetValue(std::string value);
     std::string_view GetValue() const noexcept;
-    TextHandle& HdgValue() noexcept;
+    TextHandle& Range() noexcept;
 
 private:
-    TextHandle hdgValue_;
+    TextHandle range_;
+};
+
+class NavNavBullseyeDataReticle final : private mfd::client::Reticle
+{
+public:
+    NavNavBullseyeDataReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    TextHandle& Range() noexcept;
+    TextHandle& Bearing() noexcept;
+
+private:
+    TextHandle range_;
+    TextHandle bearing_;
 };
 
 class NavNavDataReticle final : private mfd::client::Reticle
@@ -1883,62 +2543,11 @@ public:
     using mfd::client::Reticle::GetScale;
     using mfd::client::Reticle::GetText;
     TextHandle& Stpt() noexcept;
-    TextHandle& Brg() noexcept;
-    TextHandle& Rng() noexcept;
-    TextHandle& Eta() noexcept;
-    TextHandle& Gs() noexcept;
-    TextHandle& Mach() noexcept;
+    TextHandle& BearingRange() noexcept;
 
 private:
     TextHandle stpt_;
-    TextHandle brg_;
-    TextHandle rng_;
-    TextHandle eta_;
-    TextHandle gs_;
-    TextHandle mach_;
-};
-
-class NavNavStatusReticle final : private mfd::client::Reticle
-{
-public:
-    NavNavStatusReticle();
-    using mfd::client::Reticle::AppendCommands;
-    using mfd::client::Reticle::Blink;
-    using mfd::client::Reticle::ClearDirty;
-    using mfd::client::Reticle::ResetToAuthored;
-    using mfd::client::Reticle::SetVisible;
-    using mfd::client::Reticle::SetBlinkEnabled;
-    using mfd::client::Reticle::SetBlink;
-    using mfd::client::Reticle::SetBlinkType;
-    using mfd::client::Reticle::ClearBlinkType;
-    using mfd::client::Reticle::SetPosition;
-    using mfd::client::Reticle::SetRotationDegrees;
-    using mfd::client::Reticle::SetScale;
-    using mfd::client::Reticle::SetColor;
-    using mfd::client::Reticle::SetThickness;
-    using mfd::client::Reticle::GetVisible;
-    using mfd::client::Reticle::GetPosition;
-    using mfd::client::Reticle::GetRotationDegrees;
-    using mfd::client::Reticle::GetScale;
-    using mfd::client::Reticle::GetText;
-    void SetValue(std::string value);
-    std::string_view GetValue() const noexcept;
-    TextHandle& StatusText() noexcept;
-    TextHandle& Dep() noexcept;
-    TextHandle& Dcpl() noexcept;
-    TextHandle& Cntl() noexcept;
-    TextHandle& Xmt() noexcept;
-    TextHandle& L16() noexcept;
-    TextHandle& RngLabel() noexcept;
-
-private:
-    TextHandle statusText_;
-    TextHandle dep_;
-    TextHandle dcpl_;
-    TextHandle cntl_;
-    TextHandle xmt_;
-    TextHandle l16_;
-    TextHandle rngLabel_;
+    TextHandle bearingRange_;
 };
 
 class NavOsbLegendsReticle final : private mfd::client::Reticle
@@ -2008,6 +2617,97 @@ private:
     TextHandle osb20_;
 };
 
+class NavOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    NavOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
+class NavSoiBorderReticle final : private mfd::client::Reticle
+{
+public:
+    NavSoiBorderReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    RectangleHandle& Border() noexcept;
+
+private:
+    RectangleHandle border_;
+};
+
+class NavNotSoiReticle final : private mfd::client::Reticle
+{
+public:
+    NavNotSoiReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Message() noexcept;
+
+private:
+    TextHandle message_;
+};
+
 class NavMockupPage
 {
 private:
@@ -2028,7 +2728,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "03ee696af3d9ff06aeb64e2b123a94045e4bf7d8824cc59206f73191c5ebb6be";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit NavMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -2037,13 +2737,21 @@ public:
     void Run() noexcept;
     void Initialize() noexcept;
     std::size_t AppendCommands(std::vector<mfd::UserCommand>& commands);
-    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string statusText);
-    void SetStatusCaption(std::string value);
+    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string);
+    void SetStatusCaption(std::string);
+
+    NavThreatRingDynamicReticleSet& DynamicNavThreatRing() noexcept;
+    DatalinkFriendlyDynamicReticleSet& DynamicDatalinkFriendly() noexcept;
+    DatalinkWingmanDynamicReticleSet& DynamicDatalinkWingman() noexcept;
+    DatalinkUnknownDynamicReticleSet& DynamicDatalinkUnknown() noexcept;
+    DatalinkHostileDynamicReticleSet& DynamicDatalinkHostile() noexcept;
 
     BlinkType fast {"fast", 12023542112829656971U};
     BlinkType caution {"caution", 1059193891256534603U};
 
     StrobeHandle strobe;
+    NavNavRingsCenteredReticle navRingsCentered;
+    NavNavRingsDepressedReticle navRingsDepressed;
     NavNavCompassReticle navCompass;
     NavNavBullseyeReticle navBullseye;
     NavFlightLeg1Reticle flightLeg1;
@@ -2061,84 +2769,22 @@ public:
     NavStpt6Reticle stpt6;
     NavStpt7Reticle stpt7;
     NavStpt8Reticle stpt8;
+    NavNavRadarVolumeReticle navRadarVolume;
     NavNavOwnshipReticle navOwnship;
-    NavNavHeadingBoxReticle navHeadingBox;
+    NavNavRangeReticle navRange;
+    NavNavBullseyeDataReticle navBullseyeData;
     NavNavDataReticle navData;
-    NavNavStatusReticle navStatus;
     NavOsbLegendsReticle osbLegends;
+    NavOsbHighlightReticle osbHighlight;
+    NavSoiBorderReticle soiBorder;
+    NavNotSoiReticle notSoi;
 
 private:
-};
-
-class AgAgBombSymbolReticle final : private mfd::client::Reticle
-{
-public:
-    AgAgBombSymbolReticle();
-    using mfd::client::Reticle::AppendCommands;
-    using mfd::client::Reticle::Blink;
-    using mfd::client::Reticle::ClearDirty;
-    using mfd::client::Reticle::ResetToAuthored;
-    using mfd::client::Reticle::SetVisible;
-    using mfd::client::Reticle::SetBlinkEnabled;
-    using mfd::client::Reticle::SetBlink;
-    using mfd::client::Reticle::SetBlinkType;
-    using mfd::client::Reticle::ClearBlinkType;
-    using mfd::client::Reticle::SetPosition;
-    using mfd::client::Reticle::SetRotationDegrees;
-    using mfd::client::Reticle::SetScale;
-    using mfd::client::Reticle::SetColor;
-    using mfd::client::Reticle::SetThickness;
-    using mfd::client::Reticle::GetVisible;
-    using mfd::client::Reticle::GetPosition;
-    using mfd::client::Reticle::GetRotationDegrees;
-    using mfd::client::Reticle::GetScale;
-    using mfd::client::Reticle::GetText;
-
-private:
-    // No exposed primitive for this authored reticle.
-};
-
-class AgAgHeaderReticle final : private mfd::client::Reticle
-{
-public:
-    AgAgHeaderReticle();
-    using mfd::client::Reticle::AppendCommands;
-    using mfd::client::Reticle::Blink;
-    using mfd::client::Reticle::ClearDirty;
-    using mfd::client::Reticle::ResetToAuthored;
-    using mfd::client::Reticle::SetVisible;
-    using mfd::client::Reticle::SetBlinkEnabled;
-    using mfd::client::Reticle::SetBlink;
-    using mfd::client::Reticle::SetBlinkType;
-    using mfd::client::Reticle::ClearBlinkType;
-    using mfd::client::Reticle::SetPosition;
-    using mfd::client::Reticle::SetRotationDegrees;
-    using mfd::client::Reticle::SetScale;
-    using mfd::client::Reticle::SetColor;
-    using mfd::client::Reticle::SetThickness;
-    using mfd::client::Reticle::GetVisible;
-    using mfd::client::Reticle::GetPosition;
-    using mfd::client::Reticle::GetRotationDegrees;
-    using mfd::client::Reticle::GetScale;
-    using mfd::client::Reticle::GetText;
-    TextHandle& MasterMode() noexcept;
-    TextHandle& Weapon() noexcept;
-    TextHandle& WeaponFamily() noexcept;
-    TextHandle& WeaponWeight() noexcept;
-    TextHandle& Submode() noexcept;
-    TextHandle& Inv() noexcept;
-    TextHandle& Cntl() noexcept;
-    TextHandle& Arm() noexcept;
-
-private:
-    TextHandle masterMode_;
-    TextHandle weapon_;
-    TextHandle weaponFamily_;
-    TextHandle weaponWeight_;
-    TextHandle submode_;
-    TextHandle inv_;
-    TextHandle cntl_;
-    TextHandle arm_;
+    NavThreatRingDynamicReticleSet dynamicNavThreatRing_;
+    DatalinkFriendlyDynamicReticleSet dynamicDatalinkFriendly_;
+    DatalinkWingmanDynamicReticleSet dynamicDatalinkWingman_;
+    DatalinkUnknownDynamicReticleSet dynamicDatalinkUnknown_;
+    DatalinkHostileDynamicReticleSet dynamicDatalinkHostile_;
 };
 
 class AgAgProfileReticle final : private mfd::client::Reticle
@@ -2164,97 +2810,18 @@ public:
     using mfd::client::Reticle::GetRotationDegrees;
     using mfd::client::Reticle::GetScale;
     using mfd::client::Reticle::GetText;
-    void SetValue(std::string value);
-    std::string_view GetValue() const noexcept;
-    TextHandle& StationLabel() noexcept;
-    TextHandle& StationValue() noexcept;
-    TextHandle& QtyLabel() noexcept;
-    TextHandle& QtyValue() noexcept;
-    TextHandle& ConfigLabel() noexcept;
-    TextHandle& ConfigValue() noexcept;
-    TextHandle& ModeLabel() noexcept;
-    TextHandle& ModeValue() noexcept;
-    TextHandle& FuzingLabel() noexcept;
-    TextHandle& FuzingValue() noexcept;
-    TextHandle& DispenseLabel() noexcept;
-    TextHandle& DispenseValue() noexcept;
-    TextHandle& WeaponLabel() noexcept;
-    TextHandle& WeaponValue() noexcept;
-    TextHandle& TimeLabel() noexcept;
-    TextHandle& TimeValue() noexcept;
-    TextHandle& PairLabel() noexcept;
-    TextHandle& PairValue() noexcept;
-    TextHandle& NoseTailLabel() noexcept;
-    TextHandle& NoseTailValue() noexcept;
-    TextHandle& RippleLabel() noexcept;
-    TextHandle& RippleValue() noexcept;
-    TextHandle& IntervalLabel() noexcept;
-    TextHandle& IntervalValue() noexcept;
-    TextHandle& TargetLabel() noexcept;
-    TextHandle& TargetValue() noexcept;
-    TextHandle& RangeState() noexcept;
-    TextHandle& ProfileValue() noexcept;
+    TextHandle& Status() noexcept;
+    TextHandle& Delivery() noexcept;
+    TextHandle& Target() noexcept;
+    TextHandle& Timer() noexcept;
+    TextHandle& Station() noexcept;
 
 private:
-    TextHandle stationLabel_;
-    TextHandle stationValue_;
-    TextHandle qtyLabel_;
-    TextHandle qtyValue_;
-    TextHandle configLabel_;
-    TextHandle configValue_;
-    TextHandle modeLabel_;
-    TextHandle modeValue_;
-    TextHandle fuzingLabel_;
-    TextHandle fuzingValue_;
-    TextHandle dispenseLabel_;
-    TextHandle dispenseValue_;
-    TextHandle weaponLabel_;
-    TextHandle weaponValue_;
-    TextHandle timeLabel_;
-    TextHandle timeValue_;
-    TextHandle pairLabel_;
-    TextHandle pairValue_;
-    TextHandle noseTailLabel_;
-    TextHandle noseTailValue_;
-    TextHandle rippleLabel_;
-    TextHandle rippleValue_;
-    TextHandle intervalLabel_;
-    TextHandle intervalValue_;
-    TextHandle targetLabel_;
-    TextHandle targetValue_;
-    TextHandle rangeState_;
-    TextHandle profileValue_;
-};
-
-class AgAgStatusReticle final : private mfd::client::Reticle
-{
-public:
-    AgAgStatusReticle();
-    using mfd::client::Reticle::AppendCommands;
-    using mfd::client::Reticle::Blink;
-    using mfd::client::Reticle::ClearDirty;
-    using mfd::client::Reticle::ResetToAuthored;
-    using mfd::client::Reticle::SetVisible;
-    using mfd::client::Reticle::SetBlinkEnabled;
-    using mfd::client::Reticle::SetBlink;
-    using mfd::client::Reticle::SetBlinkType;
-    using mfd::client::Reticle::ClearBlinkType;
-    using mfd::client::Reticle::SetPosition;
-    using mfd::client::Reticle::SetRotationDegrees;
-    using mfd::client::Reticle::SetScale;
-    using mfd::client::Reticle::SetColor;
-    using mfd::client::Reticle::SetThickness;
-    using mfd::client::Reticle::GetVisible;
-    using mfd::client::Reticle::GetPosition;
-    using mfd::client::Reticle::GetRotationDegrees;
-    using mfd::client::Reticle::GetScale;
-    using mfd::client::Reticle::GetText;
-    void SetValue(std::string value);
-    std::string_view GetValue() const noexcept;
-    TextHandle& StatusText() noexcept;
-
-private:
-    TextHandle statusText_;
+    TextHandle status_;
+    TextHandle delivery_;
+    TextHandle target_;
+    TextHandle timer_;
+    TextHandle station_;
 };
 
 class AgOsbLegendsReticle final : private mfd::client::Reticle
@@ -2324,6 +2891,37 @@ private:
     TextHandle osb20_;
 };
 
+class AgOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    AgOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
 class AgMockupPage
 {
 private:
@@ -2344,7 +2942,7 @@ public:
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "03ee696af3d9ff06aeb64e2b123a94045e4bf7d8824cc59206f73191c5ebb6be";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     explicit AgMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
@@ -2353,18 +2951,1754 @@ public:
     void Run() noexcept;
     void Initialize() noexcept;
     std::size_t AppendCommands(std::vector<mfd::UserCommand>& commands);
-    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string statusText);
-    void SetStatusCaption(std::string value);
+    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string);
+    void SetStatusCaption(std::string);
 
     BlinkType fast {"fast", 3123656001615415717U};
     BlinkType caution {"caution", 5680692014090325816U};
 
     StrobeHandle strobe;
-    AgAgBombSymbolReticle agBombSymbol;
-    AgAgHeaderReticle agHeader;
     AgAgProfileReticle agProfile;
-    AgAgStatusReticle agStatus;
     AgOsbLegendsReticle osbLegends;
+    AgOsbHighlightReticle osbHighlight;
+
+private:
+};
+
+class MenuOsbLegendsReticle final : private mfd::client::Reticle
+{
+public:
+    MenuOsbLegendsReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    TextHandle& Osb01() noexcept;
+    TextHandle& Osb02() noexcept;
+    TextHandle& Osb03() noexcept;
+    TextHandle& Osb04() noexcept;
+    TextHandle& Osb05() noexcept;
+    TextHandle& Osb06() noexcept;
+    TextHandle& Osb07() noexcept;
+    TextHandle& Osb08() noexcept;
+    TextHandle& Osb09() noexcept;
+    TextHandle& Osb10() noexcept;
+    TextHandle& Osb11() noexcept;
+    TextHandle& Osb12() noexcept;
+    TextHandle& Osb13() noexcept;
+    TextHandle& Osb14() noexcept;
+    TextHandle& Osb15() noexcept;
+    TextHandle& Osb16() noexcept;
+    TextHandle& Osb17() noexcept;
+    TextHandle& Osb18() noexcept;
+    TextHandle& Osb19() noexcept;
+    TextHandle& Osb20() noexcept;
+
+private:
+    TextHandle osb01_;
+    TextHandle osb02_;
+    TextHandle osb03_;
+    TextHandle osb04_;
+    TextHandle osb05_;
+    TextHandle osb06_;
+    TextHandle osb07_;
+    TextHandle osb08_;
+    TextHandle osb09_;
+    TextHandle osb10_;
+    TextHandle osb11_;
+    TextHandle osb12_;
+    TextHandle osb13_;
+    TextHandle osb14_;
+    TextHandle osb15_;
+    TextHandle osb16_;
+    TextHandle osb17_;
+    TextHandle osb18_;
+    TextHandle osb19_;
+    TextHandle osb20_;
+};
+
+class MenuOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    MenuOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
+class MenuMockupPage
+{
+private:
+    RuntimeFeedbackState* feedbackState_ = nullptr;
+
+public:
+    using MfdGeneratedPageTag = mfd::CommandClient::GeneratedPageTag;
+
+    static constexpr std::string_view Name() noexcept
+    {
+        return "Menu";
+    }
+
+    static constexpr mfd::TransportId GeneratedId() noexcept
+    {
+        return 6773087851830719626U;
+    }
+
+    static constexpr std::string_view MappingHash() noexcept
+    {
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
+    }
+
+    explicit MenuMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
+
+    bool IsActive() const noexcept;
+    void Run() noexcept;
+    void Initialize() noexcept;
+    std::size_t AppendCommands(std::vector<mfd::UserCommand>& commands);
+    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string);
+    void SetStatusCaption(std::string);
+
+    BlinkType fast {"fast", 3312475015655318126U};
+    BlinkType caution {"caution", 11923895783802388710U};
+
+    StrobeHandle strobe;
+    MenuOsbLegendsReticle osbLegends;
+    MenuOsbHighlightReticle osbHighlight;
+
+private:
+};
+
+class GroundMapGmSectorReticle final : private mfd::client::Reticle
+{
+public:
+    GroundMapGmSectorReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+
+private:
+    // No exposed primitive for this authored reticle.
+};
+
+class GroundMapGmRangeReticle final : private mfd::client::Reticle
+{
+public:
+    GroundMapGmRangeReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Range() noexcept;
+
+private:
+    TextHandle range_;
+};
+
+class GroundMapGmMessageReticle final : private mfd::client::Reticle
+{
+public:
+    GroundMapGmMessageReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Message() noexcept;
+
+private:
+    TextHandle message_;
+};
+
+class GroundMapOsbLegendsReticle final : private mfd::client::Reticle
+{
+public:
+    GroundMapOsbLegendsReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    TextHandle& Osb01() noexcept;
+    TextHandle& Osb02() noexcept;
+    TextHandle& Osb03() noexcept;
+    TextHandle& Osb04() noexcept;
+    TextHandle& Osb05() noexcept;
+    TextHandle& Osb06() noexcept;
+    TextHandle& Osb07() noexcept;
+    TextHandle& Osb08() noexcept;
+    TextHandle& Osb09() noexcept;
+    TextHandle& Osb10() noexcept;
+    TextHandle& Osb11() noexcept;
+    TextHandle& Osb12() noexcept;
+    TextHandle& Osb13() noexcept;
+    TextHandle& Osb14() noexcept;
+    TextHandle& Osb15() noexcept;
+    TextHandle& Osb16() noexcept;
+    TextHandle& Osb17() noexcept;
+    TextHandle& Osb18() noexcept;
+    TextHandle& Osb19() noexcept;
+    TextHandle& Osb20() noexcept;
+
+private:
+    TextHandle osb01_;
+    TextHandle osb02_;
+    TextHandle osb03_;
+    TextHandle osb04_;
+    TextHandle osb05_;
+    TextHandle osb06_;
+    TextHandle osb07_;
+    TextHandle osb08_;
+    TextHandle osb09_;
+    TextHandle osb10_;
+    TextHandle osb11_;
+    TextHandle osb12_;
+    TextHandle osb13_;
+    TextHandle osb14_;
+    TextHandle osb15_;
+    TextHandle osb16_;
+    TextHandle osb17_;
+    TextHandle osb18_;
+    TextHandle osb19_;
+    TextHandle osb20_;
+};
+
+class GroundMapOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    GroundMapOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
+class GroundMapSoiBorderReticle final : private mfd::client::Reticle
+{
+public:
+    GroundMapSoiBorderReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    RectangleHandle& Border() noexcept;
+
+private:
+    RectangleHandle border_;
+};
+
+class GroundMapNotSoiReticle final : private mfd::client::Reticle
+{
+public:
+    GroundMapNotSoiReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Message() noexcept;
+
+private:
+    TextHandle message_;
+};
+
+class GroundMapGmCursorStrobeReticle final : private mfd::client::Reticle
+{
+public:
+    GroundMapGmCursorStrobeReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+
+private:
+    // No exposed primitive for this authored strobe reticle.
+};
+
+class GroundMapMockupPage
+{
+private:
+    RuntimeFeedbackState* feedbackState_ = nullptr;
+
+public:
+    using MfdGeneratedPageTag = mfd::CommandClient::GeneratedPageTag;
+
+    static constexpr std::string_view Name() noexcept
+    {
+        return "GroundMap";
+    }
+
+    static constexpr mfd::TransportId GeneratedId() noexcept
+    {
+        return 7982589308476226426U;
+    }
+
+    static constexpr std::string_view MappingHash() noexcept
+    {
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
+    }
+
+    explicit GroundMapMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
+
+    bool IsActive() const noexcept;
+    void Run() noexcept;
+    void Initialize() noexcept;
+    std::size_t AppendCommands(std::vector<mfd::UserCommand>& commands);
+    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string);
+    void SetStatusCaption(std::string);
+
+    GmReturnDynamicReticleSet& DynamicGmReturn() noexcept;
+    GmSteerpointDynamicReticleSet& DynamicGmSteerpoint() noexcept;
+
+    BlinkType fast {"fast", 14634585969937974841U};
+    BlinkType caution {"caution", 17526332286643018957U};
+
+    StrobeType gmCursorStrobe = StrobeType {"GmCursor", StrobeInfo {true, mfd::StrobeCaptureConfig {mfd::StrobeCaptureShape::Circle, 0.05f, mfd::Vec2 {0.175f, 0.175f}}, mfd::StrobeMagnetConfig {false, 0.06f, 1.0f}}, 1081982914247737096U, true};
+
+    StrobeHandle strobe;
+    GroundMapGmCursorStrobeReticle gmCursorReticle;
+    GroundMapGmSectorReticle gmSector;
+    GroundMapGmRangeReticle gmRange;
+    GroundMapGmMessageReticle gmMessage;
+    GroundMapOsbLegendsReticle osbLegends;
+    GroundMapOsbHighlightReticle osbHighlight;
+    GroundMapSoiBorderReticle soiBorder;
+    GroundMapNotSoiReticle notSoi;
+
+private:
+    GmReturnDynamicReticleSet dynamicGmReturn_;
+    GmSteerpointDynamicReticleSet dynamicGmSteerpoint_;
+};
+
+class NavControlOsbLegendsReticle final : private mfd::client::Reticle
+{
+public:
+    NavControlOsbLegendsReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    TextHandle& Osb01() noexcept;
+    TextHandle& Osb02() noexcept;
+    TextHandle& Osb03() noexcept;
+    TextHandle& Osb04() noexcept;
+    TextHandle& Osb05() noexcept;
+    TextHandle& Osb06() noexcept;
+    TextHandle& Osb07() noexcept;
+    TextHandle& Osb08() noexcept;
+    TextHandle& Osb09() noexcept;
+    TextHandle& Osb10() noexcept;
+    TextHandle& Osb11() noexcept;
+    TextHandle& Osb12() noexcept;
+    TextHandle& Osb13() noexcept;
+    TextHandle& Osb14() noexcept;
+    TextHandle& Osb15() noexcept;
+    TextHandle& Osb16() noexcept;
+    TextHandle& Osb17() noexcept;
+    TextHandle& Osb18() noexcept;
+    TextHandle& Osb19() noexcept;
+    TextHandle& Osb20() noexcept;
+
+private:
+    TextHandle osb01_;
+    TextHandle osb02_;
+    TextHandle osb03_;
+    TextHandle osb04_;
+    TextHandle osb05_;
+    TextHandle osb06_;
+    TextHandle osb07_;
+    TextHandle osb08_;
+    TextHandle osb09_;
+    TextHandle osb10_;
+    TextHandle osb11_;
+    TextHandle osb12_;
+    TextHandle osb13_;
+    TextHandle osb14_;
+    TextHandle osb15_;
+    TextHandle osb16_;
+    TextHandle osb17_;
+    TextHandle osb18_;
+    TextHandle osb19_;
+    TextHandle osb20_;
+};
+
+class NavControlOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    NavControlOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
+class NavControlMockupPage
+{
+private:
+    RuntimeFeedbackState* feedbackState_ = nullptr;
+
+public:
+    using MfdGeneratedPageTag = mfd::CommandClient::GeneratedPageTag;
+
+    static constexpr std::string_view Name() noexcept
+    {
+        return "NavControl";
+    }
+
+    static constexpr mfd::TransportId GeneratedId() noexcept
+    {
+        return 11538029429305055341U;
+    }
+
+    static constexpr std::string_view MappingHash() noexcept
+    {
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
+    }
+
+    explicit NavControlMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
+
+    bool IsActive() const noexcept;
+    void Run() noexcept;
+    void Initialize() noexcept;
+    std::size_t AppendCommands(std::vector<mfd::UserCommand>& commands);
+    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string);
+    void SetStatusCaption(std::string);
+
+    BlinkType fast {"fast", 17737185187402750240U};
+    BlinkType caution {"caution", 12183340556049898158U};
+
+    StrobeHandle strobe;
+    NavControlOsbLegendsReticle osbLegends;
+    NavControlOsbHighlightReticle osbHighlight;
+
+private:
+};
+
+class TgpTgpCrosshairReticle final : private mfd::client::Reticle
+{
+public:
+    TgpTgpCrosshairReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+
+private:
+    // No exposed primitive for this authored reticle.
+};
+
+class TgpTgpNarrowFieldReticle final : private mfd::client::Reticle
+{
+public:
+    TgpTgpNarrowFieldReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+
+private:
+    // No exposed primitive for this authored reticle.
+};
+
+class TgpTgpTrackBoxReticle final : private mfd::client::Reticle
+{
+public:
+    TgpTgpTrackBoxReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    RectangleHandle& Box() noexcept;
+
+private:
+    RectangleHandle box_;
+};
+
+class TgpTgpLineOfSightReticle final : private mfd::client::Reticle
+{
+public:
+    TgpTgpLineOfSightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    RectangleHandle& Cue() noexcept;
+
+private:
+    RectangleHandle cue_;
+};
+
+class TgpTgpDataReticle final : private mfd::client::Reticle
+{
+public:
+    TgpTgpDataReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    TextHandle& TrackMode() noexcept;
+    TextHandle& Range() noexcept;
+    TextHandle& TimeToGo() noexcept;
+
+private:
+    TextHandle trackMode_;
+    TextHandle range_;
+    TextHandle timeToGo_;
+};
+
+class TgpTgpLaserReticle final : private mfd::client::Reticle
+{
+public:
+    TgpTgpLaserReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Laser() noexcept;
+
+private:
+    TextHandle laser_;
+};
+
+class TgpOsbLegendsReticle final : private mfd::client::Reticle
+{
+public:
+    TgpOsbLegendsReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    TextHandle& Osb01() noexcept;
+    TextHandle& Osb02() noexcept;
+    TextHandle& Osb03() noexcept;
+    TextHandle& Osb04() noexcept;
+    TextHandle& Osb05() noexcept;
+    TextHandle& Osb06() noexcept;
+    TextHandle& Osb07() noexcept;
+    TextHandle& Osb08() noexcept;
+    TextHandle& Osb09() noexcept;
+    TextHandle& Osb10() noexcept;
+    TextHandle& Osb11() noexcept;
+    TextHandle& Osb12() noexcept;
+    TextHandle& Osb13() noexcept;
+    TextHandle& Osb14() noexcept;
+    TextHandle& Osb15() noexcept;
+    TextHandle& Osb16() noexcept;
+    TextHandle& Osb17() noexcept;
+    TextHandle& Osb18() noexcept;
+    TextHandle& Osb19() noexcept;
+    TextHandle& Osb20() noexcept;
+
+private:
+    TextHandle osb01_;
+    TextHandle osb02_;
+    TextHandle osb03_;
+    TextHandle osb04_;
+    TextHandle osb05_;
+    TextHandle osb06_;
+    TextHandle osb07_;
+    TextHandle osb08_;
+    TextHandle osb09_;
+    TextHandle osb10_;
+    TextHandle osb11_;
+    TextHandle osb12_;
+    TextHandle osb13_;
+    TextHandle osb14_;
+    TextHandle osb15_;
+    TextHandle osb16_;
+    TextHandle osb17_;
+    TextHandle osb18_;
+    TextHandle osb19_;
+    TextHandle osb20_;
+};
+
+class TgpOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    TgpOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
+class TgpSoiBorderReticle final : private mfd::client::Reticle
+{
+public:
+    TgpSoiBorderReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    RectangleHandle& Border() noexcept;
+
+private:
+    RectangleHandle border_;
+};
+
+class TgpNotSoiReticle final : private mfd::client::Reticle
+{
+public:
+    TgpNotSoiReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Message() noexcept;
+
+private:
+    TextHandle message_;
+};
+
+class TgpMockupPage
+{
+private:
+    RuntimeFeedbackState* feedbackState_ = nullptr;
+
+public:
+    using MfdGeneratedPageTag = mfd::CommandClient::GeneratedPageTag;
+
+    static constexpr std::string_view Name() noexcept
+    {
+        return "Tgp";
+    }
+
+    static constexpr mfd::TransportId GeneratedId() noexcept
+    {
+        return 5293395038313856071U;
+    }
+
+    static constexpr std::string_view MappingHash() noexcept
+    {
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
+    }
+
+    explicit TgpMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
+
+    bool IsActive() const noexcept;
+    void Run() noexcept;
+    void Initialize() noexcept;
+    std::size_t AppendCommands(std::vector<mfd::UserCommand>& commands);
+    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string);
+    void SetStatusCaption(std::string);
+
+    BlinkType fast {"fast", 16385137816714530373U};
+    BlinkType caution {"caution", 13448652735269916525U};
+
+    StrobeHandle strobe;
+    TgpTgpCrosshairReticle tgpCrosshair;
+    TgpTgpNarrowFieldReticle tgpNarrowField;
+    TgpTgpTrackBoxReticle tgpTrackBox;
+    TgpTgpLineOfSightReticle tgpLineOfSight;
+    TgpTgpDataReticle tgpData;
+    TgpTgpLaserReticle tgpLaser;
+    TgpOsbLegendsReticle osbLegends;
+    TgpOsbHighlightReticle osbHighlight;
+    TgpSoiBorderReticle soiBorder;
+    TgpNotSoiReticle notSoi;
+
+private:
+};
+
+class WpnWpnCrosshairReticle final : private mfd::client::Reticle
+{
+public:
+    WpnWpnCrosshairReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+
+private:
+    // No exposed primitive for this authored reticle.
+};
+
+class WpnWpnNarrowFieldReticle final : private mfd::client::Reticle
+{
+public:
+    WpnWpnNarrowFieldReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+
+private:
+    // No exposed primitive for this authored reticle.
+};
+
+class WpnWpnSeekerCrossReticle final : private mfd::client::Reticle
+{
+public:
+    WpnWpnSeekerCrossReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+
+private:
+    // No exposed primitive for this authored reticle.
+};
+
+class WpnWpnMessageReticle final : private mfd::client::Reticle
+{
+public:
+    WpnWpnMessageReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Message() noexcept;
+
+private:
+    TextHandle message_;
+};
+
+class WpnOsbLegendsReticle final : private mfd::client::Reticle
+{
+public:
+    WpnOsbLegendsReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    TextHandle& Osb01() noexcept;
+    TextHandle& Osb02() noexcept;
+    TextHandle& Osb03() noexcept;
+    TextHandle& Osb04() noexcept;
+    TextHandle& Osb05() noexcept;
+    TextHandle& Osb06() noexcept;
+    TextHandle& Osb07() noexcept;
+    TextHandle& Osb08() noexcept;
+    TextHandle& Osb09() noexcept;
+    TextHandle& Osb10() noexcept;
+    TextHandle& Osb11() noexcept;
+    TextHandle& Osb12() noexcept;
+    TextHandle& Osb13() noexcept;
+    TextHandle& Osb14() noexcept;
+    TextHandle& Osb15() noexcept;
+    TextHandle& Osb16() noexcept;
+    TextHandle& Osb17() noexcept;
+    TextHandle& Osb18() noexcept;
+    TextHandle& Osb19() noexcept;
+    TextHandle& Osb20() noexcept;
+
+private:
+    TextHandle osb01_;
+    TextHandle osb02_;
+    TextHandle osb03_;
+    TextHandle osb04_;
+    TextHandle osb05_;
+    TextHandle osb06_;
+    TextHandle osb07_;
+    TextHandle osb08_;
+    TextHandle osb09_;
+    TextHandle osb10_;
+    TextHandle osb11_;
+    TextHandle osb12_;
+    TextHandle osb13_;
+    TextHandle osb14_;
+    TextHandle osb15_;
+    TextHandle osb16_;
+    TextHandle osb17_;
+    TextHandle osb18_;
+    TextHandle osb19_;
+    TextHandle osb20_;
+};
+
+class WpnOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    WpnOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
+class WpnSoiBorderReticle final : private mfd::client::Reticle
+{
+public:
+    WpnSoiBorderReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    RectangleHandle& Border() noexcept;
+
+private:
+    RectangleHandle border_;
+};
+
+class WpnNotSoiReticle final : private mfd::client::Reticle
+{
+public:
+    WpnNotSoiReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Message() noexcept;
+
+private:
+    TextHandle message_;
+};
+
+class WpnMockupPage
+{
+private:
+    RuntimeFeedbackState* feedbackState_ = nullptr;
+
+public:
+    using MfdGeneratedPageTag = mfd::CommandClient::GeneratedPageTag;
+
+    static constexpr std::string_view Name() noexcept
+    {
+        return "Wpn";
+    }
+
+    static constexpr mfd::TransportId GeneratedId() noexcept
+    {
+        return 8620769228891286854U;
+    }
+
+    static constexpr std::string_view MappingHash() noexcept
+    {
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
+    }
+
+    explicit WpnMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
+
+    bool IsActive() const noexcept;
+    void Run() noexcept;
+    void Initialize() noexcept;
+    std::size_t AppendCommands(std::vector<mfd::UserCommand>& commands);
+    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string);
+    void SetStatusCaption(std::string);
+
+    BlinkType fast {"fast", 10184718881939227944U};
+    BlinkType caution {"caution", 1876270941227561675U};
+
+    StrobeHandle strobe;
+    WpnWpnCrosshairReticle wpnCrosshair;
+    WpnWpnNarrowFieldReticle wpnNarrowField;
+    WpnWpnSeekerCrossReticle wpnSeekerCross;
+    WpnWpnMessageReticle wpnMessage;
+    WpnOsbLegendsReticle osbLegends;
+    WpnOsbHighlightReticle osbHighlight;
+    WpnSoiBorderReticle soiBorder;
+    WpnNotSoiReticle notSoi;
+
+private:
+};
+
+class TestOsbLegendsReticle final : private mfd::client::Reticle
+{
+public:
+    TestOsbLegendsReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    TextHandle& Osb01() noexcept;
+    TextHandle& Osb02() noexcept;
+    TextHandle& Osb03() noexcept;
+    TextHandle& Osb04() noexcept;
+    TextHandle& Osb05() noexcept;
+    TextHandle& Osb06() noexcept;
+    TextHandle& Osb07() noexcept;
+    TextHandle& Osb08() noexcept;
+    TextHandle& Osb09() noexcept;
+    TextHandle& Osb10() noexcept;
+    TextHandle& Osb11() noexcept;
+    TextHandle& Osb12() noexcept;
+    TextHandle& Osb13() noexcept;
+    TextHandle& Osb14() noexcept;
+    TextHandle& Osb15() noexcept;
+    TextHandle& Osb16() noexcept;
+    TextHandle& Osb17() noexcept;
+    TextHandle& Osb18() noexcept;
+    TextHandle& Osb19() noexcept;
+    TextHandle& Osb20() noexcept;
+
+private:
+    TextHandle osb01_;
+    TextHandle osb02_;
+    TextHandle osb03_;
+    TextHandle osb04_;
+    TextHandle osb05_;
+    TextHandle osb06_;
+    TextHandle osb07_;
+    TextHandle osb08_;
+    TextHandle osb09_;
+    TextHandle osb10_;
+    TextHandle osb11_;
+    TextHandle osb12_;
+    TextHandle osb13_;
+    TextHandle osb14_;
+    TextHandle osb15_;
+    TextHandle osb16_;
+    TextHandle osb17_;
+    TextHandle osb18_;
+    TextHandle osb19_;
+    TextHandle osb20_;
+};
+
+class TestOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    TestOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
+class TestMockupPage
+{
+private:
+    RuntimeFeedbackState* feedbackState_ = nullptr;
+
+public:
+    using MfdGeneratedPageTag = mfd::CommandClient::GeneratedPageTag;
+
+    static constexpr std::string_view Name() noexcept
+    {
+        return "Test";
+    }
+
+    static constexpr mfd::TransportId GeneratedId() noexcept
+    {
+        return 9700928093789790025U;
+    }
+
+    static constexpr std::string_view MappingHash() noexcept
+    {
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
+    }
+
+    explicit TestMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
+
+    bool IsActive() const noexcept;
+    void Run() noexcept;
+    void Initialize() noexcept;
+    std::size_t AppendCommands(std::vector<mfd::UserCommand>& commands);
+    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string);
+    void SetStatusCaption(std::string);
+
+    BlinkType fast {"fast", 18357281862327953662U};
+    BlinkType caution {"caution", 10254544918976717697U};
+
+    StrobeHandle strobe;
+    TestOsbLegendsReticle osbLegends;
+    TestOsbHighlightReticle osbHighlight;
+
+private:
+};
+
+class DteOsbLegendsReticle final : private mfd::client::Reticle
+{
+public:
+    DteOsbLegendsReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    TextHandle& Osb01() noexcept;
+    TextHandle& Osb02() noexcept;
+    TextHandle& Osb03() noexcept;
+    TextHandle& Osb04() noexcept;
+    TextHandle& Osb05() noexcept;
+    TextHandle& Osb06() noexcept;
+    TextHandle& Osb07() noexcept;
+    TextHandle& Osb08() noexcept;
+    TextHandle& Osb09() noexcept;
+    TextHandle& Osb10() noexcept;
+    TextHandle& Osb11() noexcept;
+    TextHandle& Osb12() noexcept;
+    TextHandle& Osb13() noexcept;
+    TextHandle& Osb14() noexcept;
+    TextHandle& Osb15() noexcept;
+    TextHandle& Osb16() noexcept;
+    TextHandle& Osb17() noexcept;
+    TextHandle& Osb18() noexcept;
+    TextHandle& Osb19() noexcept;
+    TextHandle& Osb20() noexcept;
+
+private:
+    TextHandle osb01_;
+    TextHandle osb02_;
+    TextHandle osb03_;
+    TextHandle osb04_;
+    TextHandle osb05_;
+    TextHandle osb06_;
+    TextHandle osb07_;
+    TextHandle osb08_;
+    TextHandle osb09_;
+    TextHandle osb10_;
+    TextHandle osb11_;
+    TextHandle osb12_;
+    TextHandle osb13_;
+    TextHandle osb14_;
+    TextHandle osb15_;
+    TextHandle osb16_;
+    TextHandle osb17_;
+    TextHandle osb18_;
+    TextHandle osb19_;
+    TextHandle osb20_;
+};
+
+class DteOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    DteOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
+class DteMockupPage
+{
+private:
+    RuntimeFeedbackState* feedbackState_ = nullptr;
+
+public:
+    using MfdGeneratedPageTag = mfd::CommandClient::GeneratedPageTag;
+
+    static constexpr std::string_view Name() noexcept
+    {
+        return "Dte";
+    }
+
+    static constexpr mfd::TransportId GeneratedId() noexcept
+    {
+        return 11594831321720840072U;
+    }
+
+    static constexpr std::string_view MappingHash() noexcept
+    {
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
+    }
+
+    explicit DteMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
+
+    bool IsActive() const noexcept;
+    void Run() noexcept;
+    void Initialize() noexcept;
+    std::size_t AppendCommands(std::vector<mfd::UserCommand>& commands);
+    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string);
+    void SetStatusCaption(std::string);
+
+    BlinkType fast {"fast", 7986119093446302397U};
+    BlinkType caution {"caution", 2836864418206425976U};
+
+    StrobeHandle strobe;
+    DteOsbLegendsReticle osbLegends;
+    DteOsbHighlightReticle osbHighlight;
+
+private:
+};
+
+class BlankOsbLegendsReticle final : private mfd::client::Reticle
+{
+public:
+    BlankOsbLegendsReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    TextHandle& Osb01() noexcept;
+    TextHandle& Osb02() noexcept;
+    TextHandle& Osb03() noexcept;
+    TextHandle& Osb04() noexcept;
+    TextHandle& Osb05() noexcept;
+    TextHandle& Osb06() noexcept;
+    TextHandle& Osb07() noexcept;
+    TextHandle& Osb08() noexcept;
+    TextHandle& Osb09() noexcept;
+    TextHandle& Osb10() noexcept;
+    TextHandle& Osb11() noexcept;
+    TextHandle& Osb12() noexcept;
+    TextHandle& Osb13() noexcept;
+    TextHandle& Osb14() noexcept;
+    TextHandle& Osb15() noexcept;
+    TextHandle& Osb16() noexcept;
+    TextHandle& Osb17() noexcept;
+    TextHandle& Osb18() noexcept;
+    TextHandle& Osb19() noexcept;
+    TextHandle& Osb20() noexcept;
+
+private:
+    TextHandle osb01_;
+    TextHandle osb02_;
+    TextHandle osb03_;
+    TextHandle osb04_;
+    TextHandle osb05_;
+    TextHandle osb06_;
+    TextHandle osb07_;
+    TextHandle osb08_;
+    TextHandle osb09_;
+    TextHandle osb10_;
+    TextHandle osb11_;
+    TextHandle osb12_;
+    TextHandle osb13_;
+    TextHandle osb14_;
+    TextHandle osb15_;
+    TextHandle osb16_;
+    TextHandle osb17_;
+    TextHandle osb18_;
+    TextHandle osb19_;
+    TextHandle osb20_;
+};
+
+class BlankOsbHighlightReticle final : private mfd::client::Reticle
+{
+public:
+    BlankOsbHighlightReticle();
+    using mfd::client::Reticle::AppendCommands;
+    using mfd::client::Reticle::Blink;
+    using mfd::client::Reticle::ClearDirty;
+    using mfd::client::Reticle::ResetToAuthored;
+    using mfd::client::Reticle::SetVisible;
+    using mfd::client::Reticle::SetBlinkEnabled;
+    using mfd::client::Reticle::SetBlink;
+    using mfd::client::Reticle::SetBlinkType;
+    using mfd::client::Reticle::ClearBlinkType;
+    using mfd::client::Reticle::SetPosition;
+    using mfd::client::Reticle::SetRotationDegrees;
+    using mfd::client::Reticle::SetScale;
+    using mfd::client::Reticle::SetColor;
+    using mfd::client::Reticle::SetThickness;
+    using mfd::client::Reticle::GetVisible;
+    using mfd::client::Reticle::GetPosition;
+    using mfd::client::Reticle::GetRotationDegrees;
+    using mfd::client::Reticle::GetScale;
+    using mfd::client::Reticle::GetText;
+    void SetValue(std::string value);
+    std::string_view GetValue() const noexcept;
+    TextHandle& Label() noexcept;
+
+private:
+    TextHandle label_;
+};
+
+class BlankMockupPage
+{
+private:
+    RuntimeFeedbackState* feedbackState_ = nullptr;
+
+public:
+    using MfdGeneratedPageTag = mfd::CommandClient::GeneratedPageTag;
+
+    static constexpr std::string_view Name() noexcept
+    {
+        return "Blank";
+    }
+
+    static constexpr mfd::TransportId GeneratedId() noexcept
+    {
+        return 11294348417146376274U;
+    }
+
+    static constexpr std::string_view MappingHash() noexcept
+    {
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
+    }
+
+    explicit BlankMockupPage(RuntimeFeedbackState* feedbackState = nullptr);
+
+    bool IsActive() const noexcept;
+    void Run() noexcept;
+    void Initialize() noexcept;
+    std::size_t AppendCommands(std::vector<mfd::UserCommand>& commands);
+    std::size_t AppendShutdownCommands(std::vector<mfd::UserCommand>& commands, std::string);
+    void SetStatusCaption(std::string);
+
+    BlinkType fast {"fast", 14125810852892711103U};
+    BlinkType caution {"caution", 5928919490305769876U};
+
+    StrobeHandle strobe;
+    BlankOsbLegendsReticle osbLegends;
+    BlankOsbHighlightReticle osbHighlight;
 
 private:
 };
@@ -2374,12 +4708,12 @@ class LhldUi
 public:
     static constexpr std::string_view WindowFile() noexcept
     {
-        return "C:/Users/33761/Documents/Projets/C++/MFD/examples/lhld/client/../assets/windows/lhld_window.json";
+        return "examples/lhld/assets/windows/lhld_window.json";
     }
 
     static constexpr std::string_view MappingHash() noexcept
     {
-        return "03ee696af3d9ff06aeb64e2b123a94045e4bf7d8824cc59206f73191c5ebb6be";
+        return "48c30d089ac4b4abb320742b01f2ffaebc4fe9fa6733e523034446483f0aeed9";
     }
 
     LhldUi();
@@ -2409,6 +4743,14 @@ public:
     SmsMockupPage& Sms() noexcept;
     NavMockupPage& Nav() noexcept;
     AgMockupPage& Ag() noexcept;
+    MenuMockupPage& Menu() noexcept;
+    GroundMapMockupPage& GroundMap() noexcept;
+    NavControlMockupPage& NavControl() noexcept;
+    TgpMockupPage& Tgp() noexcept;
+    WpnMockupPage& Wpn() noexcept;
+    TestMockupPage& Test() noexcept;
+    DteMockupPage& Dte() noexcept;
+    BlankMockupPage& Blank() noexcept;
 
 private:
     RuntimeFeedbackState feedbackState_ {};
@@ -2421,5 +4763,13 @@ private:
     SmsMockupPage sms_;
     NavMockupPage nav_;
     AgMockupPage ag_;
+    MenuMockupPage menu_;
+    GroundMapMockupPage groundMap_;
+    NavControlMockupPage navControl_;
+    TgpMockupPage tgp_;
+    WpnMockupPage wpn_;
+    TestMockupPage test_;
+    DteMockupPage dte_;
+    BlankMockupPage blank_;
 };
 } // namespace lhld_ui

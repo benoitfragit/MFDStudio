@@ -1,7 +1,7 @@
 {
   "id": "sms_select_box",
-  "lineWidth": 0.004,
+  "lineWidth": 0.0035,
   "elements": [
-    { "id": "box", "type": "square", "size": 0.10, "filled": false }
+    {"id": "box", "type": "rectangle", "width": 0.4, "height": 0.21, "filled": false}
   ]
 }

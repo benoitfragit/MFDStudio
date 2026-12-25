@@ -1,0 +1,7 @@
+{
+  "id": "tgp_laser",
+  "lineWidth": 0.003,
+  "elements": [
+    {"id": "laser", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0.2, -0.62], "size": 0.1, "align": "center", "text": "L", "letterSpacing": 0.004}
+  ]
+}

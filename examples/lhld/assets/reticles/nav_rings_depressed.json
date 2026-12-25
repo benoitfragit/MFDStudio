@@ -1,0 +1,9 @@
+{
+  "id": "nav_rings_depressed",
+  "lineWidth": 0.0035,
+  "elements": [
+    {"id": "inner", "type": "circle", "at": [0, 0], "radius": 0.4, "filled": false},
+    {"id": "middle", "type": "circle", "at": [0, 0], "radius": 0.8, "filled": false},
+    {"id": "outer", "type": "circle", "at": [0, 0], "radius": 1.2, "filled": false}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "id": "mfd_message",
+  "lineWidth": 0.003,
+  "elements": [
+    {"id": "message", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0, 0], "size": 0.11, "align": "center", "text": "", "letterSpacing": 0.004}
+  ]
+}

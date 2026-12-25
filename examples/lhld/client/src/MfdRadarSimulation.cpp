@@ -30,6 +30,8 @@ constexpr float kOwnshipTurnRateDegPerSecond = 0.18f;
 constexpr float kSecondsPerQualityCycle = 18.0f;
 constexpr float kExtrapolationStartSeconds = 14.0f;
 constexpr float kMaximumElevationDeg = 60.0f;
+// The demo airspace is distant, so air-combat acquisition reaches farther than on the aircraft.
+constexpr float kAirCombatRangeNm = 30.0f;
 
 float Finite(const float value, const float fallback) noexcept
 {
@@ -90,6 +92,31 @@ RadarTrackState PublishedTrackState(const RadarSettings& radar, const bool desig
         : RadarTrackState::Search;
 }
 
+float AirCombatScanHalfWidthDeg(const AcmSubmode submode) noexcept
+{
+    switch (submode)
+    {
+    case AcmSubmode::Hud:
+        return 15.0f;
+    case AcmSubmode::Vertical:
+        return 5.0f;
+    case AcmSubmode::Boresight:
+        return 2.0f;
+    case AcmSubmode::Slewable:
+        return 30.0f;
+    }
+    return 15.0f;
+}
+
+bool IsInsideAirCombatScan(const float rightNm, const float forwardNm, const MfdInputSample& inputs) noexcept
+{
+    const AcmSubmode submode = inputs.avionics.controls.acmSubmode;
+    const float centerDeg =
+        submode == AcmSubmode::Slewable ? RadarCursorSensorPoint(inputs.radar).azimuthDeg : 0.0f;
+    const float azimuthDeg = std::atan2(rightNm, forwardNm) * kRadToDeg;
+    return std::fabs(azimuthDeg - centerDeg) <= AirCombatScanHalfWidthDeg(submode);
+}
+
 // Deterministic scripted airspace: eight tracks with coherent closing/crossing
 // geometry so the RWS picture stays lively without any randomness.
 struct TrackSeed
@@ -104,10 +131,10 @@ struct TrackSeed
 
 constexpr TrackSeed kTrackSeeds[kMaxRadarTracks] = {
     {-8.0f, 55.0f, 0.010f, -0.200f, 24000.0f, true},
-    {1.45f, 26.60f, -0.018f, -0.145f, 18000.0f, true},
+    {0.85f, 24.40f, -0.010f, -0.145f, 18000.0f, true},
     {3.80f, 27.10f, -0.022f, -0.140f, 27000.0f, true},
-    {2.00f, 27.70f, -0.014f, -0.150f, 15000.0f, true},
-    {3.10f, 28.00f, -0.020f, -0.142f, 21000.0f, true},
+    {6.40f, 28.60f, -0.014f, -0.150f, 17000.0f, true},
+    {8.40f, 24.60f, -0.020f, -0.142f, 21000.0f, false},
     {-4.0f, 70.0f, 0.020f, -0.180f, 30000.0f, false},
     {18.0f, 35.0f, -0.090f, -0.050f, 12000.0f, true},
     {-20.0f, 58.0f, 0.100f, -0.060f, 26000.0f, true},
@@ -161,11 +188,14 @@ void MfdRadarSimulation::Reset() noexcept
 
     inputs_.stores = StoresState {};
     inputs_.radar = RadarSettings {};
+    designatedTrack_ = -1;
     inputs_.radar.cursorPosition = MfdVec2 {0.18f, 0.36f};
     sweepFraction_ = 0.0f;
     sweepDirection_ = 1.0f;
     elapsedSeconds_ = 0.0f;
+    avionics_.Reset();
     RefreshPublishedTracks();
+    avionics_.Publish(inputs_);
 }
 
 void MfdRadarSimulation::ApplyRadarControls(const RadarSettings& controls) noexcept
@@ -196,12 +226,38 @@ void MfdRadarSimulation::ApplyRadarControls(const RadarSettings& controls) noexc
     inputs_.radar.scanCenterAzimuthDeg = scanVolume.azimuthWidthDeg >= 120.0f
         ? 0.0f
         : std::clamp(cursorAzimuthDeg, -60.0f + halfScanDeg, 60.0f - halfScanDeg);
-    if (inputs_.radar.submode == RadarSubmode::Stt)
-    {
-        inputs_.radar.fieldOfView = RadarFieldOfView::Normal;
-    }
+    ForceNormalFieldOfViewWhenTracking();
     inputs_.radar.antennaAzimuthDeg = preservedAntennaAzimuth;
     RefreshPublishedTracks();
+    avionics_.Publish(inputs_);
+}
+
+void MfdRadarSimulation::BugTrack(const int trackIndex) noexcept
+{
+    if (trackIndex < 0 || trackIndex >= static_cast<int>(kMaxRadarTracks) ||
+        !inputs_.tracks[static_cast<std::size_t>(trackIndex)].active)
+    {
+        return;
+    }
+    designatedTrack_ = trackIndex;
+    RefreshPublishedTracks();
+    avionics_.Publish(inputs_);
+}
+
+void MfdRadarSimulation::UnbugTrack() noexcept
+{
+    designatedTrack_ = -1;
+    RefreshPublishedTracks();
+    avionics_.Publish(inputs_);
+}
+
+void MfdRadarSimulation::ApplyAvionicsControls(const AvionicsControls& controls) noexcept
+{
+    avionics_.ApplyControls(controls);
+    inputs_.avionics.controls = avionics_.Controls();
+    ForceNormalFieldOfViewWhenTracking();
+    RefreshPublishedTracks();
+    avionics_.Publish(inputs_);
 }
 
 void MfdRadarSimulation::SetMasterMode(const MasterMode mode) noexcept
@@ -282,7 +338,43 @@ void MfdRadarSimulation::Step(const float deltaSeconds) noexcept
     inputs_.radar.antennaAzimuthDeg =
         inputs_.radar.scanCenterAzimuthDeg + sweepFraction_ * halfScanDeg;
 
+    AcquireAirCombatTrack();
     RefreshPublishedTracks();
+    avionics_.Step(dt, inputs_.ownship.speedKts);
+    avionics_.Publish(inputs_);
+}
+
+void MfdRadarSimulation::ForceNormalFieldOfViewWhenTracking() noexcept
+{
+    if (inputs_.radar.submode == RadarSubmode::Stt || inputs_.avionics.controls.acmSelected)
+    {
+        inputs_.radar.fieldOfView = RadarFieldOfView::Normal;
+    }
+}
+
+void MfdRadarSimulation::AcquireAirCombatTrack() noexcept
+{
+    if (!inputs_.avionics.controls.acmSelected || designatedTrack_ >= 0 ||
+        inputs_.radar.operatingState != RadarOperatingState::Operating)
+    {
+        return;
+    }
+
+    float nearestNm = kAirCombatRangeNm;
+    for (std::size_t index = 0; index < kMaxRadarTracks; ++index)
+    {
+        const SimTrack& track = airspace_[index];
+        if (!track.alive || !IsInsideAirCombatScan(track.rightNm, track.forwardNm, inputs_))
+        {
+            continue;
+        }
+        const float rangeNm = std::hypot(track.rightNm, track.forwardNm);
+        if (rangeNm < nearestNm)
+        {
+            nearestNm = rangeNm;
+            designatedTrack_ = static_cast<int>(index);
+        }
+    }
 }
 
 void MfdRadarSimulation::RefreshPublishedTracks() noexcept
@@ -322,7 +414,10 @@ void MfdRadarSimulation::RefreshPublishedTracks() noexcept
             const float dot =
                 simulatedTrack.velRightNmS * losRight + simulatedTrack.velForwardNmS * losForward;
             const float cosAspect = std::clamp(dot / (speedNmS * horizontalRangeNm), -1.0f, 1.0f);
-            aspectDeg = std::acos(cosAspect) * kRadToDeg;
+            // Zero is seen from behind. The sign tells which side of the target ownship sees.
+            const float rightSide = simulatedTrack.velForwardNmS * losRight - simulatedTrack.velRightNmS * losForward;
+            const float magnitudeDeg = 180.0f - std::acos(cosAspect) * kRadToDeg;
+            aspectDeg = rightSide < 0.0f ? -magnitudeDeg : magnitudeDeg;
         }
 
         const float qualityPhase =
@@ -339,10 +434,11 @@ void MfdRadarSimulation::RefreshPublishedTracks() noexcept
             ? RadarTrackQuality::Extrapolated
             : RadarTrackQuality::Measured;
 
-        const bool designated = inputs_.radar.buggedTrack == static_cast<int>(index);
+        const bool designated = designatedTrack_ == static_cast<int>(index);
         const bool radarOperating = inputs_.radar.operatingState == RadarOperatingState::Operating;
         const bool displayed = IsInsideDisplayedFieldOfView(radarTrack, inputs_.radar);
         const bool searchTrackAllowed = inputs_.radar.submode != RadarSubmode::Stt &&
+            !inputs_.avionics.controls.acmSelected &&
             IsInsideSearchVolume(radarTrack, inputs_.radar);
         radarTrack.active = radarOperating && displayed && (designated || searchTrackAllowed);
         radarTrack.state = PublishedTrackState(inputs_.radar, designated);

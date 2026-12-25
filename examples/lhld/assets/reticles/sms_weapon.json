@@ -1,0 +1,9 @@
+{
+  "id": "sms_weapon",
+  "lineWidth": 0.003,
+  "elements": [
+    {"id": "status", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0.28, 0.6], "size": 0.09, "align": "center", "text": "RDY", "letterSpacing": 0.004},
+    {"id": "station", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0, -0.45], "size": 0.09, "align": "center", "text": "STA 2", "letterSpacing": 0.004},
+    {"id": "advisory", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0, -0.75], "size": 0.09, "align": "center", "text": "", "letterSpacing": 0.004}
+  ]
+}

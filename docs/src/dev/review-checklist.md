@@ -60,6 +60,24 @@ showcase rework. The review reports are not part of the repository: the
   whole string while the text is measured as a C string gives a count that does not match the
   measure. (V2R-02)
 
+- **Two views of one direction are tested against each other.** When a symbol is placed by bearing and
+  another by rotation, assert that they agree for several headings, including one that is neither 0 nor
+  180 degrees; runtime rotations are counterclockwise. (LH-01: the HSD compass turned against its
+  steerpoints)
+- **A new dynamic symbol is a new strobe candidate.** The strobe captures the nearest dynamic reticle of
+  any template. When one is added to a page, check what captures it and test the capture with the new
+  symbol on top of an old one. (LH-03)
+- **A control is read back from the component that owns it.** A UI copy that is only pushed drifts as soon
+  as the owner refuses or normalizes a value. (LH-04)
+- **A mode that hides controls is tested from every display state that filters its data.** (LH-05: air
+  combat entered from the expanded display kept a target that the expansion hid)
+- **Every boxed or toggled legend has a consumer.** Search the reader of the flag, not only its writer.
+  (LH-06)
+- **A wrapped clock drives only quantities whose period divides it.** Otherwise wrap the quantity itself, and
+  step a test past the wrap. (LH-07)
+- **Text authored in JSON reaches generated source code.** Every character that JSON accepts, including a
+  line feed, is escaped for the target language and covered by a generator test. (LH-02)
+
 ## Commands, patches and the client pipeline
 
 - **A field added to a patch struct is added to every "is this patch empty?" test.** Grep the chains
@@ -595,3 +613,10 @@ numbers, `R5-P` those of the two reviews of their fix, and `R5-V-` those of its 
 | HUD-11 | Nineteen of twenty mutants of the first version passed its tests; the Rmax2 mark was checked at the value zero |
 | HUD-12 | Seen by the maintainer: angles were drawn over 30 degrees around the page center while the mil-sized reticles used 20.5 degrees and the boresight cross stood at the top |
 | HUD-13 | After the origin moved to the boresight cross, neither horizon was drawn in a banked climb: the limit ignored the side of the window |
+| LH-01 | The LHLD compass rotation used the opposite sign of the steerpoint projection, so north was mirrored for every heading except 0 and 180 degrees |
+| LH-02 | The client generator copied a line feed of an authored text into a C++ string literal, which produced a source file that does not compile |
+| LH-03 | A datalink symbol next to a radar track took the capture of the acquisition strobe, so BUG failed intermittently |
+| LH-04 | The LHLD application never read its overlay controls back, so an input source that ignores them left the page and its buttons in different modes |
+| LH-05 | Entering air combat from the 4:1 expanded FCR designated a track outside the expanded area and showed an empty scope |
+| LH-06 | The HSD route and ground-map freeze options changed their legend only |
+| LH-07 | Ground returns jumped by 10 NM each time the 600 s demo clock wrapped |

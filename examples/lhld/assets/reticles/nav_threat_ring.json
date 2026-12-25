@@ -1,0 +1,8 @@
+{
+  "id": "nav_threat_ring",
+  "lineWidth": 0.0035,
+  "elements": [
+    {"id": "ring", "type": "circle", "at": [0, 0], "radius": 0.1, "filled": false, "exposed": true},
+    {"id": "label", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0, 0], "size": 0.075, "align": "center", "text": "2", "letterSpacing": 0.004}
+  ]
+}

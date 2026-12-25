@@ -35,6 +35,14 @@
     "../pages/radar.json",
     "../pages/sms.json",
     "../pages/nav.json",
-    "../pages/ag.json"
+    "../pages/ag.json",
+    "../pages/menu.json",
+    "../pages/ground_map.json",
+    "../pages/nav_control.json",
+    "../pages/tgp.json",
+    "../pages/wpn.json",
+    "../pages/test.json",
+    "../pages/dte.json",
+    "../pages/blank.json"
   ]
 }

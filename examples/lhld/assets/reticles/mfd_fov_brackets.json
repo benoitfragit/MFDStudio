@@ -1,0 +1,10 @@
+{
+  "id": "mfd_fov_brackets",
+  "lineWidth": 0.004,
+  "elements": [
+    {"id": "top_left", "type": "polyline", "points": [[-0.22, 0.16], [-0.22, 0.22], [-0.16, 0.22]], "closed": false},
+    {"id": "top_right", "type": "polyline", "points": [[0.16, 0.22], [0.22, 0.22], [0.22, 0.16]], "closed": false},
+    {"id": "bottom_right", "type": "polyline", "points": [[0.22, -0.16], [0.22, -0.22], [0.16, -0.22]], "closed": false},
+    {"id": "bottom_left", "type": "polyline", "points": [[-0.16, -0.22], [-0.22, -0.22], [-0.22, -0.16]], "closed": false}
+  ]
+}

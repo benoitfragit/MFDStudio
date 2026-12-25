@@ -1,13 +1,14 @@
 # LHLD
 
 The LHLD example is a standalone asset/client pair under `examples/lhld`.
-It renders a tactical Multi-Function Display with four pages:
-**Radar/FCR** (fire-control radar B-scope), **SMS** (stores management),
-**NAV/HSD** (horizontal situation display) and **A-G** (air-to-ground bomb
-profile). The page set is a self-contained demonstration driven by a
-deterministic fake radar/airspace simulation.
+It renders one tactical Multi-Function Display with a working format menu:
+**FCR** (air-to-air scope and ground map), **SMS** (weapon, inventory, selective
+jettison and air-to-ground delivery), **HSD** with its control page, **TGP**,
+**WPN**, **TEST** and **DTE**. The page set is a self-contained demonstration
+driven by a deterministic fake airspace. The drawings are original; they follow
+the general behavior of an F-16 style display and are not a training reference.
 
-![LHLD Radar/FCR page running in the integrated console](../images/lhld/lhld-radar.png)
+![Demo sequence rendered by the MFDStudio runtime](../images/lhld/lhld-demo.gif)
 
 - Assets: `examples/lhld/assets`
 - Client: `examples/lhld/client`
@@ -67,6 +68,15 @@ generated UI:
   azimuth sweep. Operator intent is pushed in from the panel; the source
   publishes validated effective radar state, including the mandatory NORM
   return on STT entry.
+- `MfdFormatManager.h/.cpp` - formats behind OSB 12, 13 and 14, the format
+  menu, SWAP, and the page that presents a format in each master mode.
+- `MfdLegends.h/.cpp` - text and selection state of every OSB legend.
+- `MfdAvionicsControls.h/.cpp` - pure button actions of the added pages.
+- `MfdAvionicsProjection.h/.cpp` - datalink, threat, launch-zone, ground-map and
+  line-of-sight projections.
+- `MfdAvionicsSimulation.h/.cpp` - demo producer of the same data.
+- `MfdFcrOverlay.h/.cpp` - reticles added on top of the FCR page.
+- `MfdSensorPages.h/.cpp` - adapter of the HSD layers and added pages.
 - `MfdController.h/.cpp` - generated-UI adapter that writes the pages every
   frame, owns text formatting and lazily retains capturable dynamic-track
   handles. It owns no simulated radar state.
@@ -86,85 +96,176 @@ selection. That intent is pushed into the simulation once per frame; the
 simulation owns physics and airspace state. The bezel buttons carry no
 business logic beyond selecting the page or toggling a control.
 
+## Demo tour
+
+Every picture below was rendered by the MFDStudio runtime from the shipped
+assets and the generated client. Start the client with `Start-LHLD.bat` and
+follow the steps to reproduce them.
+
+### Choosing a format
+
+![Format menu](../images/lhld/lhld-menu.png)
+
+1. Press **OSB 14**, whose `FCR` mnemonic is highlighted. The menu opens.
+2. Press the button next to a format, for example **OSB 19** for `TGP`. It is
+   assigned to OSB 14 and displayed.
+3. Press **OSB 13** or **OSB 12** to show the formats behind those buttons.
+4. Press **OSB 15** (`SWAP`) to exchange the three formats with those of the
+   opposite MFD.
+
+A format sits behind one button at most: choosing one that another button
+already had leaves that other button blank. Each master mode remembers its own
+three formats.
+
+### Fire-control radar
+
+![RWS, TWS, STT, air combat, expanded and ground-map radar](../images/lhld/lhld-demo-fcr.png)
+
+From left to right and top to bottom:
+
+| Scene | How to reach it |
+| --- | --- |
+| Range while search | Default FCR format |
+| Track while scan | OSB 2 |
+| Single-target track | Place the cursor on a track, then **BUG** and **STT** on the panel |
+| Air combat | OSB 1; OSB 2 steps the scan pattern |
+| 4:1 expansion | OSB 3 |
+| Ground map | Select the **A-G** master mode |
+
+Symbols drawn over the radar picture:
+
+- white filled squares are search returns, hollow yellow squares are track
+  files, and a circled filled square is the bugged target. A radar track turns
+  red and flashes while its position is extrapolated;
+- a circled hollow square is an STT target and a circled triangle an air-combat
+  target;
+- circles, squares and triangles in green, cyan, yellow and red are friendly,
+  wingman, unknown and hostile datalink tracks. They are filled when ownship
+  radar tracks the same aircraft. An unknown datalink track and a track file are
+  both hollow yellow squares; a datalink track keeps its color in every mode.
+  Under the cursor, a radar track hides the datalink symbol next to it so that
+  it cannot take the capture used by **BUG**;
+- the vertical column on the right is the launch zone of the bugged target. The
+  caret is the target range and the box is the no-escape zone.
+
+### Horizontal situation display
+
+![Centered and depressed HSD, and its control page](../images/lhld/lhld-demo-hsd.png)
+
+OSB 1 toggles the centered and depressed presentations, OSB 19 and 20 change
+the range, and OSB 5 opens the control page. The cyan sector is the FCR scan
+volume at the scale of the HSD. Boxed options on the control page are the
+displayed layers: `FCR` scan volume, `PRE` threat rings, `NAV1` route, `ADLNK`
+datalink and `RINGS`.
+
+### Stores
+
+![Missile, inventory and selective-jettison pages](../images/lhld/lhld-demo-sms.png)
+
+The SMS format opens on the weapon of the master mode, or on the inventory in
+NAV. OSB 4 shows the inventory and OSB 11 selective jettison; the same button
+returns to the weapon.
+In A-G the format shows the delivery profile:
+
+![Air-to-ground delivery](../images/lhld/lhld-air-to-ground.png)
+
+### Sensors and sensor of interest
+
+![Targeting pod, weapon video and a silent radar](../images/lhld/lhld-demo-sensors.png)
+
+- **TGP:** OSB 1 leaves standby, OSB 3 changes the field of view and the panel
+  selects the track mode. The `L` cue flashes while the laser fires.
+- **WPN:** power the weapon with OSB 1 or **WPN PWR** and wait for the seeker. The cross flashes
+  until the line of sight allows a launch.
+- **SOI:** the panel button moves the sensor of interest. The border marks the
+  page that owns it, and `NOT SOI` marks a sensor page that does not.
+
 ## Pages
 
-| Radar/FCR | Stores management |
-| --- | --- |
-| ![Radar/FCR page](../images/lhld/lhld-radar.png) | ![SMS page](../images/lhld/lhld-sms.png) |
+| Page | Format | Shown when |
+| --- | --- | --- |
+| `Radar` | FCR | NAV, A-A and DGFT master modes |
+| `GroundMap` | FCR | A-G master mode |
+| `Sms` | SMS | Missiles, inventory and selective jettison |
+| `Ag` | SMS | A-G weapon |
+| `Nav`, `NavControl` | HSD | Display and its control page |
+| `Tgp`, `Wpn`, `Test`, `Dte`, `Blank` | Same name | Always |
+| `Menu` | - | The displayed format button is pressed again |
 
-| Navigation/HSD | Air-to-ground |
-| --- | --- |
-| ![NAV/HSD page](../images/lhld/lhld-nav.png) | ![A-G page](../images/lhld/lhld-air-to-ground.png) |
-
-- **Radar/FCR:** tactical B-scope with the scan volume between cyan azimuth
-  limits and avionics data around the complete MFD perimeter. It includes the
-  horizon line, antenna-elevation caret, acquisition cursor and altitude limits,
-  range/AZ/BAR/IFF/bullseye data, assignment/weapon cues and bottom FCR
-  legends. RWS search tracks use white bricks; TWS trackfiles and bugged/STT
-  tracks use their distinct yellow symbols; extrapolated tracks turn red. A
-  bugged track adds target data (altitude, aspect, closure, heading and speed),
-  while STT uses the open square-in-circle presentation. Centered `FCR OFF` and
-  `NO RAD` messages replace the live presentation for power-off and RF-silent
-  states. Tracks are filtered by azimuth, slant range and antenna elevation;
-  increasing the bar count expands vertical coverage and slows the sweep. EXP
-  provides the documented 4:1 range/azimuth magnification about the true ACQ
-  cursor. Its cyan reference frame overlays the existing B-scope without
-  changing antenna coverage or shrinking the display, and its `EXP` mnemonic
-  flashes. STT restores NORM and shows a filled `✠`-style CATA cross at target
-  range.
-- **SMS:** stores diagram with the nine weapon stations, the shared master mode,
-  selected weapon and submode, the selected-station box, delivery parameters and
-  a panel-side jettison action that clears the carried-store inventory.
-- **NAV/HSD:** heading-up compass rose, ownship symbol, numbered steerpoints
-  (current one highlighted), flight-plan route legs, the bullseye and a
-  steerpoint data block (bearing/range/ETA, ground speed and Mach).
-- **A-G:** air-to-ground delivery profile page based on the local SMS A-G
-  references. It shows selected station, quantity, config, delivery mode,
-  fuzing, dispense mode, ready weapon count, time-to-go, pair/single, nose/tail,
-  ripple, interval, target steerpoint, profile and release status.
+`TEST` and `DTE` only present their legends; the demo has no built-in test or
+data cartridge behind them. On the FCR, `CNTL` and `ASGN` are legends without an
+action. The A-G page displays the ripple count and pairing, but the demo
+releases one store at a time.
 
 ## Interaction
 
-- The host opens as a wide left-avionics console: the unchanged MFD rendering
-  sits in its bezel on the left, while the page-specific cockpit controls sit
-  in a separate panel on the right. The console stacks below the MFD when the
-  window is narrowed; page assets and MFD projection do not participate in
-  this responsive host layout.
-- The top selector uses **RADAR / SMS / NAV / A-G** for clarity.
-- **OSB 12/13/14/15** select the FCR, SMS, HSD and A-G pages on any page.
-- Keyboard **1 / 2 / 3 / 4** selects RADAR, SMS, NAV and A-G respectively.
-- On **FCR**, OSB 2 toggles RWS/TWS and OSB 3 toggles NORM/EXP. OSB 17 cycles
-  the bar scan, OSB 18 cycles antenna azimuth from wide to narrow, and OSB
-  19/20 decrease/increase the documented 5/10/20/40/80/160 NM range rotary
-  without wrapping. Entering TWS initializes A2/3B; its three coupled patterns
-  are A6/2B, A2/3B and A1/4B. The panel **ANT ELEV** thumbwheel changes the search volume, so
-  targets can enter or leave the scope instead of only moving the elevation
-  caret. The physical **FCR PWR**
-  and **RF** switches compose the corresponding radar presentation states:
-  FCR power OFF produces `FCR OFF`, powered with RF OFF produces `NO RAD`, and
-  both switches ON command normal operation.
-- On **SMS**, OSB 1/2/3 select the master mode, OSB 6 steps the station and
-  OSB 7 cycles the profile. The **Stores (SMS)** control-panel section exposes
-  **JETTISON**; it clears all stations in the demo inventory, hides the station
-  select box and drives the SMS status to `JETT`.
-- On **HSD**, OSB 1 toggles centered/decentered presentation, OSB 2 toggles
-  declutter for route legs and bullseye, OSB 6 cycles the range scale, OSB 7
-  steps the current steerpoint and OSB 8 inserts the draft waypoint after the
-  selected steerpoint, up to the authored HSD slot limit. The panel exposes the
-  same HSD toggles, bearing/range sliders and an overwrite action for the
-  selected steerpoint.
-- On **A-G**, OSB 1/2 select CCIP/CCRP, OSB 6 steps only through loaded A-G
-  release stations, OSB 7 cycles the profile, OSB 8 toggles single/pair, OSB 9
-  cycles quantity, OSB 10 cycles interval and OSB 11 performs a simulated
-  release. MASTER ARM removes the store from the demo inventory; SIM leaves
-  stores loaded but still drives release timing.
-- Click on the FCR screen, or drag the two-axis **CURSOR SLEW** controller, to
-  slew the normalized acquisition cursor. Double-clicking the controller
-  recenters it. **BUG** designates exactly the dynamic track captured by the runtime
-  strobe, **STT** promotes that bug to single-target track and **UNBUG** returns
-  to the previous search mode. No nearest-track calculation is used. Four demo
-  tracks start closely grouped around the cursor so their EXP separation is
-  immediately visible from OSB 3 or the panel **EXP** button.
+- The host opens as a wide left-avionics console: the MFD sits in its bezel on
+  the left and the page-specific controls in a panel on the right. The console
+  stacks below the MFD when the window is narrowed.
+- The top selector shows any format directly, and keyboard **1 / 2 / 3 / 4** the
+  FCR, SMS, HSD and TGP.
+- On the **FCR**, OSB 4 silences the radar, OSB 16 steps the IFF mode, OSB 17 cycles the bar scan, OSB 18 the azimuth width, and OSB
+  19/20 the 5/10/20/40/80/160 NM range rotary without wrapping. Entering TWS
+  initializes A2/3B; its coupled patterns are A6/2B, A2/3B and A1/4B. The panel
+  **ANT ELEV** thumbwheel moves the search volume. **FCR PWR** OFF displays
+  `FCR OFF`; power ON with **RF** OFF displays `NO RAD`.
+- On the **SMS** weapon page, OSB 6 steps the missiles and OSB 10/16 select a
+  station of the right or left wing. On selective jettison, OSB 6 steps the
+  station and the panel **JETTISON SELECTED** releases it. **EMERGENCY JETTISON**
+  clears the whole inventory.
+- On the **A-G** page, OSB 2 toggles CCIP/CCRP, OSB 6 steps the loaded
+  stations, OSB 7 the profile, OSB 8 single/pair, OSB 9 the interval and OSB 10
+  the ripple count. The panel **PICKLE** releases: MASTER ARM removes the store,
+  SIM only runs the timer.
+- On the **ground map**, OSB 7 freezes the returns while the radar transmits, OSB 9 recenters the cursor and
+  OSB 19/20 change the range.
+- On the **HSD**, OSB 7 steps the steerpoint, OSB 8 inserts the draft waypoint
+  and OSB 11 removes the route legs and bullseye.
+- Click the FCR screen, or drag **CURSOR SLEW**, to move the acquisition cursor.
+  **BUG** designates exactly the track captured by the runtime strobe; no
+  nearest-track calculation is used. Four tracks start around the cursor so their
+  EXP separation is visible at once.
+
+## Driving the overlay from another simulation
+
+`MfdInputSample` gained two members, both optional. A source that ignores them
+keeps the previous FCR picture: no SOI cue, no datalink, no launch zone.
+
+```cpp
+lhld::MfdInputSample sample = ...;
+
+lhld::DatalinkTrack& wingman = sample.avionics.datalink[0];
+wingman.active = true;
+wingman.identity = lhld::DatalinkIdentity::Wingman;
+wingman.bearingDeg = 330.0f;
+wingman.rangeNm = 14.0f;
+wingman.altitudeFt = 24000.0f;
+wingman.flightNumber = 2;
+
+sample.avionics.launchZone = {true, 2.0f, 6.0f, 14.0f, 22.0f};
+sample.avionics.controls.sensorOfInterest = lhld::SensorOfInterest::ThisDisplay;
+```
+
+`MfdInputSource::ApplyAvionicsControls()` delivers the operator controls of the
+added pages. It has an empty default implementation, so an existing source
+compiles unchanged. The client reads the controls back from the published
+sample: a source that ignores them keeps the search radar and default pages.
+
+`MfdFormatManager` owns menu and page selection:
+
+```cpp
+if (formats.PressOsb(osb))
+{
+    lhld::ResetSecondaryViews(controls);
+}
+else
+{
+    lhld::ApplyAvionicsOsb(controls, page, osb);
+}
+page = lhld::ResolveMfdPage(formats.Selection(), masterMode, controls);
+session.SetActivePage(lhld::MfdPageName(page));
+sample.formats = formats.Selection();
+```
 
 ## FCR integration API
 
@@ -175,6 +276,22 @@ altitude and display placement from ownship state and current radar settings.
 The UI cursor remains a two-axis `[-1, 1]` input; conversion to azimuth, display
 range and cursor altitude limits remains inside the projection/controller
 boundary.
+
+The bugged track is commanded and reported separately. `BugTrack(index)` and
+`UnbugTrack()` are requests, sent once per press. The radar accepts or refuses
+them, and publishes the result as the `SystemTarget` or `SingleTargetTrack`
+state of one track; the display never marks a track as bugged by itself.
+`FindDesignatedTrack(sample.tracks)` returns its slot. A real radar maps these
+two calls to its own designation command, and keeps each track in the same slot
+while it exists:
+
+```cpp
+void RealAircraftMfdSource::BugTrack(const int trackIndex) noexcept
+{
+    // Ask the radar; its next report sets RadarTrack::state.
+    radarLink_.RequestDesignation(trackIndex);
+}
+```
 
 `RadarSettings::selectedAzimuthScan` and `selectedScanBars` carry operator
 intent. The input source resolves them and publishes `azimuthScanWidthDeg`,

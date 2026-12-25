@@ -1,0 +1,7 @@
+{
+  "id": "mfd_soi_border",
+  "lineWidth": 0.006,
+  "elements": [
+    {"id": "border", "type": "rectangle", "width": 1.975, "height": 1.975, "filled": false}
+  ]
+}

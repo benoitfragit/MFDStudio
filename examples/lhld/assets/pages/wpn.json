@@ -1,0 +1,19 @@
+{
+  "name": "Wpn",
+  "title": "WPN",
+  "bg": "#000000FF",
+  "titleDisplay": {"visible": false},
+  "blinkTypes": [{"name": "fast", "durationMs": 300}, {"name": "caution", "durationMs": 700}],
+  "defaultBlink": "fast",
+  "layers": [{"id": "symbology"}, {"id": "overlay"}],
+  "staticReticles": [
+    {"id": "wpn_crosshair", "layerId": "symbology", "template": "wpn_crosshair", "stroke": "#FFFFFFFF"},
+    {"id": "wpn_narrow_field", "layerId": "symbology", "template": "mfd_fov_brackets", "stroke": "#FFFFFFFF"},
+    {"id": "wpn_seeker_cross", "layerId": "symbology", "template": "wpn_seeker_cross", "stroke": "#FFFFFFFF"},
+    {"id": "wpn_message", "layerId": "overlay", "template": "mfd_message", "position": [0, 0.32], "stroke": "#FFFFFFFF", "show": false, "text": "NOT TIMED OUT"},
+    {"id": "osb_legends", "layerId": "overlay", "template": "osb_legends_tpl", "stroke": "#FFE800FF"},
+    {"id": "osb_highlight", "layerId": "overlay", "template": "osb_highlight_tpl", "position": [-0.3, -0.895]},
+    {"id": "soi_border", "layerId": "overlay", "template": "mfd_soi_border", "stroke": "#FFFFFFFF", "show": false},
+    {"id": "not_soi", "layerId": "overlay", "template": "mfd_message", "position": [0, -0.2], "stroke": "#A8A8A8FF", "show": false, "text": "NOT SOI"}
+  ]
+}

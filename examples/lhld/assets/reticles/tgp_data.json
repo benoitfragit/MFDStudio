@@ -1,0 +1,9 @@
+{
+  "id": "tgp_data",
+  "lineWidth": 0.003,
+  "elements": [
+    {"id": "track_mode", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0, -0.62], "size": 0.09, "align": "center", "text": "INR", "letterSpacing": 0.004},
+    {"id": "range", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [-0.66, -0.74], "size": 0.09, "align": "left", "text": "T 6.3", "letterSpacing": 0.004},
+    {"id": "time_to_go", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0.66, -0.74], "size": 0.09, "align": "right", "text": "00:42", "letterSpacing": 0.004}
+  ]
+}

@@ -1,25 +1,8 @@
 {
   "id": "hsd_steerpoint_tpl",
-  "lineWidth": 0.0032,
+  "lineWidth": 0.0035,
   "elements": [
-    {
-      "id": "mark",
-      "type": "circle",
-      "radius": 0.024,
-      "filled": false
-    },
-    {
-      "id": "stpt_num",
-      "type": "text",
-      "reticleRotationSensitive": false,
-      "reticleScaleSensitive": false,
-      "at": [
-        0.044,
-        0.026
-      ],
-      "size": 0.035,
-      "text": "1",
-      "letterSpacing": 0.006
-    }
+    {"id": "mark", "type": "circle", "at": [0, 0], "radius": 0.026, "filled": false},
+    {"id": "stpt_num", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0.055, 0.045], "size": 0.07, "align": "center", "text": "1", "letterSpacing": 0.004}
   ]
 }
