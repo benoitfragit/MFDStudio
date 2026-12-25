@@ -94,7 +94,7 @@ void MfdAvionicsSimulation::Reset() noexcept
 {
     controls_ = AvionicsControls {};
     elapsedSeconds_ = 0.0f;
-    groundMapSeconds_ = 0.0f;
+    groundMapDistanceNm_ = 0.0f;
     weaponPoweredSeconds_ = 0.0f;
 }
 
@@ -116,12 +116,13 @@ void MfdAvionicsSimulation::ApplyControls(const AvionicsControls& controls) noex
     }
 }
 
-void MfdAvionicsSimulation::Step(const float deltaSeconds) noexcept
+void MfdAvionicsSimulation::Step(const float deltaSeconds, const float ownshipSpeedKts) noexcept
 {
     elapsedSeconds_ = std::fmod(elapsedSeconds_ + deltaSeconds, kSceneSeconds);
     if (!controls_.groundMap.frozen)
     {
-        groundMapSeconds_ = std::fmod(groundMapSeconds_ + deltaSeconds, kSceneSeconds);
+        groundMapDistanceNm_ = std::fmod(
+            groundMapDistanceNm_ + ownshipSpeedKts * deltaSeconds / kSecondsPerHour, kGroundMapDepthNm);
     }
     if (controls_.weaponVideo.powered)
     {
@@ -172,15 +173,13 @@ void MfdAvionicsSimulation::PublishGroundMap(MfdInputSample& sample) const noexc
     sample.avionics.groundReturns = {};
     if (sample.radar.operatingState == RadarOperatingState::Operating)
     {
-        const float closingNm = sample.ownship.speedKts * groundMapSeconds_ / kSecondsPerHour;
         for (std::size_t index = 0; index < kGroundSeeds.size(); ++index)
         {
             GroundReturn& groundReturn = sample.avionics.groundReturns[index];
             groundReturn = kGroundSeeds[index];
             // Overflown returns come back at the far edge, which keeps the map populated.
-            groundReturn.rangeNm = std::fmod(kGroundSeeds[index].rangeNm + kGroundMapDepthNm -
-                                                 std::fmod(closingNm, kGroundMapDepthNm),
-                                             kGroundMapDepthNm);
+            groundReturn.rangeNm = std::fmod(
+                kGroundSeeds[index].rangeNm + kGroundMapDepthNm - groundMapDistanceNm_, kGroundMapDepthNm);
         }
     }
 }
@@ -204,7 +203,8 @@ void MfdAvionicsSimulation::PublishLaunchZone(MfdInputSample& sample) const noex
     zone.maneuverMinimumNm = 5.0f * closureFactor;
     zone.maneuverMaximumNm = 0.5f * kLaunchZoneMaximumRangeNm * closureFactor;
     zone.maximumNm = kLaunchZoneMaximumRangeNm * closureFactor;
-    if (std::fmod(elapsedSeconds_, kIffPeriodSeconds) < kIffReplySeconds && !track.hostile)
+    const bool interrogating = sample.radar.iffMode != RadarIffMode::Off;
+    if (interrogating && std::fmod(elapsedSeconds_, kIffPeriodSeconds) < kIffReplySeconds && !track.hostile)
     {
         sample.avionics.iffReplyTrack = designated;
     }

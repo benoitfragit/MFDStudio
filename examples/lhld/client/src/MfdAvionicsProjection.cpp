@@ -161,7 +161,12 @@ bool OverlayYieldsToRadarTrack(const MfdVec2 position, const RadarFrame& frame) 
     return std::any_of(
         frame.tracks.begin(),
         frame.tracks.end(),
-        [&frame](const RadarTrackView& track) { return track.visible && IsUnderCursor(track.position, frame); });
+        [&frame](const RadarTrackView& track)
+        {
+            const bool capturable =
+                track.state == RadarTrackState::Search || track.state == RadarTrackState::Trackfile;
+            return track.visible && capturable && IsUnderCursor(track.position, frame);
+        });
 }
 
 LaunchZoneView ProjectLaunchZone(const MfdInputSample& input, const int designatedTrack) noexcept

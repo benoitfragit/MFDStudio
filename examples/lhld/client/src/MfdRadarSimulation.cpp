@@ -320,7 +320,7 @@ void MfdRadarSimulation::Step(const float deltaSeconds) noexcept
 
     AcquireAirCombatTrack();
     RefreshPublishedTracks();
-    avionics_.Step(dt);
+    avionics_.Step(dt, inputs_.ownship.speedKts);
     avionics_.Publish(inputs_);
 }
 

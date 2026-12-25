@@ -72,6 +72,8 @@ the reviews of their corrections. The review reports are not part of the reposit
   combat entered from the expanded display kept a target that the expansion hid)
 - **Every boxed or toggled legend has a consumer.** Search the reader of the flag, not only its writer.
   (LH-06)
+- **A wrapped clock drives only quantities whose period divides it.** Otherwise wrap the quantity itself, and
+  step a test past the wrap. (LH-07)
 - **Text authored in JSON reaches generated source code.** Every character that JSON accepts, including a
   line feed, is escaped for the target language and covered by a generator test. (LH-02)
 
@@ -575,3 +577,4 @@ numbers, `R5-P` those of the two reviews of their fix, and `R5-V-` those of its 
 | LH-04 | The LHLD application never read its overlay controls back, so an input source that ignores them left the page and its buttons in different modes |
 | LH-05 | Entering air combat from the 4:1 expanded FCR designated a track outside the expanded area and showed an empty scope |
 | LH-06 | The HSD route and ground-map freeze options changed their legend only |
+| LH-07 | Ground returns jumped by 10 NM each time the 600 s demo clock wrapped |

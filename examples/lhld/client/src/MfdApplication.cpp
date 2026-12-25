@@ -136,10 +136,10 @@ const char* StoresOsbTooltip(const int osbOneBased) noexcept
     case 4:
         return "Show or leave the stores inventory.";
     case 6:
-        return "Step the selected station.";
+        return "Step the station in the weapon view or selective jettison.";
     case 10:
     case 16:
-        return "Select a missile station on this wing.";
+        return "Select a missile station on this wing, in the weapon view.";
     case 11:
         return "Show or leave selective jettison.";
     default:
@@ -221,9 +221,9 @@ const char* SensorOsbTooltip(const MfdPage page, const int osbOneBased) noexcept
         case 1:
             return "Toggle pod standby and air-to-ground video.";
         case 3:
-            return "Toggle the wide and narrow field of view.";
+            return "Toggle the wide and narrow field of view, out of standby.";
         case 6:
-            return "Toggle the video polarity.";
+            return "Toggle the video polarity, out of standby.";
         default:
             return "";
         }
@@ -1592,7 +1592,7 @@ void MfdApplication::DrawStoresControls()
                 kStationCount,
                 CountReadyAirGroundStores(stores_));
     const float buttonWidth = TwoColumnButtonWidth();
-    if (PanelButton("STEP STA", ImVec2(buttonWidth, 30.0f), "Step through every stores station."))
+    if (PanelButton("STEP STA", ImVec2(buttonWidth, 30.0f), "Step to the next loaded station usable in this master mode."))
     {
         StepSmsStation();
     }
@@ -1827,6 +1827,7 @@ void MfdApplication::ResetScene()
     formatManager_.Reset();
     displayedMasterMode_ = masterMode_;
     activePage_ = MfdPage::Radar;
+    ApplyControlsToInputSource();
     ReadInputSource();
     ui_.Initialize();
     controller_.Initialize(ui_);

@@ -41,8 +41,9 @@ public:
     /**
      * @brief Advances the scripted scene.
      * @param deltaSeconds Finite, non-negative and bounded step in seconds.
+     * @param ownshipSpeedKts Ground speed moving the ground map, in knots.
      */
-    void Step(float deltaSeconds) noexcept;
+    void Step(float deltaSeconds, float ownshipSpeedKts) noexcept;
 
     /**
      * @brief Publishes the scene in one sample.
@@ -60,8 +61,8 @@ private:
     AvionicsControls controls_ {};
     /** @brief Bounded scene clock in seconds. */
     float elapsedSeconds_ = 0.0f;
-    /** @brief Clock of the ground returns in seconds, held while the map is frozen. */
-    float groundMapSeconds_ = 0.0f;
+    /** @brief Distance flown over the ground map in nautical miles, held while it is frozen. */
+    float groundMapDistanceNm_ = 0.0f;
     /** @brief Time since the weapon was powered, saturated at the spin-up time. */
     float weaponPoweredSeconds_ = 0.0f;
 };

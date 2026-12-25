@@ -8,10 +8,12 @@
  * @brief Regression tests for format selection, legends, overlay projections and demo data.
  */
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <set>
 
 #include <gtest/gtest.h>
 
@@ -20,6 +22,7 @@
 #include "MfdFormatManager.h"
 #include "MfdLegends.h"
 #include "MfdProjection.h"
+#include "MfdRadarControls.h"
 #include "MfdRadarSimulation.h"
 
 namespace
@@ -456,6 +459,10 @@ TEST(LhldAvionicsProjection, OverlaySymbolLeavesTheCursorToARadarTrack)
     frame.tracks[0].position = lhld::MfdVec2 {0.12f, 0.22f};
     EXPECT_TRUE(lhld::OverlayYieldsToRadarTrack(frame.cursorPosition, frame));
     EXPECT_FALSE(lhld::OverlayYieldsToRadarTrack(lhld::MfdVec2 {0.4f, 0.2f}, frame));
+    // The strobe of radar.json captures up to 0.09 beside the cursor.
+    EXPECT_TRUE(lhld::OverlayYieldsToRadarTrack(lhld::MfdVec2 {0.1f + 0.09f, 0.2f}, frame));
+    frame.tracks[0].state = lhld::RadarTrackState::SystemTarget;
+    EXPECT_FALSE(lhld::OverlayYieldsToRadarTrack(frame.cursorPosition, frame));
 }
 
 TEST(LhldAvionicsProjection, RadarVolumeFollowsScanAndRanges)
@@ -470,6 +477,9 @@ TEST(LhldAvionicsProjection, RadarVolumeFollowsScanAndRanges)
     EXPECT_NEAR(view.startAngleDegrees, 60.0f, kTolerance);
     EXPECT_NEAR(view.endAngleDegrees, 120.0f, kTolerance);
     EXPECT_NEAR(view.leftEnd.x, -view.rightEnd.x, kTolerance);
+    EXPECT_LT(view.leftEnd.x, 0.0f);
+    radar.rangeScaleNm = 160.0f;
+    EXPECT_NEAR(lhld::ProjectRadarVolume(radar, nav).radius, lhld::HsdOuterRingRadius(nav), kTolerance);
 }
 
 TEST(LhldAvionicsProjection, HiddenRouteLayerRemovesSteerpointsAndLegs)
@@ -541,14 +551,128 @@ TEST(LhldAvionicsSimulation, FrozenGroundMapHoldsItsReturns)
     controls.groundMap.frozen = false;
     simulation.ApplyAvionicsControls(controls);
     simulation.Step(0.1f);
-    EXPECT_NE(simulation.Inputs().avionics.groundReturns[0].rangeNm, before);
+    EXPECT_LT(simulation.Inputs().avionics.groundReturns[0].rangeNm, before);
 }
 
-TEST(LhldInputSource, SourceWithoutAvionicsControlsKeepsItsSample)
+TEST(LhldInputSource, AvionicsControlsAreOptionalForASource)
 {
     SearchOnlySource source;
     lhld::AvionicsControls controls;
     controls.acmSelected = true;
     source.ApplyAvionicsControls(controls);
     EXPECT_FALSE(source.Inputs().avionics.controls.acmSelected);
+}
+
+TEST(LhldAvionicsSimulation, GroundReturnsMoveWithoutJumping)
+{
+    constexpr float kMapDepthNm = 40.0f;
+    constexpr float kLargestStepNm = 0.2f;
+    lhld::MfdRadarSimulation simulation;
+    float previous = simulation.Inputs().avionics.groundReturns[0].rangeNm;
+    for (int step = 0; step < 700; ++step)
+    {
+        simulation.Step(1.0f);
+        const float current = simulation.Inputs().avionics.groundReturns[0].rangeNm;
+        const float moved = std::fabs(previous - current);
+        // An overflown return comes back at the far edge.
+        EXPECT_LT(std::min(moved, kMapDepthNm - moved), kLargestStepNm) << "second " << step;
+        previous = current;
+    }
+}
+
+TEST(LhldAvionicsSimulation, AspectIsHighForAClosingTarget)
+{
+    const lhld::MfdRadarSimulation simulation;
+    int closing = 0;
+    for (const lhld::RadarTrack& track : simulation.Inputs().tracks)
+    {
+        const float headOnDeg = simulation.Inputs().ownship.headingDeg + track.azimuthDeg + 180.0f;
+        const float offsetDeg = std::remainder(track.headingDeg - headOnDeg, 360.0f);
+        if (!track.active || std::fabs(offsetDeg) > 60.0f)
+        {
+            continue;
+        }
+        ++closing;
+        EXPECT_NEAR(std::fabs(track.aspectDeg), 180.0f - std::fabs(offsetDeg), 0.5f);
+        if (std::fabs(offsetDeg) > 1.0f)
+        {
+            // A target turned clockwise from head-on shows its left side.
+            EXPECT_EQ(track.aspectDeg < 0.0f, offsetDeg > 0.0f);
+        }
+    }
+    EXPECT_GT(closing, 0);
+}
+
+TEST(LhldAvionicsSimulation, SharedDatalinkTrackSitsOnItsRadarTrack)
+{
+    const lhld::MfdRadarSimulation simulation;
+    const lhld::MfdInputSample& sample = simulation.Inputs();
+    int correlated = 0;
+    for (const lhld::DatalinkTrack& shared : sample.avionics.datalink)
+    {
+        if (!shared.radarCorrelated)
+        {
+            continue;
+        }
+        ++correlated;
+        EXPECT_TRUE(std::any_of(sample.tracks.begin(),
+                                sample.tracks.end(),
+                                [&](const lhld::RadarTrack& track)
+                                { return track.active && track.rangeNm == shared.rangeNm; }));
+    }
+    EXPECT_EQ(correlated, 1);
+}
+
+TEST(LhldAvionicsSimulation, SilentInterrogatorGetsNoReply)
+{
+    const auto replies = [](const lhld::RadarIffMode mode)
+    {
+        lhld::MfdRadarSimulation simulation;
+        lhld::RadarSettings radar = simulation.Inputs().radar;
+        radar.iffMode = mode;
+        int count = 0;
+        for (int slot = 0; slot < static_cast<int>(lhld::kMaxRadarTracks); ++slot)
+        {
+            radar.buggedTrack = slot;
+            simulation.ApplyRadarControls(radar);
+            for (int step = 0; step < 200; ++step)
+            {
+                simulation.Step(0.1f);
+                count += simulation.Inputs().avionics.iffReplyTrack >= 0 ? 1 : 0;
+            }
+        }
+        return count;
+    };
+    EXPECT_GT(replies(lhld::RadarIffMode::Mode4), 0);
+    EXPECT_EQ(replies(lhld::RadarIffMode::Off), 0);
+}
+
+TEST(LhldRadarControls, IffCycleVisitsEveryMode)
+{
+    std::set<lhld::RadarIffMode> visited;
+    lhld::RadarIffMode mode = lhld::RadarIffMode::Combined;
+    do
+    {
+        visited.insert(mode);
+        mode = lhld::NextRadarIffMode(mode);
+    } while (visited.count(mode) == 0);
+    EXPECT_EQ(mode, lhld::RadarIffMode::Combined);
+    EXPECT_EQ(visited.size(), 6U);
+}
+
+TEST(LhldLegends, ButtonsWithoutLegendDoNothing)
+{
+    lhld::MfdInputSample input;
+    input.masterMode = lhld::MasterMode::Nav;
+    lhld::AvionicsControls& controls = input.avionics.controls;
+    EXPECT_TRUE(lhld::BuildOsbLegend(lhld::MfdPage::Sms, 4, input).text.empty());
+    lhld::ApplyAvionicsOsb(controls, lhld::MfdPage::Sms, 4);
+    EXPECT_TRUE(lhld::BuildOsbLegend(lhld::MfdPage::Sms, 4, input).text.empty());
+
+    controls.tgp.mode = lhld::TgpMode::Standby;
+    EXPECT_FALSE(lhld::ApplyAvionicsOsb(controls, lhld::MfdPage::Tgp, 3));
+    EXPECT_FALSE(lhld::ApplyAvionicsOsb(controls, lhld::MfdPage::Tgp, 6));
+    const bool powered = controls.weaponVideo.powered;
+    EXPECT_TRUE(lhld::ApplyAvionicsOsb(controls, lhld::MfdPage::Wpn, 1));
+    EXPECT_NE(controls.weaponVideo.powered, powered);
 }

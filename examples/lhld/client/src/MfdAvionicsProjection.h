@@ -118,7 +118,8 @@ RadarVolumeView ProjectRadarVolume(const RadarSettings& radar, const NavState& n
  *
  * The runtime strobe captures the nearest dynamic symbol of any kind. A symbol
  * next to a radar track under the acquisition cursor would take its capture,
- * so it is hidden while both share the capture area.
+ * so it is hidden while both share the capture area. Only search returns and
+ * track files count: a designated track no longer needs to be captured.
  *
  * @param position Position of the overlay symbol.
  * @param frame Projected FCR geometry holding the cursor and radar tracks.

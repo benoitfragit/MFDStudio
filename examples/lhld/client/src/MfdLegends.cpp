@@ -162,7 +162,8 @@ OsbLegendView StoresLegend(const int osb, const MfdInputSample& input)
     const StoresView view = EffectiveStoresView(input.masterMode, input.avionics.controls.storesView);
     if (osb == 4)
     {
-        const bool toggles = input.masterMode != MasterMode::Nav || input.avionics.controls.storesView != StoresView::Weapon;
+        // In NAV the inventory replaces the weapon view, so there is nothing to toggle from it.
+        const bool toggles = input.masterMode != MasterMode::Nav || view != StoresView::Inventory;
         return toggles ? Legend("INV", view == StoresView::Inventory) : OsbLegendView {};
     }
     switch (view)

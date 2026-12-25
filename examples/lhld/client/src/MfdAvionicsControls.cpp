@@ -154,6 +154,10 @@ bool ApplyGroundMapOsb(GroundMapControls& controls, const int osb) noexcept
 
 bool ApplyTgpOsb(TgpControls& controls, const int osb) noexcept
 {
+    if (controls.mode == TgpMode::Standby && osb != 1)
+    {
+        return false;
+    }
     switch (osb)
     {
     case 1:

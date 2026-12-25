@@ -586,7 +586,7 @@ struct GroundMapControls
     float rangeScaleNm = 40.0f;
     /** @brief Cursor position, each axis in [-1, 1]; y spans the range scale. */
     MfdVec2 cursorPosition {};
-    /** @brief True when the source must hold the published returns. */
+    /** @brief True when the source must hold the published returns; a silent radar still blanks them. */
     bool frozen = false;
 };
 

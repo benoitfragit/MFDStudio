@@ -144,7 +144,7 @@ Symbols drawn over the radar picture:
   radar tracks the same aircraft. An unknown datalink track and a track file are
   both hollow yellow squares; a datalink track keeps its color in every mode.
   Under the cursor, a radar track hides the datalink symbol next to it so that
-  **BUG** always designates the radar track;
+  it cannot take the capture used by **BUG**;
 - the vertical column on the right is the launch zone of the bugged target. The
   caret is the target range and the box is the no-escape zone.
 
@@ -163,8 +163,8 @@ datalink and `RINGS`.
 ![Missile, inventory and selective-jettison pages](../images/lhld/lhld-demo-sms.png)
 
 The SMS format opens on the weapon of the master mode, or on the inventory in
-NAV. OSB 4 shows the
-inventory and OSB 11 selective jettison; the same button returns to the weapon.
+NAV. OSB 4 shows the inventory and OSB 11 selective jettison; the same button
+returns to the weapon.
 In A-G the format shows the delivery profile:
 
 ![Air-to-ground delivery](../images/lhld/lhld-air-to-ground.png)
@@ -217,7 +217,7 @@ releases one store at a time.
   stations, OSB 7 the profile, OSB 8 single/pair, OSB 9 the interval and OSB 10
   the ripple count. The panel **PICKLE** releases: MASTER ARM removes the store,
   SIM only runs the timer.
-- On the **ground map**, OSB 7 freezes the returns, OSB 9 recenters the cursor and
+- On the **ground map**, OSB 7 freezes the returns while the radar transmits, OSB 9 recenters the cursor and
   OSB 19/20 change the range.
 - On the **HSD**, OSB 7 steps the steerpoint, OSB 8 inserts the draft waypoint
   and OSB 11 removes the route legs and bullseye.

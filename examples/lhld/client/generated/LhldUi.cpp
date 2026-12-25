@@ -437,7 +437,7 @@ std::unique_ptr<mfd::client::DynamicReticle> RadarBuggedTrackDynamicReticleSet::
 
 RadarIffReplyDynamicReticle::RadarIffReplyDynamicReticle(std::string_view reticleId) :
     mfd::client::DynamicReticle(reticleId, mfd::client::ReticleBaseline {true, mfd::Vec2 {0.0f, 0.0f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, ""}),
-    mode_(MutableDesiredPatch(), DirtyFlag(), "mode", 8634209925436113195U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.135f, 0.06f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "4", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f})
+    mode_(MutableDesiredPatch(), DirtyFlag(), "mode", 8634209925436113195U, PrimitiveTransportIds(), mfd::client::PrimitiveBaseline {true, mfd::Vec2 {0.155f, 0.06f}, 0.0f, mfd::Vec2 {1.0f, 1.0f}, "4", mfd::Vec2 {-0.0208f, 0.0f}, mfd::Vec2 {0.0208f, 0.0f}, 0.0208f, 0.0167f, 0.0208f, 0.0417f, 0.0208f, std::vector<mfd::Vec2> {}, false, 32, 0.0f, 180.0f})
 {
 }
 

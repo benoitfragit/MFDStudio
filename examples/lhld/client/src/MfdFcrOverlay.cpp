@@ -14,6 +14,7 @@
 
 #include "MfdAvionicsProjection.h"
 #include "MfdPageChrome.h"
+#include "MfdRadarControls.h"
 
 namespace lhld
 {
@@ -105,6 +106,7 @@ void MfdFcrOverlay::PopulateIffReply(lhld_ui::RadarMockupPage& radar,
     {
         iffReply_->SetPosition(mfd::Vec2 {replyingTrack.position.x, replyingTrack.position.y});
         iffReply_->SetColor(kIffReply);
+        iffReply_->Mode().SetText(RadarIffMnemonic(input.radar.iffMode));
     }
 }
 } // namespace lhld
