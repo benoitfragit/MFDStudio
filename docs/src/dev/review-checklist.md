@@ -14,7 +14,8 @@ How it is used:
 
 Finding identifiers refer to the two review passes of pull request #159 and to its adversarial stress
 pass (December 2026), to the round-4 findings of the maintainer on pull requests #159 and #161, and to
-the reviews of their corrections. The review reports are not part of the repository: the
+the reviews of their corrections. The `HUD-` identifiers come from the two independent reviews of the HUD
+showcase rework. The review reports are not part of the repository: the
 [table at the end of this page](#finding-identifiers) says in one line what each identifier was.
 
 ## Control flow and state
@@ -446,6 +447,36 @@ the reviews of their corrections. The review reports are not part of the reposit
 - **Every public header added by a change carries `@file`, and every function `@param` and
   `@return`.** (TD-12)
 
+## HUD symbology
+
+- **Two paths to one picture are compared with each other.** When a symbol is placed by one formula
+  and its neighbors by another, a test projects the same physical point through both. A test that
+  re-applies the formula of the code pins its sign, right or wrong. (HUD-01)
+- **A shortened label keeps the digits that identify the value.** Check it on both sides of a wrap and
+  above one hundred. (HUD-02)
+- **A caption names the quantity actually shown.** Trace the value from the contract to the text:
+  unit, reference and source. (HUD-03)
+- **A display field without data is blank.** Search the formatting layer for literal example values.
+  (HUD-04)
+- **A clamp is not applied to a symbol whose position is an angle, unless the symbol says so.** Hide
+  it or add the limit-X. (HUD-05)
+- **Fields are added at the end of public structs.** An insertion compiles and shifts every positional
+  initializer. (HUD-06)
+- **A bound is applied after rounding, or on the rounded grid.** (HUD-07)
+- **One page has one angular scale and one origin.** Express a mil-sized reticle and the pitch ladder
+  in the same unit and compare them; project the zero angle and look for the cross. (HUD-12)
+- **A size taken from a manual is authored in its own unit and tested in it.** Read the authored value
+  back in milliradians; a page-unit number hides a radius taken for a diameter. (HUD-14)
+- **When an origin or a scale moves, re-check every window, limit and clamp that assumed the old one.**
+  Sweep roll and pitch, and require that at least one horizon crosses the visible window. (HUD-13)
+- **A caption checks the mode it belongs to.** Read what it shows when a sub-mode is left over from
+  another master mode, and when two presentations are active. (HUD-09)
+- **A float is bounded before it is cast to an integer**, NaN included: `max(NaN, 0)` is NaN. (HUD-10)
+- **A test input makes the expected value differ from the untouched one.** An expected position of
+  zero also passes when nothing sets it. (HUD-11)
+- **A real-time loop that catches up has a limit.** Check what happens after the process was
+  suspended. (HUD-08)
+
 ## Finding identifiers
 
 Prefixes: `RS` runtime and stream, `ED` editor, `AP` API LEVEL 1 pipeline, `TD` tests and documentation
@@ -571,6 +602,20 @@ numbers, `R5-P` those of the two reviews of their fix, and `R5-V-` those of its 
 | R5-P2-4 | A hash constant truncated on Win32, and a handbook sentence and cost figure that did not match the code |
 | R5-V-B | The budget of the R5-V-A comparisons (4n + 64) was below plausible layouts (10 pages by name, 50 names by page id): past it nothing folded and the waiting frame grew to the cap; the fallback was undocumented |
 | R5-V-A | Through a mapped client, a name on a page given by id only (no page name in the waiting frames) was never compared with names on a page given by name only: two colliding names lost the removal barrier, or the merged batch was refused |
+| HUD-01 | In a right bank the horizon, pitch ladder, bank scale and landing pitch line tilted left while the flight path marker was right; a test pinned the wrong sign |
+| HUD-02 | The heading labels dropped the hundreds digit: 350 read `50`, 010 read `10` |
+| HUD-03 | The speed box read `C` over a true airspeed, the altitude box read `R` over a barometric altitude, and one range field mixed nautical miles and thousands of feet |
+| HUD-04 | Navigation mode showed a frozen distance, a frozen time and a fixed steerpoint diamond |
+| HUD-05 | The -2.5 degree landing line was clamped to the glass and could appear above the horizon |
+| HUD-06 | A new field in the middle of `AircraftState` shifted every positional initializer after it |
+| HUD-07 | An altitude clamped to 99,999 then rounded to ten feet read `100,000` |
+| HUD-08 | The scene publisher replayed every missed tick after a pause: 259 packets in 200 ms after five seconds |
+| HUD-09 | The mode line read `ILS` over an active CCIP, and `CCIP` in navigation mode with a leftover weapon mode |
+| HUD-10 | A missile time of NaN or 1e30 was cast to `int`: undefined behaviour, displayed as `T-2147483648` |
+| HUD-11 | Nineteen of twenty mutants of the first version passed its tests; the Rmax2 mark was checked at the value zero |
+| HUD-12 | Seen by the maintainer: angles were drawn over 30 degrees around the page center while the mil-sized reticles used 20.5 degrees and the boresight cross stood at the top |
+| HUD-13 | After the origin moved to the boresight cross, neither horizon was drawn in a banked climb: the limit ignored the side of the window |
+| HUD-14 | The flight path marker was 12.9 mR across instead of 10, with 36 mR pitch bars instead of 25 and a 48 mR bank scale instead of 70 |
 | LH-01 | The LHLD compass rotation used the opposite sign of the steerpoint projection, so north was mirrored for every heading except 0 and 180 degrees |
 | LH-02 | The client generator copied a line feed of an authored text into a C++ string literal, which produced a source file that does not compile |
 | LH-03 | A datalink symbol next to a radar track took the capture of the acquisition strobe, so BUG failed intermittently |

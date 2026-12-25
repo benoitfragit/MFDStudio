@@ -10,6 +10,8 @@ include(GoogleTest)
 add_executable(hud_client_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/HudAircraftDynamicsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/HudPhysicsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/HudReadabilityTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/HudShowcaseTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/HudSimulationTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/HudSpatialTransformTests.cpp
     ${MFD_ROOT_DIR}/examples/hud/runtime/generated/HudUi.cpp
@@ -19,7 +21,8 @@ add_executable(hud_client_tests
     ${MFD_ROOT_DIR}/examples/hud/main/src/GunProjectileSimulation.cpp
     ${MFD_ROOT_DIR}/examples/hud/main/src/HudAircraftDynamics.cpp
     ${MFD_ROOT_DIR}/examples/hud/main/src/HudPhysics.cpp
-    ${MFD_ROOT_DIR}/examples/hud/main/src/HudSimulation.cpp)
+    ${MFD_ROOT_DIR}/examples/hud/main/src/HudSimulation.cpp
+    ${MFD_ROOT_DIR}/examples/hud/showcase/src/ShowcaseScenes.cpp)
 
 mfd_configure_test_runtime_output(hud_client_tests)
 
@@ -32,7 +35,8 @@ target_include_directories(hud_client_tests
         ${MFD_ROOT_DIR}/examples/hud/runtime/generated
         ${MFD_ROOT_DIR}/examples/hud/runtime/include
         ${MFD_ROOT_DIR}/examples/hud/runtime/src
-        ${MFD_ROOT_DIR}/examples/hud/main/include)
+        ${MFD_ROOT_DIR}/examples/hud/main/include
+        ${MFD_ROOT_DIR}/examples/hud/showcase/include)
 
 mfd_private_library(hud_client_tests GTest::gtest_main mfd::client)
 

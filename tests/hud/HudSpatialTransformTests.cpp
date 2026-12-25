@@ -17,6 +17,7 @@ namespace
 {
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kDegreesToRadians = kPi / 180.0f;
+constexpr float kBoresightY = 0.82f;
 
 hud::detail::NedVector BodyForwardNed(const float yawRad, const float pitchRad) noexcept
 {
@@ -107,7 +108,7 @@ TEST(HudSpatialTransformTests, DirectionRemainsContinuousAroundVerticalAndPiBoun
     }
 }
 
-TEST(HudFpmProjectionTests, ForwardVelocityPlacesFpmAtCenter)
+TEST(HudFpmProjectionTests, ForwardVelocityPlacesFpmOnTheBoresight)
 {
     hud::HudInputSample input;
     input.aircraft.northSpeedMps = 200.0f;
@@ -117,7 +118,7 @@ TEST(HudFpmProjectionTests, ForwardVelocityPlacesFpmAtCenter)
     EXPECT_TRUE(hud::detail::ResolveAircraftVelocityDirection(input.aircraft).valid);
     EXPECT_FALSE(frame.attitude.fpmLimited);
     EXPECT_NEAR(frame.attitude.fpmPosition.x, 0.0f, 1.0e-6f);
-    EXPECT_NEAR(frame.attitude.fpmPosition.y, 0.0f, 1.0e-6f);
+    EXPECT_NEAR(frame.attitude.fpmPosition.y, kBoresightY, 1.0e-6f);
 }
 
 TEST(HudFpmProjectionTests, ClimbDescentAndRightDriftUseVelocityDirection)
@@ -131,8 +132,8 @@ TEST(HudFpmProjectionTests, ClimbDescentAndRightDriftUseVelocityDirection)
     drifting.aircraft.downSpeedMps = 0.0f;
     drifting.aircraft.eastSpeedMps = 10.0f;
 
-    EXPECT_GT(hud::BuildHudFrame(climbing).attitude.fpmPosition.y, 0.0f);
-    EXPECT_LT(hud::BuildHudFrame(descending).attitude.fpmPosition.y, 0.0f);
+    EXPECT_GT(hud::BuildHudFrame(climbing).attitude.fpmPosition.y, kBoresightY);
+    EXPECT_LT(hud::BuildHudFrame(descending).attitude.fpmPosition.y, kBoresightY);
     EXPECT_GT(hud::BuildHudFrame(drifting).attitude.fpmPosition.x, 0.0f);
 }
 
@@ -148,7 +149,7 @@ TEST(HudFpmProjectionTests, PureRollDoesNotMoveVelocityAlignedWithNose)
 
         ASSERT_TRUE(hud::detail::ResolveAircraftVelocityDirection(input.aircraft).valid);
         EXPECT_NEAR(frame.attitude.fpmPosition.x, 0.0f, 1.0e-5f);
-        EXPECT_NEAR(frame.attitude.fpmPosition.y, 0.0f, 1.0e-5f);
+        EXPECT_NEAR(frame.attitude.fpmPosition.y, kBoresightY, 1.0e-5f);
     }
 }
 

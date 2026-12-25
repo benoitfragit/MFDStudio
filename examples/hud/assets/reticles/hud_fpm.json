@@ -4,53 +4,53 @@
     {
       "id": "fpm_body",
       "type": "circle",
-      "radius": 0.056,
+      "radius": 0.0229,
       "filled": false,
       "stroke": "#33FF88FF",
-      "thickness": 0.006,
+      "thickness": 0.0052,
       "segments": 80
     },
     {
       "id": "fpm_left",
       "type": "line",
       "start": [
-        -0.116,
+        -0.0688,
         0.0
       ],
       "end": [
-        -0.056,
+        -0.0229,
         0.0
       ],
       "stroke": "#33FF88FF",
-      "thickness": 0.006
+      "thickness": 0.0052
     },
     {
       "id": "fpm_right",
       "type": "line",
       "start": [
-        0.056,
+        0.0229,
         0.0
       ],
       "end": [
-        0.116,
+        0.0688,
         0.0
       ],
       "stroke": "#33FF88FF",
-      "thickness": 0.006
+      "thickness": 0.0052
     },
     {
       "id": "fpm_tail",
       "type": "line",
       "start": [
         0.0,
-        0.056
+        0.0229
       ],
       "end": [
         0.0,
-        0.116
+        0.0458
       ],
       "stroke": "#33FF88FF",
-      "thickness": 0.006
+      "thickness": 0.0052
     }
   ]
 }

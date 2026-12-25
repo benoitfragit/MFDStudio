@@ -11,6 +11,7 @@
  */
 
 #include <array>
+#include <cstddef>
 #include <string>
 
 namespace hud
@@ -228,6 +229,8 @@ struct AircraftState
     float energyRate = 0.0f;
     /** True when afterburner is active. */
     bool afterburnerActive = false;
+    /** Calibrated airspeed in knots, derived from Mach and altitude in the standard atmosphere. */
+    float calibratedAirspeedKts = 0.0f;
 };
 
 /**
@@ -318,7 +321,7 @@ struct WeaponInputSample
     bool simulateMode = false;
     /** HUD inventory label of the selected weapon, e.g. an airframe-specific missile name. */
     std::string selectedWeaponLabel {};
-    /** Short HUD status mnemonic of the selected weapon family. */
+    /** Short mnemonic of the selected weapon family; kept for integrations, not displayed by the authored page. */
     std::string selectedWeaponMnemonic {};
     /** Remaining quantity of the selected weapon. `<= 0` hides the DLZ range cue. */
     int selectedWeaponQuantity = 0;
@@ -444,6 +447,28 @@ struct IlsInputSample
 };
 
 /**
+ * @brief Selected-steerpoint inputs expected by the HUD adapter.
+ *
+ * The defaults are neutral: without a valid steerpoint the HUD leaves the
+ * steerpoint diamond and its data lines blank instead of showing placeholders.
+ */
+struct NavigationInputSample
+{
+    /** True when a steerpoint is selected and its data are valid. */
+    bool steerpointValid = false;
+    /** Selected steerpoint number; displayed on two digits. */
+    int steerpointNumber = 0;
+    /** Slant range to the steerpoint in meters. */
+    float steerpointRangeMeters = 0.0f;
+    /** Time to the steerpoint in seconds; negative means unavailable. */
+    float timeToSteerpointSeconds = -1.0f;
+    /** Steerpoint azimuth in radians relative to the aircraft nose; right is positive. */
+    float steerpointAzimuthRad = 0.0f;
+    /** Steerpoint elevation in radians relative to the aircraft nose; up is positive. */
+    float steerpointElevationRad = 0.0f;
+};
+
+/**
  * @brief Complete physical input sample consumed by HUD projection algorithms.
  *
  * Fill this structure once per rendered HUD frame. The HUD controller treats it
@@ -468,6 +493,37 @@ struct HudInputSample
     ApproachInputSample approach {};
     /** Resolved ILS avionics state. */
     IlsInputSample ils {};
+    /** Selected steerpoint; invalid by default. */
+    NavigationInputSample navigation {};
+};
+
+/** Number of labeled marks a moving scale can show at once. */
+constexpr std::size_t kHudScaleMarkCount = 5U;
+
+/**
+ * @brief One labeled mark of a moving scale.
+ */
+struct HudScaleMark
+{
+    /** True when the mark lies inside the scale window. */
+    bool visible = false;
+    /** True when the label does not collide with the boxed current value. */
+    bool labelVisible = false;
+    /** Offset from the current-value index, in HUD units along the scale. */
+    float offset = 0.0f;
+    /** Round scale value carried by the mark, in displayed units. */
+    float value = 0.0f;
+};
+
+/**
+ * @brief Moving scale: round-valued marks sliding behind a fixed index.
+ */
+struct HudMovingScale
+{
+    /** Offset of the unlabeled tick comb, within one tick spacing. */
+    float tickOffset = 0.0f;
+    /** Labeled marks nearest to the current value, in increasing value order. */
+    std::array<HudScaleMark, kHudScaleMarkCount> marks {};
 };
 
 /**
@@ -483,7 +539,7 @@ struct HudAttitudeFrame
     bool inverted = false;
     /** Pitch-ladder HUD position. */
     HudVec2 ladderPosition {};
-    /** Pitch-ladder rotation in degrees. */
+    /** Pitch-ladder rotation in degrees, counterclockwise on the page: equal to the displayed roll. */
     float ladderRotationDegrees = 0.0f;
     /** True-horizon HUD position after visible-aperture clamping. */
     HudVec2 trueHorizonPosition {};
@@ -491,7 +547,7 @@ struct HudAttitudeFrame
     float trueHorizonRotationDegrees = 0.0f;
     /** True when the true horizon is inside the visible HUD aperture. */
     bool trueHorizonVisible = true;
-    /** Edge-clamped ghost-horizon HUD position. */
+    /** Ghost-horizon HUD position, 8 degrees from the page center or at the edge of the window when closer. */
     HudVec2 ghostHorizonPosition {};
     /** Ghost-horizon rotation in degrees. */
     float ghostHorizonRotationDegrees = 0.0f;
@@ -501,9 +557,9 @@ struct HudAttitudeFrame
     HudVec2 fpmPosition {};
     /** True when the flight-path marker was clipped to the HUD aperture. */
     bool fpmLimited = false;
-    /** Bank-angle indicator HUD position. */
+    /** Center of the fixed bank scale. */
     HudVec2 bankAngleIndicatorPosition {};
-    /** Bank-angle indicator rotation in degrees. */
+    /** Rotation of the bank pointer around that center, in degrees; the pointer hangs toward the earth. */
     float bankAngleIndicatorRotationDegrees = 0.0f;
     /** True when the zenith cue should be shown. */
     bool zenithVisible = false;
@@ -515,6 +571,8 @@ struct HudAttitudeFrame
     HudVec2 nadirPosition {};
     /** True when recovery guidance should be shown for unusual attitude or sink rate. */
     bool levelRecoveryVisible = false;
+    /** True while the bank is within the 45 degrees covered by the bank scale. */
+    bool bankPointerVisible = true;
 };
 
 /**
@@ -536,8 +594,14 @@ struct HudAirDataFrame
     HudVec2 energyChevronDownPosition {};
     /** True when landing gear/mode forces calibrated airspeed presentation. */
     bool forceCalibratedAirspeed = false;
-    /** True when low-altitude tape spacing should be used. */
+    /** True when the altitude scale uses fine spacing: landing, or radar altitude below 1500 ft. */
     bool fineAltitudeScale = false;
+    /** Calibrated-airspeed scale in knots. */
+    HudMovingScale speedScale {};
+    /** Barometric-altitude scale in feet. */
+    HudMovingScale altitudeScale {};
+    /** Heading scale in degrees; mark values are wrapped to [0, 360). */
+    HudMovingScale headingScale {};
 };
 
 /**
@@ -587,6 +651,12 @@ struct HudWeaponFrame
     float activeMissileTimeRemainingSeconds = 0.0f;
     /** Display phase for the newest launched missile. */
     MissileFlightPhase activeMissilePhase = MissileFlightPhase::Impact;
+    /** Vertical HUD position of the `rmax2Nm` mark on the DLZ line. */
+    float launchZoneRmax2Y = 0.0f;
+    /** Vertical HUD position of the `rmin2Nm` mark on the DLZ line. */
+    float launchZoneRmin2Y = 0.0f;
+    /** Vertical HUD position of the `rmin1Nm` mark on the DLZ line. */
+    float launchZoneRmin1Y = 0.0f;
 };
 
 /**
@@ -708,9 +778,9 @@ struct HudApproachFrame
     bool landingVisible = false;
     /** True when calibrated airspeed presentation is forced. */
     bool forceCalibratedAirspeed = false;
-    /** True when altitude tape should use fine low-altitude spacing. */
+    /** True when landing requires fine altitude spacing; `HudAirDataFrame::fineAltitudeScale` drives the scale. */
     bool fineAltitudeScale = false;
-    /** True when the -2.5 degree pitch line should be shown. */
+    /** True when the -2.5 degree pitch line should be shown and lies on the glass. */
     bool minusTwoPointFivePitchLineVisible = false;
     /** -2.5 degree pitch line HUD position. */
     HudVec2 minusTwoPointFivePitchLinePosition {};
@@ -748,6 +818,27 @@ struct HudIlsFrame
 };
 
 /**
+ * @brief HUD-projected steerpoint cues.
+ */
+struct HudNavigationFrame
+{
+    /** True when steerpoint data are valid and should be displayed. */
+    bool steerpointVisible = false;
+    /** Steerpoint diamond HUD position, kept between the speed and altitude scales. */
+    HudVec2 steerpointPosition {};
+    /** True when the diamond is clamped to that window; a limit-X then overlays it. */
+    bool steerpointLimited = false;
+    /** Steerpoint number bounded to two digits. */
+    int steerpointNumber = 0;
+    /** Range to the steerpoint in nautical miles. */
+    float steerpointRangeNm = 0.0f;
+    /** True when a time to the steerpoint is available. */
+    bool timeToSteerpointVisible = false;
+    /** Time to the steerpoint in seconds. */
+    float timeToSteerpointSeconds = 0.0f;
+};
+
+/**
  * @brief Complete HUD frame produced from one physical input sample.
  */
 struct HudFrame
@@ -766,6 +857,8 @@ struct HudFrame
     HudApproachFrame approach {};
     /** ILS bars and command-steering projection. */
     HudIlsFrame ils {};
+    /** Steerpoint projection. */
+    HudNavigationFrame navigation {};
 };
 /** @} */
 } // namespace hud

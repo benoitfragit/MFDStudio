@@ -27,19 +27,22 @@ namespace hud
  *
  * The HUD uses one explicit field of view so pitch ladder bars, radar/target
  * cues, missile cues and A-G cues all map angles to authored HUD units with the
- * same 1:1 scale. All values are resolved in `HudProjection.cpp`; this
+ * same 1:1 scale, 25 degrees across the page. Mil-sized reticles are authored
+ * with that scale too. All values are resolved in `HudProjection.cpp`; this
  * struct only exposes them so integrations and tests can reason about the scale.
  */
 struct HudAngularProjection
 {
     /** Total horizontal field of view in degrees. */
-    float horizontalFovDeg = 30.0f;
+    float horizontalFovDeg = 0.0f;
     /** Total vertical field of view in degrees. */
-    float verticalFovDeg = 30.0f;
+    float verticalFovDeg = 0.0f;
     /** Authored HUD half-width mapped to half the horizontal field of view. */
     float halfWidthUnits = 1.0f;
     /** Authored HUD half-height mapped to half the vertical field of view. */
     float halfHeightUnits = 1.0f;
+    /** HUD position of the zero angle: the boresight cross, above the page center. */
+    HudVec2 boresightPosition {};
 };
 
 /**
@@ -68,7 +71,7 @@ HUD_RUNTIME_API HudAngularProjection HudConformalProjection() noexcept;
 
 /**
  * @brief Returns the total vertical field of view of the pitch ladder, degrees.
- * @return `kHudPitchLadderVerticalFovDeg` (30 degrees by default).
+ * @return Field of view of the page height, 25 degrees.
  * @note The authored `hud_pitch_ladder.json` bar positions must match this
  * scale; a regression test guards the C++/JSON consistency.
  */
@@ -86,7 +89,7 @@ HUD_RUNTIME_API ProjectedHudPoint ProjectBoresightAngularOffsetToHud(float azimu
 /**
  * @brief Projects a vertical pitch offset into a HUD ladder position.
  * @param pitchOffsetDeg Pitch line minus displayed pitch, in degrees.
- * @return HUD position on the vertical axis using the pitch ladder scale.
+ * @return Vertical offset in HUD units using the pitch ladder scale, relative to the horizon line.
  * @note The ladder is allowed to move beyond the visible aperture, so this
  * value is not clamped.
  */
@@ -96,7 +99,8 @@ HUD_RUNTIME_API HudVec2 ProjectPitchOffsetToHud(float pitchOffsetDeg) noexcept;
  * @brief Tests whether a boresight-relative angle is inside the HUD field of view.
  * @param azimuthRad Azimuth relative to boresight in radians.
  * @param elevationRad Elevation relative to boresight in radians.
- * @return True when both angles are within half the conformal field of view.
+ * @return True when the projected point lies on the page. The boresight is near
+ * the top, so the view reaches much further down than up.
  */
 HUD_RUNTIME_API bool IsInsideHudFov(float azimuthRad, float elevationRad) noexcept;
 

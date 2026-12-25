@@ -96,7 +96,7 @@ not send raw ImGui button states, keyboard states, HOTAS edge events or
 simulator packet formats into the runtime.
 
 Weapon facts are caller-resolved: the runtime receives a generic label,
-mnemonic, quantity, an already-computed launch zone and time of flight, a
+quantity, an already-computed launch zone and time of flight, a
 resolved missile phase, and the resolved `strafeInRangeFeet` threshold. The
 runtime never decides which concrete missile type the aircraft carries and
 never invents an ammunition in-range default (M56, PGU-28, …); a non-positive

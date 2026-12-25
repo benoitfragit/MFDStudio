@@ -24,5 +24,22 @@ constexpr HudVec2 GunBoreCrossHudPosition() noexcept
 {
     return HudVec2 {0.0f, 0.82f};
 }
+
+/** @brief Returns the authored center of the missile circle. @return Center in HUD page coordinates. */
+constexpr HudVec2 MissileCircleHudPosition() noexcept
+{
+    return HudVec2 {0.0f, 0.4926f};
+}
+
+/** Authored spacing between two ticks of the speed and altitude combs. */
+constexpr float kVerticalScaleTickSpacingHudUnits = 0.045f;
+/** Authored spacing between two ticks of the heading comb. */
+constexpr float kHeadingScaleTickSpacingHudUnits = 0.1f;
+/** Horizontal anchor of the speed-scale labels; the altitude scale mirrors it. */
+constexpr float kVerticalScaleLabelX = 0.615f;
+/** Highest altitude shown, on the ten-foot grid of the boxed readout. */
+constexpr float kMaximumDisplayedAltitudeFeet = 99990.0f;
+/** Vertical anchor of the heading-scale labels. */
+constexpr float kHeadingScaleLabelY = -0.745f;
 } // namespace detail
 } // namespace hud

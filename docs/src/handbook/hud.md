@@ -7,11 +7,13 @@ under `examples/hud`.
 - Reusable HUD runtime (DLL/shared library): `examples/hud/runtime`, target
   `hud_runtime`
 - Main HUD client (executable): `examples/hud/main`, target `hud_client`
+- Scene publisher without a panel (executable): `examples/hud/showcase`, target
+  `hud_showcase`
 - Runtime window: `examples/hud/assets/windows/hud_window.json`
 - Tests: `hud_client_tests` (white-box) and `hud_runtime_client_tests`
   (linked against the hud_runtime shared library)
 
-![Live HUD window driven by the sample client](../images/hud/hud-display.png)
+![Live HUD window, navigation scene](../images/hud/hud-display.png)
 
 `hud_runtime` contains everything an external aeronautical simulation needs to
 publish HUD frames from a `hud::HudInputSample`: the semantic input contract,
@@ -61,7 +63,7 @@ default font metrics.
 Build the runtime window, the HUD library and the client:
 
 ```powershell
-cmake --build --preset debug-win32 --target mfd_window hud_runtime hud_client hud_client_tests hud_runtime_client_tests
+cmake --build --preset debug-win32 --target mfd_window hud_runtime hud_client hud_showcase hud_client_tests hud_runtime_client_tests
 ```
 
 Launch the runtime window:
@@ -83,6 +85,166 @@ authored window JSON. `mfd_stage_hud_runtime_assets()` copies the HUD asset
 tree (window JSON, generated map, pages, reticles and the HUD font) next to
 any consumer executable, and the `_Exec` staging also receives
 `hud_runtime.dll` through the runtime-DLL copy step.
+
+## Showcase
+
+`hud_showcase` publishes one named scene to the HUD window. Each scene presets
+the controls of the bundled mini-simulation; it contains no HUD coordinate, so
+the same picture can be approached by hand from the `hud_client` panel. The
+`landing` scene is the exception: its stick command lies inside the dead zone of
+the panel. Without
+`--animate`, the simulation stops at the documented instant and the picture does
+not change.
+
+![Tour of the eight HUD scenes](../images/hud/hud-demo.gif)
+
+The tour plays the eight scenes in turn: navigation, climbing right turn,
+missile, gun without a lock, gun in a turn, CCIP, strafe and ILS approach. Watch
+the horizon tilt in the turns, the bank pointer leave its scale beyond 45
+degrees, and the gun funnel bend with the aircraft.
+
+### Reproduce a scene
+
+Start the HUD window first, then the publisher:
+
+```powershell
+.\Scripts\Start-HUD.bat
+.\build\vs2022-win32\examples\hud\showcase\Debug\hud_showcase.exe --scene landing
+```
+
+| Option | Effect |
+|---|---|
+| `--list` | Prints the scene names |
+| `--scene NAME` | Selects the scene; `nav` by default |
+| `--animate` | Runs the simulation in real time from its reset state |
+| `--assets DIRECTORY` | Uses this asset directory instead of the staged one |
+
+The tool stops when the HUD window closes or when it is interrupted. It prints
+the reason and returns 0: the client reports a closed window and a lost
+transport the same way. An unknown scene or option returns 2, a failed
+initialization returns 1.
+
+The equivalent settings in the `hud_client` panel, starting from a reset:
+
+| Scene | Panel settings | Simulated time |
+|---|---|---|
+| `nav` | Mode NAV | 3 s |
+| `turn` | Mode NAV, stick at 25 % right and 15 % nose-up | 1.5 s |
+| `landing` | Mode LDG, gear down, landing mode, ILS powered, selected and valid, command steering, throttle at idle, stick at 0.2 % nose-up, terrain at 4560 m | 104 s |
+| `missile` | Mode A-A, missile | 3 s |
+| `eegs` | Mode A-A, gun with EEGS, no lock | 3 s |
+| `eegs-turn` | Mode A-A, gun with EEGS, no lock, stick at 25 % right and 30 % nose-up | 1.5 s |
+| `ccip` | Mode A-G, CCIP | 3 s |
+| `strafe` | Mode A-G, STRF | 3 s |
+
+### Scenes
+
+The navigation scene is the picture at the top of this page.
+
+| Climbing right turn (`turn`) | ILS approach (`landing`) |
+|---|---|
+| ![Climbing right turn](../images/hud/hud-scene-turn.png) | ![ILS approach](../images/hud/hud-scene-landing.png) |
+
+| Missile (`missile`) | Gun (`eegs`) |
+|---|---|
+| ![Missile presentation](../images/hud/hud-scene-missile.png) | ![Gun presentation](../images/hud/hud-scene-eegs.png) |
+
+![Gun presentation in a turn](../images/hud/hud-scene-eegs-turn.png)
+
+*Gun presentation in a turn (`eegs-turn`): the funnel hangs along gravity.*
+
+| CCIP (`ccip`) | Strafe (`strafe`) |
+|---|---|
+| ![CCIP presentation](../images/hud/hud-scene-ccip.png) | ![Strafe presentation](../images/hud/hud-scene-strafe.png) |
+
+The missile diamond blinks inside the no-escape zone, so a still capture may
+show the target box without it.
+
+### Before and after
+
+![Navigation scene before and after](../images/hud/hud-before-after-nav.png)
+
+![Turn scene before and after](../images/hud/hud-before-after-turn.png)
+
+![Gun scene before and after](../images/hud/hud-before-after-eegs.png)
+
+- Angles and milliradians share one scale of 25 degrees across the page and start
+  at the boresight cross. Angles used to be spread over 30 degrees from the page
+  center, while the mil-sized reticles were drawn for 20.5 degrees.
+- The flight path marker, the pitch bars, the target box and the bank scale have
+  their milliradian sizes.
+- The gun funnel is a flared corridor. It used to be a short straight V.
+- The horizon, the pitch ladder and the bank scale now tilt the right way: in a
+  right turn the horizon rises on the right. They used to be mirrored, while the
+  flight path marker was not. The turn pair is taken at 2 s, beyond 45 degrees of
+  bank, where the bank pointer is off its scale.
+- The three scales move behind a fixed index and carry round values. The
+  heading labels used to show 350 as `50` and 010 as `10`.
+- The speed box shows calibrated airspeed, as its `C` says. It used to show true
+  airspeed.
+- Distance, time and steerpoint come from the input. They used to be a frozen
+  example value.
+
+### How these pictures were made
+
+They come from the real `mfd_window` and `hud_runtime`, run on Linux with
+software OpenGL. The repository implements the UDP channel and stencil clipping
+on Windows only, so that run used throwaway replacements of those two pieces.
+Nothing was retouched; the before/after pairs only place two captures side by
+side, the tour adds a caption below the picture, and the drawing of the sizes
+adds its orange dimensions. The "before" captures use the same scenes with the previous runtime.
+
+## Reading the display
+
+- **Scales.** The boxed value is exact and the marks slide past it. Speed is
+  calibrated airspeed in knots, labeled in tens (`40` is 400 kt) with a tick
+  every 10 kt. Altitude is barometric (`B`), rounded to 10 ft, labeled in
+  thousands and hundreds (`15,5` is 15,500 ft) with a tick every 100 ft. In
+  landing, or below 1500 ft of radar altitude, there is a tick every 20 ft and a
+  label every 100 ft. Heading has a tick every 5 degrees and a label every 10.
+- **Calibrated airspeed** is derived from Mach and altitude in the standard
+  atmosphere. The formula ignores the shock wave in front of the probe above
+  Mach 1.
+- **Heading scale position.** It sits below the bank scale and moves up in
+  landing mode, where the flight path marker comes down.
+- **Bank scale.** The ticks are fixed, at 10, 20, 30 and 45 degrees on each side.
+  The pointer hangs toward the earth: in a right bank it moves right. It
+  disappears beyond 45 degrees of bank.
+- **Left data block.** `ARM` or `SIM`, Mach, the mode in use, then the selected
+  weapon. Load factor is above the speed scale.
+- **Right data block.** Radar altitude, range in nautical miles (`F` for a
+  target or impact point, `B` for the steerpoint), time, then distance and number
+  of the steerpoint (`009>04`). The time is the time to the steerpoint, except in
+  CCIP (time to release, `REL --` when unknown) and with a missile selected
+  (`A` for its computed flight time, `T` for the missile in flight). Radar altitude
+  shows `R ----` when it is unavailable or unreliable. The other fields stay blank
+  without valid data.
+- **Steerpoint diamond.** It is conformal. Beyond the scales it stays at the
+  edge under a limit-X.
+- **ILS bars and steering cue** use the flight path marker as their reference:
+  on course and on slope, the bars cross on it.
+- **Attack steering cue.** The circle with a tail, in the missile presentation, is
+  a compressed copy of the target offset from the boresight, drawn around the page
+  center.
+- **Energy cue.** The caret left of the flight path marker is above the wing
+  when the aircraft gains energy, below when it loses energy.
+- **Ghost horizon.** Wings level, the horizon leaves the glass above about 21.5
+  degrees of nose-up pitch and below about 1 degree of nose-down pitch. A row of
+  short dashes, 8 degrees from the center of the field of view, then only shows
+  on which side it lies; it is not at its true angle. In a steep bank it stops at
+  the edge of the ladder window, which is closer.
+- **Clipping.** The pitch ladder is cut at the speed and altitude scales, and its
+  rungs are hidden behind the heading scale. Where stencil clipping is not
+  available, the lines simply cross.
+
+What the layout rests on: the arrangement of the data blocks, the label formats,
+the fixed bank scale with its pointer, the place of the boresight cross, the size
+and place of the missile circle and the bomb fall line starting at the flight
+path marker follow the author's captures in `examples/hud/visual_ref`. The
+[sizes and positions listed below](#sizes-and-positions) come from the public
+Falcon BMS Dash-34 manual. The CAS formula, the ILS reference, the `B` letter, the
+energy caret and the place of the heading scale are design choices of this
+example. CCRP and dogfight presentations do not exist in this example.
 
 ## Replacing the ImGui sample panel
 
@@ -241,6 +403,13 @@ hud::HudInputSample BuildHudInputFromAircraft(const AircraftModel& aircraft)
     input.ils.courseRad = aircraft.IlsCourseRadians();
     input.ils.commandSteeringActive = aircraft.IlsCommandSteeringActive();
 
+    input.navigation.steerpointValid = aircraft.HasSteerpoint();
+    input.navigation.steerpointNumber = aircraft.SteerpointNumber();
+    input.navigation.steerpointRangeMeters = aircraft.SteerpointSlantRangeMeters();
+    input.navigation.timeToSteerpointSeconds = aircraft.TimeToSteerpointSeconds();
+    input.navigation.steerpointAzimuthRad = aircraft.SteerpointAzimuthRadians();
+    input.navigation.steerpointElevationRad = aircraft.SteerpointElevationRadians();
+
     return input;
 }
 ```
@@ -286,7 +455,7 @@ The important boundary is `HudInputSample`. It uses SI units and radians:
 - target azimuth/elevation are line-of-sight errors relative to the aircraft
   nose;
 - `WeaponInputSample` must already contain resolved avionics state, including
-  the generic selected-weapon label/mnemonic/quantity, the computed launch zone
+  the generic selected-weapon label/quantity, the computed launch zone
   and the computed time of flight. Do not wire raw cockpit, panel, HOTAS or
   ImGui commands directly to generated HUD handles.
 - `AirGroundInputSample`, `ApproachInputSample` and `IlsInputSample` are also
@@ -364,38 +533,75 @@ independent scales (a ~58 degree pitch scale, an 18 degree azimuth scale and a
 14 degree elevation scale) that made the pitch ladder, radar/target cues and
 A-G cues disagree with each other.
 
-The default field of view is:
+- the page spans `[-1, +1]`, which is **25 degrees** wide and high;
+- one degree is `2 / 25 = 0.08` HUD units, on both axes;
+- one milliradian is `0.08 / 17.4533 = 0.004584` HUD units;
+- the zero angle is the **boresight cross**, at `(0, 0.82)`, not the page center.
+  The glass therefore shows about 2.3 degrees above the boresight and 22.8
+  degrees below it, which leaves room for the angle of attack of an approach.
 
-- `kHudPitchLadderVerticalFovDeg = 30.0f` (total vertical);
-- `kHudConformalVerticalFovDeg = 30.0f` and
-  `kHudConformalHorizontalFovDeg = 30.0f`;
-- `kHudConformalHalfWidthUnits = 1.0f` and `kHudConformalHalfHeightUnits = 1.0f`.
+`HudConformalProjection()` returns these values, including `boresightPosition`.
+`ProjectBoresightAngularOffsetToHud()` returns page positions, while
+`ProjectPitchOffsetToHud()` returns a length along the ladder.
 
-This is a deliberate product choice to reduce visual saturation. The
-implementation uses a 30 degree total vertical field of view so the pitch
-ladder remains legible at a glance while conformal cues retain useful travel.
+The 25 degrees are the total field of view given by public sources for the
+wide-angle conventional HUD of the F-16C ([f-16.net](https://www.f-16.net/forum/viewtopic.php?t=9959),
+[Aerotronics](https://aerotronicsllc.com/whyhud.html)). The HUD chapter of the
+Dash-34 names that HUD for the Block 50/52 but gives no angle in the pages that
+were read. The real field is a circle; this page shows the square around it.
 
-The authored HUD page spans `[-1, +1]`, and half the field of view maps to the
-`1.0` unit half-extent. The scale is therefore:
+### Sizes and positions
 
-- `2.0 / 30.0 = 0.0666667` HUD units per degree, identical horizontally and
-  vertically, so conformal symbols keep the same scale on both axes;
-- pitch ladder bars every 5 degrees at `y = degrees * 0.0666667`
-  (`5 -> 0.333333`, `10 -> 0.666667`, `15 -> 1.0`).
+![Sizes drawn over the navigation scene](../images/hud/hud-geometry.png)
 
-At level flight only the `+/-5`, `+/-10` and `+/-15` bars (plus the horizon)
-reach the aperture, so `+/-20`, `+/-25` and `+/-30` are no longer drawn. Bars
-above the horizon are solid; bars below are dashed; the `-2.5` degree bar is a
-separate landing-mode reticle. The authored
-`examples/hud/assets/reticles/hud_pitch_ladder.json` encodes exactly this
-scale, and `HudProjectionTests.PitchLadderJsonMatchesCppAngularScale` fails
+These values come from the HUD chapter of the Falcon BMS manual
+[TO 1F-16CMAM-34-1-1](https://cdn.falcon-bms.com/docs/4.37/TO%201F-16CMAM-34-1-1%20BMS.pdf),
+version 4.37:
+
+| Symbol | Value | Page |
+|---|---|---|
+| Flight path marker | Circle 10 mR across, wings 10 mR, tail 5 mR | 108 |
+| W-steering cue | 11 mR below the boresight cross | 108 |
+| Target designator box | 25 mR per side | 109 |
+| Bank scale | 70 mR radius, center 50 mR below the center of the field of view, up to 45 degrees | 110 |
+| Pitch bars | Every 5 degrees, 25 mR long, dashed below the horizon | 112 |
+| Ghost horizon | On a circle of 8 degrees radius | 112 |
+| Nadir symbol | Circle 31.4 mR across, 15.7 mR line | 112 |
+| ILS steering cue | The great circle steering cue: 6 mR circle, 12 mR line | 108 |
+
+The author's captures in `examples/hud/visual_ref` give the other air-to-ground
+sizes. Each capture carries its own ruler: the 5 and 10 degree pitch bars for CCIP,
+the 50 mR circle for strafe. On that ruler the flight path marker of the capture
+measures 10 mR and its pitch bars 26 mR, which matches the manual. The values are
+rounded to the nearest half or whole milliradian:
+
+| Symbol | Value | Capture |
+|---|---|---|
+| Boresight cross | 15 mR across | `hud_ag_ccip_reference.png` |
+| Gap in the pitch bars | 17 mR on each side, 7 mR ticks | `hud_ag_ccip_reference.png` |
+| CCIP pipper | 12 mR across | `hud_ag_ccip_reference.png` |
+| Solution cue | 15 mR wide | `hud_ag_ccip_reference.png` |
+| Pull-up anticipation cue | 20 mR wide, 4 mR ends | `hud_ag_ccip_reference.png` |
+| Strafe reticle | 50 and 40 mR circles, 6 mR ticks, indices at 16 mR | `hud_ag_strf_reference.png` |
+
+The gun and missile reticles have no such ruler. They keep the milliradian sizes
+they were authored with, redrawn at the new scale. The length of the bank marks is a
+design choice. The attitude awareness arc
+belongs to the dogfight presentation, which this example does not have.
+
+Pitch ladder bars are drawn every 5 degrees at `y = degrees * 0.08`. Bars above
+the horizon are solid, bars below are dashed, and the `-2.5` degree bar is a
+separate landing-mode reticle. The ladder turns about the boresight cross. The
+authored `examples/hud/assets/reticles/hud_pitch_ladder.json` encodes exactly
+this scale, and `HudProjectionTests.PitchLadderJsonMatchesCppAngularScale` fails
 if the JSON and C++ scales ever drift apart.
 
 ### Conformal versus non-conformal symbology
 
 Only symbols that represent a boresight-relative angle go through the shared
 projection: the target designator, missile diamond, TD circle, CCIP pipper,
-strafe pipper, bomb fall line, CCIP solution cue and pull-up anticipation cue.
+strafe pipper, bomb fall line, CCIP solution cue, pull-up anticipation cue and
+steerpoint diamond.
 They all call `ProjectBoresightAngularOffsetToHud()` (or the pitch equivalent
 `ProjectPitchOffsetToHud()`), so a given angle always lands at the same HUD
 position regardless of which cue it drives.
@@ -541,7 +747,7 @@ responsibility; in the bundled client they are written by
 - `target`: air-to-air target range, closure, aspect and line-of-sight in SI
   units and radians.
 - `weapon`: resolved master mode, weapon mode, gun mode, arm/sim state, the
-  generic selected-weapon label/mnemonic/quantity, the computed launch zone and
+  generic selected-weapon label/quantity, the computed launch zone and
   time of flight, gun rounds, trigger, target lock, target wingspan and the
   caller-resolved `strafeInRangeFeet` threshold. The runtime never resolves a
   concrete ammunition type (M56, PGU-28, …) or an in-range default itself.
@@ -551,6 +757,12 @@ responsibility; in the bundled client they are written by
   FPM availability and runway reference data.
 - `ils`: receiver power, ILS selection, signal validity, localizer/glideslope
   deviation dots, course and command-steering state.
+- `navigation`: selected steerpoint number, slant range, line of sight and time
+  to go. It is invalid by default, which leaves its symbols and fields blank. A
+  negative time means unavailable.
+
+`selectedWeaponMnemonic` and `afterburnerActive` remain in the contract, but the
+authored page does not display them.
 
 All angular offsets are relative to aircraft boresight unless a field says
 otherwise. ILS localizer deviation dots move the vertical localizer bar right
@@ -587,8 +799,10 @@ continuously. Exact degree elevation converts that quadratic to the authored
 five-point quartic Bezier format without changing its shape.
 
 Both rails use one transverse axis for the complete frame. Their control
-points are `centerline +/- halfWidth`, with a positive linear interpolation
-between the physical near and far widths. The resulting walls remain parallel,
+points are `centerline +/- halfWidth`. The half-width is a second quadratic
+fitted to the physical widths of the stations: angular width follows the inverse
+of range, so the walls flare toward the near end instead of forming a straight V.
+It is kept convex and strictly decreasing. The resulting walls stay
 separated and monotonically narrowing for every rendered Bezier parameter;
 they cannot exchange sides or form independent S curves. After applying the
 high Gun Bore Cross anchor, the complete control hull is translated only when
