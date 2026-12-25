@@ -19,6 +19,10 @@ simulation is replaceable by design.
 | Stateless FCR/HSD projection | `client/src/MfdProjection.*` | Keep unless page geometry changes. It converts semantic units into page coordinates without deciding radar track visibility. |
 | Generated-UI adapter | `client/src/MfdController.*` | Keep. It owns generated dynamic-reticle handles and maps published track states to authored assets without applying radar detection rules. |
 | Offscreen runtime embedding | `client/src/OffscreenMfdView.*` | Keep if the MFD still renders inside another host window. |
+| Format menu and page choice | `client/src/MfdFormatManager.*` | Keep. It owns OSB 12 to 15, the menu and the formats of each master mode. |
+| Legends and button actions | `client/src/MfdLegends.*`, `client/src/MfdAvionicsControls.*` | Keep unless the button layout changes. |
+| FCR overlay and added pages | `client/src/MfdFcrOverlay.*`, `client/src/MfdSensorPages.*`, `client/src/MfdAvionicsProjection.*` | Keep. They read `MfdInputSample::avionics` only. |
+| Fake datalink, pod and weapon source | `client/src/MfdAvionicsSimulation.*` | Replace together with the radar source. |
 | Generated wrappers | `client/generated/LhldUi.*` | Regenerate from assets, do not hand-edit. |
 | Authored MFD assets | `assets/windows`, `assets/pages`, `assets/reticles` | Keep as the authored LHLD layout. |
 

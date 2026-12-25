@@ -1,0 +1,8 @@
+{
+  "id": "radar_iff_reply",
+  "lineWidth": 0.004,
+  "elements": [
+    {"id": "ring", "type": "circle", "at": [0, 0], "radius": 0.105, "filled": false, "lineStyle": "dashed"},
+    {"id": "mode", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0.135, 0.06], "size": 0.07, "align": "center", "text": "4", "letterSpacing": 0.004}
+  ]
+}

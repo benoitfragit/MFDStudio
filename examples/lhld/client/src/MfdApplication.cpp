@@ -21,6 +21,7 @@
 #include <imgui.h>
 
 #include "CockpitUi.h"
+#include "MfdAvionicsControls.h"
 #include "MfdRadarSimulation.h"
 #include "mfd/control/CommandClient.h"
 #include "mfd/control/FeedbackTransport.h"
@@ -59,21 +60,8 @@ constexpr std::array<OsbAnchor, kOsbCount> kOsbAnchors = {{
     {0.6f, -1.0f}, {0.3f, -1.0f}, {0.0f, -1.0f}, {-0.3f, -1.0f}, {-0.6f, -1.0f},
     {-1.0f, -0.6f}, {-1.0f, -0.3f}, {-1.0f, 0.0f}, {-1.0f, 0.3f}, {-1.0f, 0.6f}}};
 
-const char* PageName(const MfdPage page) noexcept
-{
-    switch (page)
-    {
-    case MfdPage::Radar:
-        return "Radar";
-    case MfdPage::Sms:
-        return "Sms";
-    case MfdPage::Nav:
-        return "Nav";
-    case MfdPage::Ag:
-        return "Ag";
-    }
-    return "Radar";
-}
+constexpr float kMinimumHsdRangeNm = 40.0f;
+constexpr float kMaximumHsdRangeNm = 160.0f;
 
 // The ImGui-documented conversion from a backend texture handle to ImTextureID.
 // Kept in one helper so the boundary cast stays localized.
@@ -110,129 +98,187 @@ float ThreeColumnButtonWidth() noexcept
     return std::max(64.0f, (ImGui::GetContentRegionAvail().x - 2.0f * ImGui::GetStyle().ItemSpacing.x) / 3.0f);
 }
 
-bool IsPageSelectOsb(const int osbOneBased) noexcept
+bool IsFormatRowOsb(const int osbOneBased) noexcept
 {
-    return osbOneBased == 12 || osbOneBased == 13 || osbOneBased == 14 || osbOneBased == 15;
+    return osbOneBased >= 12 && osbOneBased <= 15;
 }
 
-bool IsActivePageSelectOsb(const int osbOneBased, const MfdPage activePage) noexcept
-{
-    return (osbOneBased == 12 && activePage == MfdPage::Radar) ||
-        (osbOneBased == 13 && activePage == MfdPage::Sms) ||
-        (osbOneBased == 14 && activePage == MfdPage::Nav) ||
-        (osbOneBased == 15 && activePage == MfdPage::Ag);
-}
-
-const char* BezelButtonCaption(const int osbOneBased) noexcept
+const char* RadarOsbTooltip(const int osbOneBased) noexcept
 {
     switch (osbOneBased)
     {
-    case 12:
-        return "FCR";
-    case 13:
-        return "SMS";
-    case 14:
-        return "HSD";
-    case 15:
-        return "A-G";
+    case 1:
+        return "Toggle the search and air-combat radar modes.";
+    case 2:
+        return "Step the search mode, or the scan pattern in air combat.";
+    case 3:
+        return "Toggle the Falcon 4:1 EXP display about the acquisition cursor.";
+    case 17:
+        return "Cycle the antenna bar scan; TWS selects a valid coupled scan pattern.";
+    case 18:
+        return "Cycle the mode-supported antenna azimuth scan width.";
+    case 19:
+        return "Decrease the FCR range scale.";
+    case 20:
+        return "Increase the FCR range scale.";
     default:
         return "";
     }
 }
 
-const char* OsbActionTooltip(const MfdPage page, const int osbOneBased) noexcept
+const char* StoresOsbTooltip(const int osbOneBased) noexcept
 {
     switch (osbOneBased)
     {
-    case 12:
-        return "Select the FCR radar page.";
-    case 13:
-        return "Select the stores-management page.";
-    case 14:
-        return "Select the HSD navigation page.";
-    case 15:
-        return "Select the air-to-ground profile page.";
+    case 4:
+        return "Show or leave the stores inventory.";
+    case 6:
+        return "Step the selected station.";
+    case 10:
+    case 16:
+        return "Select a missile station on this wing.";
+    case 11:
+        return "Show or leave selective jettison.";
     default:
-        break;
+        return "";
     }
+}
 
+const char* AirGroundOsbTooltip(const int osbOneBased) noexcept
+{
+    switch (osbOneBased)
+    {
+    case 2:
+        return "Toggle CCIP and CCRP delivery.";
+    case 4:
+        return "Show the stores inventory.";
+    case 6:
+        return "Step to the next loaded A-G release station.";
+    case 7:
+        return "Cycle the A-G delivery profile.";
+    case 8:
+        return "Toggle single/pair release.";
+    case 9:
+        return "Cycle release interval.";
+    case 10:
+        return "Cycle release quantity.";
+    case 11:
+        return "Show selective jettison.";
+    default:
+        return "";
+    }
+}
+
+const char* HsdOsbTooltip(const int osbOneBased) noexcept
+{
+    switch (osbOneBased)
+    {
+    case 1:
+        return "Toggle the centered and depressed HSD.";
+    case 5:
+        return "Open the HSD control page.";
+    case 7:
+        return "Step the selected steerpoint.";
+    case 8:
+        return "Insert the draft waypoint after the selected steerpoint.";
+    case 11:
+        return "Toggle HSD declutter for route legs and bullseye.";
+    case 19:
+        return "Decrease the HSD range scale.";
+    case 20:
+        return "Increase the HSD range scale.";
+    default:
+        return "";
+    }
+}
+
+const char* SensorOsbTooltip(const MfdPage page, const int osbOneBased) noexcept
+{
+    switch (page)
+    {
+    case MfdPage::GroundMap:
+        switch (osbOneBased)
+        {
+        case 7:
+            return "Freeze or resume the ground map.";
+        case 9:
+            return "Recenter the ground-map cursor.";
+        case 19:
+            return "Decrease the ground-map range scale.";
+        case 20:
+            return "Increase the ground-map range scale.";
+        default:
+            return "";
+        }
+    case MfdPage::Tgp:
+        switch (osbOneBased)
+        {
+        case 1:
+            return "Toggle pod standby and air-to-ground video.";
+        case 3:
+            return "Toggle the wide and narrow field of view.";
+        case 6:
+            return "Toggle the video polarity.";
+        default:
+            return "";
+        }
+    case MfdPage::Wpn:
+        switch (osbOneBased)
+        {
+        case 2:
+            return "Step the weapon delivery submode.";
+        case 3:
+            return "Toggle the seeker field of view.";
+        case 7:
+            return "Toggle the video polarity.";
+        default:
+            return "";
+        }
+    default:
+        return "";
+    }
+}
+
+const char* PageOsbTooltip(const MfdPage page, const int osbOneBased) noexcept
+{
     switch (page)
     {
     case MfdPage::Radar:
-        switch (osbOneBased)
-        {
-        case 2:
-            return "Toggle range-while-search and track-while-scan radar modes.";
-        case 3:
-            return "Toggle the Falcon 4:1 EXP display about the acquisition cursor.";
-        case 17:
-            return "Cycle the antenna bar scan; TWS selects a valid coupled scan pattern.";
-        case 18:
-            return "Cycle the mode-supported antenna azimuth scan width.";
-        case 19:
-            return "Decrease the FCR range scale.";
-        case 20:
-            return "Increase the FCR range scale.";
-        default:
-            return "No action assigned to this radar OSB.";
-        }
+        return RadarOsbTooltip(osbOneBased);
     case MfdPage::Sms:
-        switch (osbOneBased)
-        {
-        case 1:
-            return "Select air-to-air master mode.";
-        case 2:
-            return "Select air-to-ground master mode.";
-        case 3:
-            return "Select navigation master mode.";
-        case 6:
-            return "Step the selected stores station.";
-        case 7:
-            return "Cycle the active stores profile.";
-        default:
-            return "No action assigned to this stores OSB.";
-        }
-    case MfdPage::Nav:
-        switch (osbOneBased)
-        {
-        case 1:
-            return "Toggle centered/decentered HSD presentation.";
-        case 2:
-            return "Toggle HSD declutter for route legs and bullseye.";
-        case 6:
-            return "Cycle HSD range scale.";
-        case 7:
-            return "Step the selected steerpoint.";
-        case 8:
-            return "Insert the draft waypoint after the selected steerpoint.";
-        default:
-            return "No action assigned to this HSD OSB.";
-        }
+        return StoresOsbTooltip(osbOneBased);
     case MfdPage::Ag:
-        switch (osbOneBased)
-        {
-        case 1:
-            return "Select CCIP delivery presentation.";
-        case 2:
-            return "Select CCRP delivery presentation.";
-        case 6:
-            return "Step to the next loaded A-G release station.";
-        case 7:
-            return "Cycle the A-G delivery profile.";
-        case 8:
-            return "Toggle single/pair release.";
-        case 9:
-            return "Cycle release quantity.";
-        case 10:
-            return "Cycle release interval.";
-        case 11:
-            return "Run a simulated release, or release one store when MASTER ARM is set.";
-        default:
-            return "No action assigned to this A-G OSB.";
-        }
+        return AirGroundOsbTooltip(osbOneBased);
+    case MfdPage::Nav:
+        return HsdOsbTooltip(osbOneBased);
+    case MfdPage::NavControl:
+        return "Toggle one HSD layer, or close the control page with CNTL.";
+    case MfdPage::Menu:
+        return "Assign this format to the displayed button.";
+    case MfdPage::GroundMap:
+    case MfdPage::Tgp:
+    case MfdPage::Wpn:
+        return SensorOsbTooltip(page, osbOneBased);
+    case MfdPage::Test:
+    case MfdPage::Dte:
+    case MfdPage::Blank:
+        return "";
     }
+    return "";
+}
 
-    return "No action assigned to this OSB.";
+const char* OsbActionTooltip(const MfdPage page, const int osbOneBased) noexcept
+{
+    if (osbOneBased == 15)
+    {
+        return "Swap the formats with the opposite MFD.";
+    }
+    if (IsFormatRowOsb(osbOneBased))
+    {
+        return "Show this format. Press the displayed format again to open the menu.";
+    }
+    const char* tooltip = PageOsbTooltip(page, osbOneBased);
+    return tooltip[0] == '\0' ? "No action assigned to this OSB." : tooltip;
 }
 
 const char* DeliveryModeLabel(const AirGroundDeliveryMode mode) noexcept
@@ -319,25 +365,6 @@ int NextLoadedAgStation(const StoresState& stores, const int currentStation) noe
         }
     }
     return 0;
-}
-
-void DrawCenteredButtonCaption(const char* caption, const bool active)
-{
-    if (caption[0] == '\0')
-    {
-        return;
-    }
-
-    const ImVec2 min = ImGui::GetItemRectMin();
-    const ImVec2 max = ImGui::GetItemRectMax();
-    const ImVec2 textSize = ImGui::CalcTextSize(caption);
-    const ImVec2 textPosition {
-        min.x + (max.x - min.x - textSize.x) * 0.5f,
-        min.y + (max.y - min.y - textSize.y) * 0.5f};
-    ImGui::GetWindowDrawList()->AddText(
-        textPosition,
-        active ? kPageSelectActiveTextColor : kPageSelectButtonTextColor,
-        caption);
 }
 
 void DrawBezelScrew(ImDrawList& drawList, const ImVec2 center, const float radius)
@@ -432,7 +459,7 @@ bool MfdApplication::Initialize(ID3D11Device* device, ID3D11DeviceContext* conte
         return false;
     }
     uploader_.Initialize(device, context);
-    offscreenView_.SetActivePage(PageName(activePage_));
+    offscreenView_.SetActivePage(MfdPageName(activePage_));
 
     if (!Connect(config_, error))
     {
@@ -518,12 +545,46 @@ bool MfdApplication::Connect(const MfdConfig& config, std::string& error)
     return true;
 }
 
+AvionicsControls MfdApplication::DemoAvionicsControls() noexcept
+{
+    AvionicsControls controls;
+    controls.sensorOfInterest = SensorOfInterest::ThisDisplay;
+    return controls;
+}
+
 void MfdApplication::ApplyControlsToInputSource() noexcept
 {
     inputSource_->ApplyRadarControls(radarControls_);
     inputSource_->SetMasterMode(masterMode_);
     inputSource_->SetStores(stores_);
     inputSource_->SetNavState(navControls_);
+    inputSource_->ApplyAvionicsControls(avionicsControls_);
+}
+
+void MfdApplication::ReadInputSource()
+{
+    inputs_ = inputSource_->Inputs();
+    radarControls_ = inputs_.radar;
+    inputs_.activePage = activePage_;
+    inputs_.formats = formatManager_.Selection();
+}
+
+void MfdApplication::UpdateDisplayedPage()
+{
+    if (masterMode_ != displayedMasterMode_)
+    {
+        displayedMasterMode_ = masterMode_;
+        avionicsControls_.storesView = StoresView::Weapon;
+        formatManager_.SetMasterMode(masterMode_);
+        SelectWeaponForMasterMode(stores_, masterMode_);
+    }
+
+    const MfdPage page = ResolveMfdPage(formatManager_.Selection(), masterMode_, avionicsControls_);
+    if (page != activePage_)
+    {
+        activePage_ = page;
+        offscreenView_.SetActivePage(MfdPageName(page));
+    }
 }
 
 void MfdApplication::SelectRadarSearchSubmode(const RadarSubmode submode) noexcept
@@ -662,10 +723,7 @@ void MfdApplication::DrawFrame(const float deltaSeconds)
     {
         inputSource_->Step(deltaSeconds);
     }
-    inputs_ = inputSource_->Inputs();
-    radarControls_ = inputs_.radar;
-    inputs_.activePage = activePage_;
-
+    ReadInputSource();
     HandleKeyboardShortcuts();
 
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -719,10 +777,9 @@ void MfdApplication::DrawFrame(const float deltaSeconds)
     ImGui::End();
     cockpit::PopTheme();
 
+    UpdateDisplayedPage();
     ApplyControlsToInputSource();
-    inputs_ = inputSource_->Inputs();
-    radarControls_ = inputs_.radar;
-    inputs_.activePage = activePage_;
+    ReadInputSource();
     PublishFrame();
 
     PollFeedback();
@@ -816,8 +873,10 @@ void MfdApplication::DrawBezelButtons(const float unitOriginX,
         char id[16] {};
         std::snprintf(id, sizeof(id), "##osb%02zu", index + 1);
         const int osbOneBased = static_cast<int>(index) + 1;
-        const bool pageSelectButton = IsPageSelectOsb(osbOneBased);
-        const bool activePageButton = IsActivePageSelectOsb(osbOneBased, activePage_);
+        const bool pageSelectButton = IsFormatRowOsb(osbOneBased);
+        std::size_t formatSlot = 0U;
+        const bool activePageButton = TryGetFormatSlot(osbOneBased, formatSlot) &&
+            formatSlot == formatManager_.Selection().activeSlot;
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
         if (pageSelectButton)
@@ -840,7 +899,6 @@ void MfdApplication::DrawBezelButtons(const float unitOriginX,
         {
             HandleOsbPress(osbOneBased);
         }
-        DrawCenteredButtonCaption(BezelButtonCaption(osbOneBased), activePageButton);
         ImGui::PopStyleColor(4);
         ImGui::PopStyleVar(2);
         if (ImGui::IsItemHovered())
@@ -857,135 +915,179 @@ void MfdApplication::DrawBezelButtons(const float unitOriginX,
 
 void MfdApplication::HandleOsbPress(const int osbOneBased)
 {
-    switch (osbOneBased)
+    if (formatManager_.PressOsb(osbOneBased))
     {
-    case 12:
-        SelectPage(MfdPage::Radar);
+        avionicsControls_.hsdControlOpen = false;
         return;
-    case 13:
-        SelectPage(MfdPage::Sms);
+    }
+    if (ApplyAvionicsOsb(avionicsControls_, activePage_, osbOneBased))
+    {
+        HandleAirCombatToggle();
         return;
-    case 14:
-        SelectPage(MfdPage::Nav);
-        return;
-    case 15:
-        SelectPage(MfdPage::Ag);
-        return;
-    default:
-        break;
     }
 
     switch (activePage_)
     {
     case MfdPage::Radar:
-        switch (osbOneBased)
-        {
-        case 2:
-            SelectRadarSearchSubmode(
-                radarReturnSubmode_ == RadarSubmode::Rws ? RadarSubmode::Tws : RadarSubmode::Rws);
-            break;
-        case 3:
-            ToggleRadarFieldOfView();
-            break;
-        case 17:
-            CycleRadarBarScan();
-            break;
-        case 18:
-            CycleRadarAzimuthScan();
-            break;
-        case 19:
-            StepRadarRange(RadarRangeStep::Decrease);
-            break;
-        case 20:
-            StepRadarRange(RadarRangeStep::Increase);
-            break;
-        default:
-            break;
-        }
+        HandleRadarOsb(osbOneBased);
         break;
     case MfdPage::Sms:
-        switch (osbOneBased)
-        {
-        case 1:
-            masterMode_ = MasterMode::AirToAir;
-            break;
-        case 2:
-            masterMode_ = MasterMode::AirToGround;
-            break;
-        case 3:
-            masterMode_ = MasterMode::Nav;
-            break;
-        case 6:
-            StepSmsStation();
-            break;
-        case 7:
-            stores_.profile = stores_.profile >= 3 ? 1 : stores_.profile + 1;
-            break;
-        default:
-            break;
-        }
+        HandleStoresOsb(osbOneBased);
         break;
     case MfdPage::Nav:
-        switch (osbOneBased)
-        {
-        case 1:
-            ToggleHsdCenteredDisplay();
-            break;
-        case 2:
-            ToggleHsdDeclutter();
-            break;
-        case 6:
-            CycleNavRange();
-            break;
-        case 7:
-            StepNavSteerpoint();
-            break;
-        case 8:
-            AddWaypointFromDraft();
-            break;
-        default:
-            break;
-        }
+        HandleHsdOsb(osbOneBased);
         break;
     case MfdPage::Ag:
-        switch (osbOneBased)
-        {
-        case 1:
-            SelectAgDeliveryMode(AirGroundDeliveryMode::Ccip);
-            break;
-        case 2:
-            SelectAgDeliveryMode(AirGroundDeliveryMode::Ccrp);
-            break;
-        case 6:
-            StepAgStation();
-            break;
-        case 7:
-            CycleAgProfile();
-            break;
-        case 8:
-            ToggleAgPairs();
-            break;
-        case 9:
-            CycleAgQuantity();
-            break;
-        case 10:
-            CycleReleaseInterval();
-            break;
-        case 11:
-            ReleaseSelectedAgStore();
-            break;
-        default:
-            break;
-        }
+        HandleAirGroundOsb(osbOneBased);
+        break;
+    default:
         break;
     }
 }
 
-void MfdApplication::SelectPage(const MfdPage page)
+void MfdApplication::HandleAirCombatToggle() noexcept
 {
-    activePage_ = page;
-    inputs_.activePage = page;
-    offscreenView_.SetActivePage(PageName(page));
+    if (avionicsControls_.acmSelected == airCombatActive_)
+    {
+        return;
+    }
+    airCombatActive_ = avionicsControls_.acmSelected;
+    // Each mode family starts its own search, so a designation is not carried over.
+    ClearRadarBug();
+}
+
+void MfdApplication::HandleRadarOsb(const int osbOneBased)
+{
+    switch (osbOneBased)
+    {
+    case 2:
+        SelectRadarSearchSubmode(
+            radarReturnSubmode_ == RadarSubmode::Rws ? RadarSubmode::Tws : RadarSubmode::Rws);
+        break;
+    case 3:
+        ToggleRadarFieldOfView();
+        break;
+    case 17:
+        CycleRadarBarScan();
+        break;
+    case 18:
+        CycleRadarAzimuthScan();
+        break;
+    case 19:
+        StepRadarRange(RadarRangeStep::Decrease);
+        break;
+    case 20:
+        StepRadarRange(RadarRangeStep::Increase);
+        break;
+    default:
+        break;
+    }
+}
+
+void MfdApplication::HandleStoresOsb(const int osbOneBased) noexcept
+{
+    const StoresView view = EffectiveStoresView(masterMode_, avionicsControls_.storesView);
+    if (view == StoresView::SelectiveJettison && osbOneBased == 6)
+    {
+        StepSmsStation();
+        return;
+    }
+    if (view != StoresView::Weapon)
+    {
+        return;
+    }
+
+    switch (osbOneBased)
+    {
+    case 6:
+        stores_.selectedStation = NextWeaponStation(stores_, masterMode_);
+        break;
+    case 10:
+        SelectMissileStation(8, 9);
+        break;
+    case 16:
+        SelectMissileStation(1, 2);
+        break;
+    default:
+        break;
+    }
+}
+
+void MfdApplication::SelectMissileStation(const int firstStation, const int secondStation) noexcept
+{
+    const bool preferSecond = stores_.selectedStation == firstStation;
+    const int preferred = preferSecond ? secondStation : firstStation;
+    const int alternate = preferSecond ? firstStation : secondStation;
+    if (IsStationLoaded(stores_, preferred))
+    {
+        stores_.selectedStation = preferred;
+    }
+    else if (IsStationLoaded(stores_, alternate))
+    {
+        stores_.selectedStation = alternate;
+    }
+}
+
+void MfdApplication::HandleHsdOsb(const int osbOneBased) noexcept
+{
+    switch (osbOneBased)
+    {
+    case 1:
+        ToggleHsdCenteredDisplay();
+        break;
+    case 7:
+        StepNavSteerpoint();
+        break;
+    case 8:
+        AddWaypointFromDraft();
+        break;
+    case 11:
+        ToggleHsdDeclutter();
+        break;
+    case 19:
+        navControls_.rangeScaleNm = std::max(kMinimumHsdRangeNm, navControls_.rangeScaleNm * 0.5f);
+        break;
+    case 20:
+        navControls_.rangeScaleNm = std::min(kMaximumHsdRangeNm, navControls_.rangeScaleNm * 2.0f);
+        break;
+    default:
+        break;
+    }
+}
+
+void MfdApplication::HandleAirGroundOsb(const int osbOneBased) noexcept
+{
+    switch (osbOneBased)
+    {
+    case 2:
+        SelectAgDeliveryMode(
+            stores_.deliveryMode == AirGroundDeliveryMode::Ccip ? AirGroundDeliveryMode::Ccrp
+                                                                : AirGroundDeliveryMode::Ccip);
+        break;
+    case 6:
+        StepAgStation();
+        break;
+    case 7:
+        CycleAgProfile();
+        break;
+    case 8:
+        ToggleAgPairs();
+        break;
+    case 9:
+        CycleReleaseInterval();
+        break;
+    case 10:
+        CycleAgQuantity();
+        break;
+    default:
+        break;
+    }
+}
+
+void MfdApplication::SelectFormat(const MfdFormat format) noexcept
+{
+    formatManager_.ShowFormat(format);
+    avionicsControls_.hsdControlOpen = false;
 }
 
 void MfdApplication::StepSmsStation() noexcept
@@ -1014,7 +1116,9 @@ void MfdApplication::StepNavSteerpoint() noexcept
 
 void MfdApplication::CycleNavRange() noexcept
 {
-    navControls_.rangeScaleNm = navControls_.rangeScaleNm >= 160.0f ? 40.0f : navControls_.rangeScaleNm * 2.0f;
+    navControls_.rangeScaleNm = navControls_.rangeScaleNm >= kMaximumHsdRangeNm
+        ? kMinimumHsdRangeNm
+        : navControls_.rangeScaleNm * 2.0f;
 }
 
 void MfdApplication::ToggleHsdCenteredDisplay() noexcept
@@ -1138,6 +1242,19 @@ void MfdApplication::JettisonStores()
     SetStatus("SMS jettison complete.", false);
 }
 
+void MfdApplication::JettisonSelectedStation()
+{
+    const int station = stores_.selectedStation;
+    if (avionicsControls_.storesView != StoresView::SelectiveJettison || !IsStationLoaded(stores_, station))
+    {
+        SetStatus("Select S-J and a loaded station first.", true);
+        return;
+    }
+    stores_.stationLoaded[static_cast<std::size_t>(station - 1)] = false;
+    stores_.readyCount = CountReadyAirGroundStores(stores_);
+    SetStatus("Selected station jettisoned.", false);
+}
+
 void MfdApplication::HandleKeyboardShortcuts()
 {
     const ImGuiIO& io = ImGui::GetIO();
@@ -1148,44 +1265,43 @@ void MfdApplication::HandleKeyboardShortcuts()
 
     if (ImGui::IsKeyPressed(ImGuiKey_1))
     {
-        SelectPage(MfdPage::Radar);
+        SelectFormat(MfdFormat::Fcr);
     }
     else if (ImGui::IsKeyPressed(ImGuiKey_2))
     {
-        SelectPage(MfdPage::Sms);
+        SelectFormat(MfdFormat::Sms);
     }
     else if (ImGui::IsKeyPressed(ImGuiKey_3))
     {
-        SelectPage(MfdPage::Nav);
+        SelectFormat(MfdFormat::Hsd);
     }
     else if (ImGui::IsKeyPressed(ImGuiKey_4))
     {
-        SelectPage(MfdPage::Ag);
+        SelectFormat(MfdFormat::Tgp);
     }
 }
 
 void MfdApplication::DrawPageSelectorBar()
 {
-    if (ModeButton("RADAR", activePage_ == MfdPage::Radar, ImVec2(90.0f, 30.0f), "Show the FCR radar page."))
+    constexpr std::array<MfdFormat, 7> kFormats {{
+        MfdFormat::Fcr,
+        MfdFormat::Sms,
+        MfdFormat::Hsd,
+        MfdFormat::Tgp,
+        MfdFormat::Wpn,
+        MfdFormat::Test,
+        MfdFormat::Dte}};
+    const MfdFormatSelection& selection = formatManager_.Selection();
+    const ImVec2 buttonSize {64.0f, 30.0f};
+    for (const MfdFormat format : kFormats)
     {
-        SelectPage(MfdPage::Radar);
+        const bool displayed = !selection.menuOpen && selection.slots[selection.activeSlot] == format;
+        if (ModeButton(MfdFormatMnemonic(format), displayed, buttonSize, "Show this format on the MFD."))
+        {
+            SelectFormat(format);
+        }
+        ImGui::SameLine();
     }
-    ImGui::SameLine();
-    if (ModeButton("SMS", activePage_ == MfdPage::Sms, ImVec2(90.0f, 30.0f), "Show the stores-management page."))
-    {
-        SelectPage(MfdPage::Sms);
-    }
-    ImGui::SameLine();
-    if (ModeButton("NAV", activePage_ == MfdPage::Nav, ImVec2(90.0f, 30.0f), "Show the HSD navigation page."))
-    {
-        SelectPage(MfdPage::Nav);
-    }
-    ImGui::SameLine();
-    if (ModeButton("A-G", activePage_ == MfdPage::Ag, ImVec2(90.0f, 30.0f), "Show the air-to-ground profile page."))
-    {
-        SelectPage(MfdPage::Ag);
-    }
-    ImGui::SameLine();
     ImGui::TextColored(ImVec4(0.72f, 0.86f, 0.95f, 1.0f), "%s", status_.empty() ? "Ready." : status_.c_str());
 }
 
@@ -1226,10 +1342,25 @@ void MfdApplication::DrawControlPanel()
         DrawStoresControls();
         break;
     case MfdPage::Nav:
+    case MfdPage::NavControl:
         DrawNavigationControls();
         break;
     case MfdPage::Ag:
         DrawAirGroundControls();
+        break;
+    case MfdPage::GroundMap:
+        DrawGroundMapControls();
+        break;
+    case MfdPage::Tgp:
+        DrawTargetingPodControls();
+        break;
+    case MfdPage::Wpn:
+        DrawWeaponVideoControls();
+        break;
+    case MfdPage::Menu:
+    case MfdPage::Test:
+    case MfdPage::Dte:
+    case MfdPage::Blank:
         break;
     }
     ImGui::EndChild();
@@ -1256,6 +1387,97 @@ void MfdApplication::DrawMasterModeControls()
     if (ModeButton("DGFT", masterMode_ == MasterMode::Dogfight, ImVec2(buttonWidth, 32.0f), "Select dogfight override mode."))
     {
         masterMode_ = MasterMode::Dogfight;
+    }
+
+    const bool ownsSensor = avionicsControls_.sensorOfInterest == SensorOfInterest::ThisDisplay;
+    if (ModeButton("SOI", ownsSensor, ImVec2(buttonWidth, 30.0f), "Give the sensor of interest to this MFD or to another display."))
+    {
+        avionicsControls_.sensorOfInterest =
+            ownsSensor ? SensorOfInterest::OtherDisplay : SensorOfInterest::ThisDisplay;
+    }
+}
+
+void MfdApplication::DrawRadarEmissionControls()
+{
+    const bool fcrPowerEnabled = radarControls_.operatingState != RadarOperatingState::Off;
+    const bool rfEnabled = radarControls_.operatingState == RadarOperatingState::Operating;
+    if (cockpit::TwoPositionSwitch(
+            "fcr_power",
+            "FCR PWR",
+            fcrPowerEnabled,
+            true,
+            "FCR power. OFF displays FCR OFF; ON powers the radar without forcing RF emission."))
+    {
+        SetRadarPowerEnabled(!fcrPowerEnabled);
+    }
+    ImGui::SameLine();
+    if (cockpit::TwoPositionSwitch(
+            "rf_emission",
+            "RF",
+            rfEnabled,
+            fcrPowerEnabled,
+            "RF emission. OFF while powered displays NO RAD; ON commands normal radar operation."))
+    {
+        SetRadarRfEnabled(!rfEnabled);
+    }
+}
+
+void MfdApplication::DrawGroundMapControls()
+{
+    cockpit::DrawSectionHeader("GROUND MAP", "FCR");
+    DrawRadarEmissionControls();
+    GroundMapControls& controls = avionicsControls_.groundMap;
+    cockpit::SlewControl(
+        "ground_map_cursor",
+        "CURSOR SLEW",
+        controls.cursorPosition.x,
+        controls.cursorPosition.y,
+        "Drag to slew the ground-map cursor. Double-click to recenter it.");
+    ImGui::Text("RNG %.0f NM", controls.rangeScaleNm);
+}
+
+void MfdApplication::DrawTargetingPodControls()
+{
+    cockpit::DrawSectionHeader("TARGETING POD", "TGP");
+    TgpControls& controls = avionicsControls_.tgp;
+    const float buttonWidth = ThreeColumnButtonWidth();
+    if (ModeButton("INR", controls.trackMode == TgpTrackMode::Inertial, ImVec2(buttonWidth, 30.0f), "Stabilize the line of sight."))
+    {
+        controls.trackMode = TgpTrackMode::Inertial;
+    }
+    ImGui::SameLine();
+    if (ModeButton("AREA", controls.trackMode == TgpTrackMode::Area, ImVec2(buttonWidth, 30.0f), "Track the scene."))
+    {
+        controls.trackMode = TgpTrackMode::Area;
+    }
+    ImGui::SameLine();
+    if (ModeButton("POINT", controls.trackMode == TgpTrackMode::Point, ImVec2(buttonWidth, 30.0f), "Track one object."))
+    {
+        controls.trackMode = TgpTrackMode::Point;
+    }
+    if (cockpit::TwoPositionSwitch(
+            "tgp_laser",
+            "LASER",
+            controls.laserArmed,
+            controls.mode == TgpMode::AirToGround,
+            "Arm the laser. The L cue flashes while it fires."))
+    {
+        controls.laserArmed = !controls.laserArmed;
+    }
+}
+
+void MfdApplication::DrawWeaponVideoControls()
+{
+    cockpit::DrawSectionHeader("WEAPON VIDEO", "WPN");
+    WeaponVideoControls& controls = avionicsControls_.weaponVideo;
+    if (cockpit::TwoPositionSwitch(
+            "weapon_power",
+            "WPN PWR",
+            controls.powered,
+            true,
+            "Weapon power. NOT TIMED OUT is shown until the seeker is ready."))
+    {
+        controls.powered = !controls.powered;
     }
 }
 
@@ -1297,27 +1519,7 @@ void MfdApplication::DrawRadarControls()
         ClearRadarBug();
     }
 
-    const bool fcrPowerEnabled = radarControls_.operatingState != RadarOperatingState::Off;
-    const bool rfEnabled = radarControls_.operatingState == RadarOperatingState::Operating;
-    if (cockpit::TwoPositionSwitch(
-            "fcr_power",
-            "FCR PWR",
-            fcrPowerEnabled,
-            true,
-            "FCR power. OFF displays FCR OFF; ON powers the radar without forcing RF emission."))
-    {
-        SetRadarPowerEnabled(!fcrPowerEnabled);
-    }
-    ImGui::SameLine();
-    if (cockpit::TwoPositionSwitch(
-            "rf_emission",
-            "RF",
-            rfEnabled,
-            fcrPowerEnabled,
-            "RF emission. OFF while powered displays NO RAD; ON commands normal radar operation."))
-    {
-        SetRadarRfEnabled(!rfEnabled);
-    }
+    DrawRadarEmissionControls();
 
     cockpit::VerticalThumbwheel(
         "antenna_elevation",
@@ -1359,6 +1561,14 @@ void MfdApplication::DrawStoresControls()
     if (PanelButton("PROFILE", ImVec2(buttonWidth, 30.0f), "Cycle the SMS delivery profile."))
     {
         stores_.profile = stores_.profile >= 3 ? 1 : stores_.profile + 1;
+    }
+    if (cockpit::ActionButton(
+            "JETTISON SELECTED",
+            ImVec2(-1.0f, 32.0f),
+            "Release the station selected on the S-J page.",
+            cockpit::ActionTone::Caution))
+    {
+        JettisonSelectedStation();
     }
     if (cockpit::ActionButton(
             "EMERGENCY JETTISON",
@@ -1573,12 +1783,16 @@ void MfdApplication::ResetScene()
     navControls_ = inputSource_->Inputs().nav;
     waypointDraftBearingDeg_ = 135.0f;
     waypointDraftRangeNm_ = 36.0f;
+    avionicsControls_ = DemoAvionicsControls();
+    airCombatActive_ = false;
+    formatManager_.Reset();
+    displayedMasterMode_ = masterMode_;
     activePage_ = MfdPage::Radar;
-    inputs_ = inputSource_->Inputs();
+    ReadInputSource();
     ui_.Initialize();
     controller_.Initialize(ui_);
     radarReturnSubmode_ = RadarSubmode::Rws;
-    offscreenView_.SetActivePage(PageName(activePage_));
+    offscreenView_.SetActivePage(MfdPageName(activePage_));
     SetStatus("Scene reset.", false);
 }
 

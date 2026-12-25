@@ -1,0 +1,24 @@
+{
+  "name": "GroundMap",
+  "title": "FCR GM",
+  "bg": "#000000FF",
+  "titleDisplay": {"visible": false},
+  "blinkTypes": [{"name": "fast", "durationMs": 300}, {"name": "caution", "durationMs": 700}],
+  "defaultBlink": "fast",
+  "layers": [{"id": "background"}, {"id": "returns"}, {"id": "overlay"}],
+  "activeStrobe": "GmCursor",
+  "strobes": [{"name": "GmCursor", "id": "gm_cursor", "template": "gm_cursor", "stroke": "#FFFFFFFF", "position": [0, 0], "capture": {"shape": "circle", "radius": 0.05}, "magnet": {"enabled": false, "radius": 0.06, "strength": 1.0}}],
+  "dynamicReticleBindings": [
+    {"templateId": "gm_return", "layerId": "returns", "orderInLayer": 0},
+    {"templateId": "gm_steerpoint", "layerId": "returns", "orderInLayer": 1}
+  ],
+  "staticReticles": [
+    {"id": "gm_sector", "layerId": "background", "template": "gm_sector", "stroke": "#00D8F0FF"},
+    {"id": "gm_range", "layerId": "overlay", "template": "mfd_range_scale", "stroke": "#FFE800FF"},
+    {"id": "gm_message", "layerId": "overlay", "template": "mfd_message", "stroke": "#FFFFFFFF", "show": false, "text": "NO RAD"},
+    {"id": "osb_legends", "layerId": "overlay", "template": "osb_legends_tpl", "stroke": "#FFE800FF"},
+    {"id": "osb_highlight", "layerId": "overlay", "template": "osb_highlight_tpl", "position": [-0.3, -0.895]},
+    {"id": "soi_border", "layerId": "overlay", "template": "mfd_soi_border", "stroke": "#FFFFFFFF", "show": false},
+    {"id": "not_soi", "layerId": "overlay", "template": "mfd_message", "position": [0, -0.2], "stroke": "#A8A8A8FF", "show": false, "text": "NOT SOI"}
+  ]
+}

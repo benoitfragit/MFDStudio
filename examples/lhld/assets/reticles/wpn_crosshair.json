@@ -1,0 +1,10 @@
+{
+  "id": "wpn_crosshair",
+  "lineWidth": 0.004,
+  "elements": [
+    {"id": "left", "type": "line", "start": [-0.68, 0], "end": [-0.12, 0]},
+    {"id": "right", "type": "line", "start": [0.12, 0], "end": [0.68, 0]},
+    {"id": "up", "type": "line", "start": [0, 0.12], "end": [0, 0.68]},
+    {"id": "down", "type": "line", "start": [0, -0.12], "end": [0, -0.6]}
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "mappingHash": "03ee696af3d9ff06aeb64e2b123a94045e4bf7d8824cc59206f73191c5ebb6be",
+  "mappingHash": "eaeabd41074c953025653cd798e54655776adef818fbcc1739fb30ded423adfb",
   "window": {
     "name": "lhld_window",
     "title": "LHLD",
@@ -15,9 +15,44 @@
       "defaultPage": false
     },
     {
+      "id": 11294348417146376274,
+      "name": "Blank",
+      "normalizedName": "blank",
+      "hasStrobe": false,
+      "defaultPage": false
+    },
+    {
+      "id": 11594831321720840072,
+      "name": "Dte",
+      "normalizedName": "dte",
+      "hasStrobe": false,
+      "defaultPage": false
+    },
+    {
+      "id": 7982589308476226426,
+      "name": "GroundMap",
+      "normalizedName": "groundmap",
+      "hasStrobe": true,
+      "defaultPage": false
+    },
+    {
+      "id": 6773087851830719626,
+      "name": "Menu",
+      "normalizedName": "menu",
+      "hasStrobe": false,
+      "defaultPage": false
+    },
+    {
       "id": 4521275237489847181,
       "name": "Nav",
       "normalizedName": "nav",
+      "hasStrobe": false,
+      "defaultPage": false
+    },
+    {
+      "id": 11538029429305055341,
+      "name": "NavControl",
+      "normalizedName": "navcontrol",
       "hasStrobe": false,
       "defaultPage": false
     },
@@ -34,23 +69,30 @@
       "normalizedName": "sms",
       "hasStrobe": false,
       "defaultPage": false
+    },
+    {
+      "id": 9700928093789790025,
+      "name": "Test",
+      "normalizedName": "test",
+      "hasStrobe": false,
+      "defaultPage": false
+    },
+    {
+      "id": 5293395038313856071,
+      "name": "Tgp",
+      "normalizedName": "tgp",
+      "hasStrobe": false,
+      "defaultPage": false
+    },
+    {
+      "id": 8620769228891286854,
+      "name": "Wpn",
+      "normalizedName": "wpn",
+      "hasStrobe": false,
+      "defaultPage": false
     }
   ],
   "reticles": [
-    {
-      "id": 2290635106447976548,
-      "pageId": 12522798620474048056,
-      "reticleId": "ag_bomb_symbol",
-      "normalizedReticleId": "ag_bomb_symbol",
-      "source": "static"
-    },
-    {
-      "id": 8090989696557863213,
-      "pageId": 12522798620474048056,
-      "reticleId": "ag_header",
-      "normalizedReticleId": "ag_header",
-      "source": "static"
-    },
     {
       "id": 10936172339984027992,
       "pageId": 12522798620474048056,
@@ -59,15 +101,113 @@
       "source": "static"
     },
     {
-      "id": 7211081812214664729,
+      "id": 5652155160187399528,
       "pageId": 12522798620474048056,
-      "reticleId": "ag_status",
-      "normalizedReticleId": "ag_status",
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
       "source": "static"
     },
     {
       "id": 18182142305293209087,
       "pageId": 12522798620474048056,
+      "reticleId": "osb_legends",
+      "normalizedReticleId": "osb_legends",
+      "source": "static"
+    },
+    {
+      "id": 11703005662446389247,
+      "pageId": 11294348417146376274,
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
+      "source": "static"
+    },
+    {
+      "id": 702079985858139165,
+      "pageId": 11294348417146376274,
+      "reticleId": "osb_legends",
+      "normalizedReticleId": "osb_legends",
+      "source": "static"
+    },
+    {
+      "id": 4805756243100555028,
+      "pageId": 11594831321720840072,
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
+      "source": "static"
+    },
+    {
+      "id": 5680498525439019720,
+      "pageId": 11594831321720840072,
+      "reticleId": "osb_legends",
+      "normalizedReticleId": "osb_legends",
+      "source": "static"
+    },
+    {
+      "id": 13654470538924826951,
+      "pageId": 7982589308476226426,
+      "reticleId": "gm_message",
+      "normalizedReticleId": "gm_message",
+      "source": "static"
+    },
+    {
+      "id": 280031716354059992,
+      "pageId": 7982589308476226426,
+      "reticleId": "gm_range",
+      "normalizedReticleId": "gm_range",
+      "source": "static"
+    },
+    {
+      "id": 2322967929660368866,
+      "pageId": 7982589308476226426,
+      "reticleId": "gm_sector",
+      "normalizedReticleId": "gm_sector",
+      "source": "static"
+    },
+    {
+      "id": 7160547292063939174,
+      "pageId": 7982589308476226426,
+      "reticleId": "not_soi",
+      "normalizedReticleId": "not_soi",
+      "source": "static"
+    },
+    {
+      "id": 6644025430408304251,
+      "pageId": 7982589308476226426,
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
+      "source": "static"
+    },
+    {
+      "id": 395533997545211691,
+      "pageId": 7982589308476226426,
+      "reticleId": "osb_legends",
+      "normalizedReticleId": "osb_legends",
+      "source": "static"
+    },
+    {
+      "id": 165128818953434314,
+      "pageId": 7982589308476226426,
+      "reticleId": "soi_border",
+      "normalizedReticleId": "soi_border",
+      "source": "static"
+    },
+    {
+      "id": 9708401025733728141,
+      "pageId": 7982589308476226426,
+      "reticleId": "gm_cursor",
+      "normalizedReticleId": "gm_cursor",
+      "source": "strobe"
+    },
+    {
+      "id": 4343149724427275701,
+      "pageId": 6773087851830719626,
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
+      "source": "static"
+    },
+    {
+      "id": 7021776015653676900,
+      "pageId": 6773087851830719626,
       "reticleId": "osb_legends",
       "normalizedReticleId": "osb_legends",
       "source": "static"
@@ -129,6 +269,13 @@
       "source": "static"
     },
     {
+      "id": 18360796689514234366,
+      "pageId": 4521275237489847181,
+      "reticleId": "nav_bullseye_data",
+      "normalizedReticleId": "nav_bullseye_data",
+      "source": "static"
+    },
+    {
       "id": 13539533474620061881,
       "pageId": 4521275237489847181,
       "reticleId": "nav_compass",
@@ -143,13 +290,6 @@
       "source": "static"
     },
     {
-      "id": 912436581939796056,
-      "pageId": 4521275237489847181,
-      "reticleId": "nav_heading_box",
-      "normalizedReticleId": "nav_heading_box",
-      "source": "static"
-    },
-    {
       "id": 11792412510846934032,
       "pageId": 4521275237489847181,
       "reticleId": "nav_ownship",
@@ -157,10 +297,45 @@
       "source": "static"
     },
     {
-      "id": 11050727961470153069,
+      "id": 5922100256234274619,
       "pageId": 4521275237489847181,
-      "reticleId": "nav_status",
-      "normalizedReticleId": "nav_status",
+      "reticleId": "nav_radar_volume",
+      "normalizedReticleId": "nav_radar_volume",
+      "source": "static"
+    },
+    {
+      "id": 9085248736722304562,
+      "pageId": 4521275237489847181,
+      "reticleId": "nav_range",
+      "normalizedReticleId": "nav_range",
+      "source": "static"
+    },
+    {
+      "id": 11157514466675494250,
+      "pageId": 4521275237489847181,
+      "reticleId": "nav_rings_centered",
+      "normalizedReticleId": "nav_rings_centered",
+      "source": "static"
+    },
+    {
+      "id": 10686122687417978956,
+      "pageId": 4521275237489847181,
+      "reticleId": "nav_rings_depressed",
+      "normalizedReticleId": "nav_rings_depressed",
+      "source": "static"
+    },
+    {
+      "id": 14857330500304693468,
+      "pageId": 4521275237489847181,
+      "reticleId": "not_soi",
+      "normalizedReticleId": "not_soi",
+      "source": "static"
+    },
+    {
+      "id": 18125973919570686805,
+      "pageId": 4521275237489847181,
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
       "source": "static"
     },
     {
@@ -168,6 +343,13 @@
       "pageId": 4521275237489847181,
       "reticleId": "osb_legends",
       "normalizedReticleId": "osb_legends",
+      "source": "static"
+    },
+    {
+      "id": 8641168120073945970,
+      "pageId": 4521275237489847181,
+      "reticleId": "soi_border",
+      "normalizedReticleId": "soi_border",
       "source": "static"
     },
     {
@@ -224,6 +406,34 @@
       "pageId": 4521275237489847181,
       "reticleId": "stpt_8",
       "normalizedReticleId": "stpt_8",
+      "source": "static"
+    },
+    {
+      "id": 15643102049122834976,
+      "pageId": 11538029429305055341,
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
+      "source": "static"
+    },
+    {
+      "id": 16759072037226194809,
+      "pageId": 11538029429305055341,
+      "reticleId": "osb_legends",
+      "normalizedReticleId": "osb_legends",
+      "source": "static"
+    },
+    {
+      "id": 11648397210759853532,
+      "pageId": 9637022363458486384,
+      "reticleId": "not_soi",
+      "normalizedReticleId": "not_soi",
+      "source": "static"
+    },
+    {
+      "id": 12756750492416890657,
+      "pageId": 9637022363458486384,
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
       "source": "static"
     },
     {
@@ -297,6 +507,13 @@
       "source": "static"
     },
     {
+      "id": 17612133536169378601,
+      "pageId": 9637022363458486384,
+      "reticleId": "radar_launch_zone",
+      "normalizedReticleId": "radar_launch_zone",
+      "source": "static"
+    },
+    {
       "id": 7172646644961225399,
       "pageId": 9637022363458486384,
       "reticleId": "radar_message",
@@ -360,6 +577,13 @@
       "source": "static"
     },
     {
+      "id": 6328967214926762126,
+      "pageId": 9637022363458486384,
+      "reticleId": "soi_border",
+      "normalizedReticleId": "soi_border",
+      "source": "static"
+    },
+    {
       "id": 10330388686924625043,
       "pageId": 9637022363458486384,
       "reticleId": "radar_acquisition_cursor",
@@ -367,17 +591,17 @@
       "source": "strobe"
     },
     {
+      "id": 734085172686300383,
+      "pageId": 1024964660204535383,
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
+      "source": "static"
+    },
+    {
       "id": 7684135775943981792,
       "pageId": 1024964660204535383,
       "reticleId": "osb_legends",
       "normalizedReticleId": "osb_legends",
-      "source": "static"
-    },
-    {
-      "id": 1867297639708269777,
-      "pageId": 1024964660204535383,
-      "reticleId": "sms_header",
-      "normalizedReticleId": "sms_header",
       "source": "static"
     },
     {
@@ -388,13 +612,6 @@
       "source": "static"
     },
     {
-      "id": 8179299028465325326,
-      "pageId": 1024964660204535383,
-      "reticleId": "sms_selected",
-      "normalizedReticleId": "sms_selected",
-      "source": "static"
-    },
-    {
       "id": 18085398326586845665,
       "pageId": 1024964660204535383,
       "reticleId": "sms_stations",
@@ -402,344 +619,205 @@
       "source": "static"
     },
     {
-      "id": 18052466768008234388,
+      "id": 9016210153174524874,
       "pageId": 1024964660204535383,
-      "reticleId": "sms_status",
-      "normalizedReticleId": "sms_status",
+      "reticleId": "sms_weapon",
+      "normalizedReticleId": "sms_weapon",
+      "source": "static"
+    },
+    {
+      "id": 7126245787824851143,
+      "pageId": 9700928093789790025,
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
+      "source": "static"
+    },
+    {
+      "id": 3090040676407669778,
+      "pageId": 9700928093789790025,
+      "reticleId": "osb_legends",
+      "normalizedReticleId": "osb_legends",
+      "source": "static"
+    },
+    {
+      "id": 11242350712336519090,
+      "pageId": 5293395038313856071,
+      "reticleId": "not_soi",
+      "normalizedReticleId": "not_soi",
+      "source": "static"
+    },
+    {
+      "id": 18175474714440216932,
+      "pageId": 5293395038313856071,
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
+      "source": "static"
+    },
+    {
+      "id": 16710541596465170564,
+      "pageId": 5293395038313856071,
+      "reticleId": "osb_legends",
+      "normalizedReticleId": "osb_legends",
+      "source": "static"
+    },
+    {
+      "id": 16685007599467276948,
+      "pageId": 5293395038313856071,
+      "reticleId": "soi_border",
+      "normalizedReticleId": "soi_border",
+      "source": "static"
+    },
+    {
+      "id": 12487644082429083847,
+      "pageId": 5293395038313856071,
+      "reticleId": "tgp_crosshair",
+      "normalizedReticleId": "tgp_crosshair",
+      "source": "static"
+    },
+    {
+      "id": 12305740404055031166,
+      "pageId": 5293395038313856071,
+      "reticleId": "tgp_data",
+      "normalizedReticleId": "tgp_data",
+      "source": "static"
+    },
+    {
+      "id": 13520344387742552026,
+      "pageId": 5293395038313856071,
+      "reticleId": "tgp_laser",
+      "normalizedReticleId": "tgp_laser",
+      "source": "static"
+    },
+    {
+      "id": 3563432816715625654,
+      "pageId": 5293395038313856071,
+      "reticleId": "tgp_line_of_sight",
+      "normalizedReticleId": "tgp_line_of_sight",
+      "source": "static"
+    },
+    {
+      "id": 5787157128830263267,
+      "pageId": 5293395038313856071,
+      "reticleId": "tgp_narrow_field",
+      "normalizedReticleId": "tgp_narrow_field",
+      "source": "static"
+    },
+    {
+      "id": 5728817631860628956,
+      "pageId": 5293395038313856071,
+      "reticleId": "tgp_track_box",
+      "normalizedReticleId": "tgp_track_box",
+      "source": "static"
+    },
+    {
+      "id": 10530416726322981926,
+      "pageId": 8620769228891286854,
+      "reticleId": "not_soi",
+      "normalizedReticleId": "not_soi",
+      "source": "static"
+    },
+    {
+      "id": 7194295344847941776,
+      "pageId": 8620769228891286854,
+      "reticleId": "osb_highlight",
+      "normalizedReticleId": "osb_highlight",
+      "source": "static"
+    },
+    {
+      "id": 10239601676991570577,
+      "pageId": 8620769228891286854,
+      "reticleId": "osb_legends",
+      "normalizedReticleId": "osb_legends",
+      "source": "static"
+    },
+    {
+      "id": 7017696414573162666,
+      "pageId": 8620769228891286854,
+      "reticleId": "soi_border",
+      "normalizedReticleId": "soi_border",
+      "source": "static"
+    },
+    {
+      "id": 4091551472728670477,
+      "pageId": 8620769228891286854,
+      "reticleId": "wpn_crosshair",
+      "normalizedReticleId": "wpn_crosshair",
+      "source": "static"
+    },
+    {
+      "id": 10826680459378240506,
+      "pageId": 8620769228891286854,
+      "reticleId": "wpn_message",
+      "normalizedReticleId": "wpn_message",
+      "source": "static"
+    },
+    {
+      "id": 5764239778671797223,
+      "pageId": 8620769228891286854,
+      "reticleId": "wpn_narrow_field",
+      "normalizedReticleId": "wpn_narrow_field",
+      "source": "static"
+    },
+    {
+      "id": 8639960806312865011,
+      "pageId": 8620769228891286854,
+      "reticleId": "wpn_seeker_cross",
+      "normalizedReticleId": "wpn_seeker_cross",
       "source": "static"
     }
   ],
   "primitives": [
     {
-      "id": 7743989249349695963,
-      "ownerKind": "reticle",
-      "ownerId": 8090989696557863213,
-      "primitiveId": "arm",
-      "normalizedPrimitiveId": "arm",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 1624098423346760411,
-      "ownerKind": "reticle",
-      "ownerId": 8090989696557863213,
-      "primitiveId": "cntl",
-      "normalizedPrimitiveId": "cntl",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 16517511466249502027,
-      "ownerKind": "reticle",
-      "ownerId": 8090989696557863213,
-      "primitiveId": "inv",
-      "normalizedPrimitiveId": "inv",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 1900597251226987379,
-      "ownerKind": "reticle",
-      "ownerId": 8090989696557863213,
-      "primitiveId": "master_mode",
-      "normalizedPrimitiveId": "master_mode",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 10430637746305474268,
-      "ownerKind": "reticle",
-      "ownerId": 8090989696557863213,
-      "primitiveId": "submode",
-      "normalizedPrimitiveId": "submode",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 9531707750902550391,
-      "ownerKind": "reticle",
-      "ownerId": 8090989696557863213,
-      "primitiveId": "weapon",
-      "normalizedPrimitiveId": "weapon",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 10974923062889293567,
-      "ownerKind": "reticle",
-      "ownerId": 8090989696557863213,
-      "primitiveId": "weapon_family",
-      "normalizedPrimitiveId": "weapon_family",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 10867571773792299029,
-      "ownerKind": "reticle",
-      "ownerId": 8090989696557863213,
-      "primitiveId": "weapon_weight",
-      "normalizedPrimitiveId": "weapon_weight",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 8372276407835005848,
+      "id": 813542077410262788,
       "ownerKind": "reticle",
       "ownerId": 10936172339984027992,
-      "primitiveId": "config_label",
-      "normalizedPrimitiveId": "config_label",
+      "primitiveId": "delivery",
+      "normalizedPrimitiveId": "delivery",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 4679565989825920763,
+      "id": 12395188189374111022,
       "ownerKind": "reticle",
       "ownerId": 10936172339984027992,
-      "primitiveId": "config_value",
-      "normalizedPrimitiveId": "config_value",
+      "primitiveId": "station",
+      "normalizedPrimitiveId": "station",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 14156193455498420264,
+      "id": 4217775630604574810,
       "ownerKind": "reticle",
       "ownerId": 10936172339984027992,
-      "primitiveId": "dispense_label",
-      "normalizedPrimitiveId": "dispense_label",
+      "primitiveId": "status",
+      "normalizedPrimitiveId": "status",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 11303253503827274694,
+      "id": 6632269858930652631,
       "ownerKind": "reticle",
       "ownerId": 10936172339984027992,
-      "primitiveId": "dispense_value",
-      "normalizedPrimitiveId": "dispense_value",
+      "primitiveId": "target",
+      "normalizedPrimitiveId": "target",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 73756616571868750,
+      "id": 16240146825144339017,
       "ownerKind": "reticle",
       "ownerId": 10936172339984027992,
-      "primitiveId": "fuzing_label",
-      "normalizedPrimitiveId": "fuzing_label",
+      "primitiveId": "timer",
+      "normalizedPrimitiveId": "timer",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 3779141167633848588,
+      "id": 11153744538303104770,
       "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "fuzing_value",
-      "normalizedPrimitiveId": "fuzing_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 7166207673449150996,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "interval_label",
-      "normalizedPrimitiveId": "interval_label",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 16149721120055226634,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "interval_value",
-      "normalizedPrimitiveId": "interval_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 1323619654794814321,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "mode_label",
-      "normalizedPrimitiveId": "mode_label",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 2518831664602606237,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "mode_value",
-      "normalizedPrimitiveId": "mode_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 1534166805578728336,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "nose_tail_label",
-      "normalizedPrimitiveId": "nose_tail_label",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 2966120256182128110,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "nose_tail_value",
-      "normalizedPrimitiveId": "nose_tail_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 2712760594099278060,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "pair_label",
-      "normalizedPrimitiveId": "pair_label",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 4055075300070733143,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "pair_value",
-      "normalizedPrimitiveId": "pair_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 15798078294209230203,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "profile_value",
-      "normalizedPrimitiveId": "profile_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 748828552494752187,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "qty_label",
-      "normalizedPrimitiveId": "qty_label",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 6461753788249723669,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "qty_value",
-      "normalizedPrimitiveId": "qty_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 12418985359311475132,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "range_state",
-      "normalizedPrimitiveId": "range_state",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 14373776819597620420,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "ripple_label",
-      "normalizedPrimitiveId": "ripple_label",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 16864403373024928741,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "ripple_value",
-      "normalizedPrimitiveId": "ripple_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 18420473799136769398,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "station_label",
-      "normalizedPrimitiveId": "station_label",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 11861413191997730575,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "station_value",
-      "normalizedPrimitiveId": "station_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 16001883988715210658,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "target_label",
-      "normalizedPrimitiveId": "target_label",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 3530434236773984237,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "target_value",
-      "normalizedPrimitiveId": "target_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 16885626162821346747,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "time_label",
-      "normalizedPrimitiveId": "time_label",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 9893936136320210636,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "time_value",
-      "normalizedPrimitiveId": "time_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 7531383742827758196,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "weapon_label",
-      "normalizedPrimitiveId": "weapon_label",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 11306136586983191126,
-      "ownerKind": "reticle",
-      "ownerId": 10936172339984027992,
-      "primitiveId": "weapon_value",
-      "normalizedPrimitiveId": "weapon_value",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 14422147938633847216,
-      "ownerKind": "reticle",
-      "ownerId": 7211081812214664729,
-      "primitiveId": "status_text",
-      "normalizedPrimitiveId": "status_text",
+      "ownerId": 5652155160187399528,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
       "primitiveType": "text",
       "exposed": true
     },
@@ -924,6 +1002,798 @@
       "exposed": true
     },
     {
+      "id": 9828777940991159155,
+      "ownerKind": "reticle",
+      "ownerId": 11703005662446389247,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8665307802650865502,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_01",
+      "normalizedPrimitiveId": "osb_01",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 140884026075127986,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_02",
+      "normalizedPrimitiveId": "osb_02",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7923669123860879678,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_03",
+      "normalizedPrimitiveId": "osb_03",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 14595734009994893565,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_04",
+      "normalizedPrimitiveId": "osb_04",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 16019079101198824595,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_05",
+      "normalizedPrimitiveId": "osb_05",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5932364053587483226,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_06",
+      "normalizedPrimitiveId": "osb_06",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 9503303516103493244,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_07",
+      "normalizedPrimitiveId": "osb_07",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5167282827764732627,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_08",
+      "normalizedPrimitiveId": "osb_08",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7940888274121203802,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_09",
+      "normalizedPrimitiveId": "osb_09",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 6224242871061599436,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_10",
+      "normalizedPrimitiveId": "osb_10",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 3927981431972308061,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_11",
+      "normalizedPrimitiveId": "osb_11",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 10251093793189294650,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_12",
+      "normalizedPrimitiveId": "osb_12",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 11284044129141126176,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_13",
+      "normalizedPrimitiveId": "osb_13",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 13974147828143174554,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_14",
+      "normalizedPrimitiveId": "osb_14",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 6004586051437282243,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_15",
+      "normalizedPrimitiveId": "osb_15",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 2744023154230797752,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_16",
+      "normalizedPrimitiveId": "osb_16",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 14057415375659232628,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_17",
+      "normalizedPrimitiveId": "osb_17",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 17240516757392516925,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_18",
+      "normalizedPrimitiveId": "osb_18",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8897298286101641236,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_19",
+      "normalizedPrimitiveId": "osb_19",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12505962630726463714,
+      "ownerKind": "reticle",
+      "ownerId": 702079985858139165,
+      "primitiveId": "osb_20",
+      "normalizedPrimitiveId": "osb_20",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 18216608843725192726,
+      "ownerKind": "reticle",
+      "ownerId": 4805756243100555028,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12943971600623239515,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_01",
+      "normalizedPrimitiveId": "osb_01",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8253382003285527534,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_02",
+      "normalizedPrimitiveId": "osb_02",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 13115761175936516159,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_03",
+      "normalizedPrimitiveId": "osb_03",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 967106510049021602,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_04",
+      "normalizedPrimitiveId": "osb_04",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 9696855065202993567,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_05",
+      "normalizedPrimitiveId": "osb_05",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12666885614972839097,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_06",
+      "normalizedPrimitiveId": "osb_06",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12631985725319003103,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_07",
+      "normalizedPrimitiveId": "osb_07",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 10595751733448174959,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_08",
+      "normalizedPrimitiveId": "osb_08",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 1358082800502490415,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_09",
+      "normalizedPrimitiveId": "osb_09",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 11326167909065982954,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_10",
+      "normalizedPrimitiveId": "osb_10",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5917967719534939881,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_11",
+      "normalizedPrimitiveId": "osb_11",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 1654188773467887942,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_12",
+      "normalizedPrimitiveId": "osb_12",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8963758067001403960,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_13",
+      "normalizedPrimitiveId": "osb_13",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7428838379425624933,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_14",
+      "normalizedPrimitiveId": "osb_14",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8803002142959948052,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_15",
+      "normalizedPrimitiveId": "osb_15",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 18003358143944374723,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_16",
+      "normalizedPrimitiveId": "osb_16",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 4693838400410289091,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_17",
+      "normalizedPrimitiveId": "osb_17",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7299745426589781556,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_18",
+      "normalizedPrimitiveId": "osb_18",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 3008876575054615979,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_19",
+      "normalizedPrimitiveId": "osb_19",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12876669791265202970,
+      "ownerKind": "reticle",
+      "ownerId": 5680498525439019720,
+      "primitiveId": "osb_20",
+      "normalizedPrimitiveId": "osb_20",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7167319039409452051,
+      "ownerKind": "reticle",
+      "ownerId": 13654470538924826951,
+      "primitiveId": "message",
+      "normalizedPrimitiveId": "message",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5681995280697118792,
+      "ownerKind": "reticle",
+      "ownerId": 280031716354059992,
+      "primitiveId": "range",
+      "normalizedPrimitiveId": "range",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7886989603298834010,
+      "ownerKind": "reticle",
+      "ownerId": 7160547292063939174,
+      "primitiveId": "message",
+      "normalizedPrimitiveId": "message",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 6547307027250772427,
+      "ownerKind": "reticle",
+      "ownerId": 6644025430408304251,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 14065879099477665250,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_01",
+      "normalizedPrimitiveId": "osb_01",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 3341867847689299138,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_02",
+      "normalizedPrimitiveId": "osb_02",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 4792434406714756306,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_03",
+      "normalizedPrimitiveId": "osb_03",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 15414906124550942274,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_04",
+      "normalizedPrimitiveId": "osb_04",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 1690325484234027298,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_05",
+      "normalizedPrimitiveId": "osb_05",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 16905575340192996980,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_06",
+      "normalizedPrimitiveId": "osb_06",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 17603821158456433431,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_07",
+      "normalizedPrimitiveId": "osb_07",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 4511276609781167995,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_08",
+      "normalizedPrimitiveId": "osb_08",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8621250424748205064,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_09",
+      "normalizedPrimitiveId": "osb_09",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 14779631766815291814,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_10",
+      "normalizedPrimitiveId": "osb_10",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12116108125408550637,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_11",
+      "normalizedPrimitiveId": "osb_11",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8595417125952286834,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_12",
+      "normalizedPrimitiveId": "osb_12",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 4886557080588525340,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_13",
+      "normalizedPrimitiveId": "osb_13",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7278462604099906605,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_14",
+      "normalizedPrimitiveId": "osb_14",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5405866213494046259,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_15",
+      "normalizedPrimitiveId": "osb_15",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 13755295115316473085,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_16",
+      "normalizedPrimitiveId": "osb_16",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 9794470803726860010,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_17",
+      "normalizedPrimitiveId": "osb_17",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 1242484701519138055,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_18",
+      "normalizedPrimitiveId": "osb_18",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12641652516330934907,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_19",
+      "normalizedPrimitiveId": "osb_19",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12581088465992341144,
+      "ownerKind": "reticle",
+      "ownerId": 395533997545211691,
+      "primitiveId": "osb_20",
+      "normalizedPrimitiveId": "osb_20",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 13675413216851546205,
+      "ownerKind": "reticle",
+      "ownerId": 165128818953434314,
+      "primitiveId": "border",
+      "normalizedPrimitiveId": "border",
+      "primitiveType": "rectangle",
+      "exposed": true
+    },
+    {
+      "id": 1120503737525281104,
+      "ownerKind": "reticle",
+      "ownerId": 4343149724427275701,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 17964798662880267889,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_01",
+      "normalizedPrimitiveId": "osb_01",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8388394200011378724,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_02",
+      "normalizedPrimitiveId": "osb_02",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 14325622477559106153,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_03",
+      "normalizedPrimitiveId": "osb_03",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 15899765245465491969,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_04",
+      "normalizedPrimitiveId": "osb_04",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 9824053202714538296,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_05",
+      "normalizedPrimitiveId": "osb_05",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 769304718760686097,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_06",
+      "normalizedPrimitiveId": "osb_06",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 11317586516034845753,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_07",
+      "normalizedPrimitiveId": "osb_07",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 10702892366438674308,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_08",
+      "normalizedPrimitiveId": "osb_08",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 14890585385478284412,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_09",
+      "normalizedPrimitiveId": "osb_09",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7495917827981929175,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_10",
+      "normalizedPrimitiveId": "osb_10",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 1973641923454863994,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_11",
+      "normalizedPrimitiveId": "osb_11",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12322170091804125427,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_12",
+      "normalizedPrimitiveId": "osb_12",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 4295604711520275852,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_13",
+      "normalizedPrimitiveId": "osb_13",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 9703620974840782958,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_14",
+      "normalizedPrimitiveId": "osb_14",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5882543995237884643,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_15",
+      "normalizedPrimitiveId": "osb_15",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 9122021309052887557,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_16",
+      "normalizedPrimitiveId": "osb_16",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 6863235904480410019,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_17",
+      "normalizedPrimitiveId": "osb_17",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5562754735093546352,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_18",
+      "normalizedPrimitiveId": "osb_18",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 13184088502759961171,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_19",
+      "normalizedPrimitiveId": "osb_19",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5577182058885566313,
+      "ownerKind": "reticle",
+      "ownerId": 7021776015653676900,
+      "primitiveId": "osb_20",
+      "normalizedPrimitiveId": "osb_20",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
       "id": 1119848066010019904,
       "ownerKind": "reticle",
       "ownerId": 10178784478083570854,
@@ -987,83 +1857,29 @@
       "exposed": true
     },
     {
-      "id": 6543711333079675347,
+      "id": 9988350538316536478,
       "ownerKind": "reticle",
-      "ownerId": 13539533474620061881,
-      "primitiveId": "label_e",
-      "normalizedPrimitiveId": "label_e",
+      "ownerId": 18360796689514234366,
+      "primitiveId": "bearing",
+      "normalizedPrimitiveId": "bearing",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 13847773444296641461,
+      "id": 1797507552519668848,
       "ownerKind": "reticle",
-      "ownerId": 13539533474620061881,
-      "primitiveId": "label_n",
-      "normalizedPrimitiveId": "label_n",
+      "ownerId": 18360796689514234366,
+      "primitiveId": "range",
+      "normalizedPrimitiveId": "range",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 12294609344462156060,
-      "ownerKind": "reticle",
-      "ownerId": 13539533474620061881,
-      "primitiveId": "label_s",
-      "normalizedPrimitiveId": "label_s",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 14095050843674697296,
-      "ownerKind": "reticle",
-      "ownerId": 13539533474620061881,
-      "primitiveId": "label_w",
-      "normalizedPrimitiveId": "label_w",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 10751161208580205560,
+      "id": 15053736403511075327,
       "ownerKind": "reticle",
       "ownerId": 7766987787403055220,
-      "primitiveId": "brg",
-      "normalizedPrimitiveId": "brg",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 7622442067196421277,
-      "ownerKind": "reticle",
-      "ownerId": 7766987787403055220,
-      "primitiveId": "eta",
-      "normalizedPrimitiveId": "eta",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 7726277783148185525,
-      "ownerKind": "reticle",
-      "ownerId": 7766987787403055220,
-      "primitiveId": "gs",
-      "normalizedPrimitiveId": "gs",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 15799379848162237037,
-      "ownerKind": "reticle",
-      "ownerId": 7766987787403055220,
-      "primitiveId": "mach",
-      "normalizedPrimitiveId": "mach",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 10316257117468999973,
-      "ownerKind": "reticle",
-      "ownerId": 7766987787403055220,
-      "primitiveId": "rng",
-      "normalizedPrimitiveId": "rng",
+      "primitiveId": "bearing_range",
+      "normalizedPrimitiveId": "bearing_range",
       "primitiveType": "text",
       "exposed": true
     },
@@ -1077,74 +1893,29 @@
       "exposed": true
     },
     {
-      "id": 6331566104465020560,
+      "id": 4863769832478026680,
       "ownerKind": "reticle",
-      "ownerId": 912436581939796056,
-      "primitiveId": "hdg_value",
-      "normalizedPrimitiveId": "hdg_value",
+      "ownerId": 9085248736722304562,
+      "primitiveId": "range",
+      "normalizedPrimitiveId": "range",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 14023979226494621786,
+      "id": 1090660520600172124,
       "ownerKind": "reticle",
-      "ownerId": 11050727961470153069,
-      "primitiveId": "cntl",
-      "normalizedPrimitiveId": "cntl",
+      "ownerId": 14857330500304693468,
+      "primitiveId": "message",
+      "normalizedPrimitiveId": "message",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 487128769976430859,
+      "id": 14463227410295355437,
       "ownerKind": "reticle",
-      "ownerId": 11050727961470153069,
-      "primitiveId": "dcpl",
-      "normalizedPrimitiveId": "dcpl",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 18212734889151403528,
-      "ownerKind": "reticle",
-      "ownerId": 11050727961470153069,
-      "primitiveId": "dep",
-      "normalizedPrimitiveId": "dep",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 10914126465849580980,
-      "ownerKind": "reticle",
-      "ownerId": 11050727961470153069,
-      "primitiveId": "l16",
-      "normalizedPrimitiveId": "l16",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 17149064513721899791,
-      "ownerKind": "reticle",
-      "ownerId": 11050727961470153069,
-      "primitiveId": "rng_label",
-      "normalizedPrimitiveId": "rng_label",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 16727112033455335953,
-      "ownerKind": "reticle",
-      "ownerId": 11050727961470153069,
-      "primitiveId": "status_text",
-      "normalizedPrimitiveId": "status_text",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 9288432071966913418,
-      "ownerKind": "reticle",
-      "ownerId": 11050727961470153069,
-      "primitiveId": "xmt",
-      "normalizedPrimitiveId": "xmt",
+      "ownerId": 18125973919570686805,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
       "primitiveType": "text",
       "exposed": true
     },
@@ -1329,6 +2100,15 @@
       "exposed": true
     },
     {
+      "id": 2270837651811889259,
+      "ownerKind": "reticle",
+      "ownerId": 8641168120073945970,
+      "primitiveId": "border",
+      "normalizedPrimitiveId": "border",
+      "primitiveType": "rectangle",
+      "exposed": true
+    },
+    {
       "id": 17771937045534115329,
       "ownerKind": "reticle",
       "ownerId": 15898794864623625288,
@@ -1397,6 +2177,213 @@
       "ownerId": 7635411807111030070,
       "primitiveId": "stpt_num",
       "normalizedPrimitiveId": "stpt_num",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 1470906701188626668,
+      "ownerKind": "reticle",
+      "ownerId": 15643102049122834976,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 16748843464180397465,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_01",
+      "normalizedPrimitiveId": "osb_01",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 3361428995011060655,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_02",
+      "normalizedPrimitiveId": "osb_02",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 959445987948802616,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_03",
+      "normalizedPrimitiveId": "osb_03",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7574793921863669755,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_04",
+      "normalizedPrimitiveId": "osb_04",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 1868630749292556961,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_05",
+      "normalizedPrimitiveId": "osb_05",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 3535435194029298021,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_06",
+      "normalizedPrimitiveId": "osb_06",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12930050851692847807,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_07",
+      "normalizedPrimitiveId": "osb_07",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 2859874706607138465,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_08",
+      "normalizedPrimitiveId": "osb_08",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 4289055309341000748,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_09",
+      "normalizedPrimitiveId": "osb_09",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 13271087897939825889,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_10",
+      "normalizedPrimitiveId": "osb_10",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 1144396255804844012,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_11",
+      "normalizedPrimitiveId": "osb_11",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 14210693258364782300,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_12",
+      "normalizedPrimitiveId": "osb_12",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 2472910965388831363,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_13",
+      "normalizedPrimitiveId": "osb_13",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 1682395002385816861,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_14",
+      "normalizedPrimitiveId": "osb_14",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 6112011491001738257,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_15",
+      "normalizedPrimitiveId": "osb_15",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 4767203242514557406,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_16",
+      "normalizedPrimitiveId": "osb_16",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 6462410659768859557,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_17",
+      "normalizedPrimitiveId": "osb_17",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 10039785637918910451,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_18",
+      "normalizedPrimitiveId": "osb_18",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7546766056540343507,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_19",
+      "normalizedPrimitiveId": "osb_19",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8800051256526803196,
+      "ownerKind": "reticle",
+      "ownerId": 16759072037226194809,
+      "primitiveId": "osb_20",
+      "normalizedPrimitiveId": "osb_20",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 16616437602969851115,
+      "ownerKind": "reticle",
+      "ownerId": 11648397210759853532,
+      "primitiveId": "message",
+      "normalizedPrimitiveId": "message",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 17990873707159126700,
+      "ownerKind": "reticle",
+      "ownerId": 12756750492416890657,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
       "primitiveType": "text",
       "exposed": true
     },
@@ -1662,6 +2649,51 @@
       "exposed": true
     },
     {
+      "id": 4352611153946221606,
+      "ownerKind": "reticle",
+      "ownerId": 17612133536169378601,
+      "primitiveId": "column",
+      "normalizedPrimitiveId": "column",
+      "primitiveType": "line",
+      "exposed": true
+    },
+    {
+      "id": 15656009938116581528,
+      "ownerKind": "reticle",
+      "ownerId": 17612133536169378601,
+      "primitiveId": "maneuver_zone",
+      "normalizedPrimitiveId": "maneuver_zone",
+      "primitiveType": "rectangle",
+      "exposed": true
+    },
+    {
+      "id": 10372976208585185748,
+      "ownerKind": "reticle",
+      "ownerId": 17612133536169378601,
+      "primitiveId": "maximum",
+      "normalizedPrimitiveId": "maximum",
+      "primitiveType": "line",
+      "exposed": true
+    },
+    {
+      "id": 1619104400846563579,
+      "ownerKind": "reticle",
+      "ownerId": 17612133536169378601,
+      "primitiveId": "minimum",
+      "normalizedPrimitiveId": "minimum",
+      "primitiveType": "line",
+      "exposed": true
+    },
+    {
+      "id": 12466057068843273675,
+      "ownerKind": "reticle",
+      "ownerId": 17612133536169378601,
+      "primitiveId": "target_caret",
+      "normalizedPrimitiveId": "target_caret",
+      "primitiveType": "polyline",
+      "exposed": true
+    },
+    {
       "id": 7706822362747384860,
       "ownerKind": "reticle",
       "ownerId": 7172646644961225399,
@@ -1676,24 +2708,6 @@
       "ownerId": 2152272498441853728,
       "primitiveId": "assign",
       "normalizedPrimitiveId": "assign",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 6528144286134817467,
-      "ownerKind": "reticle",
-      "ownerId": 2152272498441853728,
-      "primitiveId": "declutter",
-      "normalizedPrimitiveId": "declutter",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 9532018708799179353,
-      "ownerKind": "reticle",
-      "ownerId": 2152272498441853728,
-      "primitiveId": "fcr",
-      "normalizedPrimitiveId": "fcr",
       "primitiveType": "text",
       "exposed": true
     },
@@ -1739,24 +2753,6 @@
       "ownerId": 2152272498441853728,
       "primitiveId": "right_two",
       "normalizedPrimitiveId": "right_two",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 7731207422170846306,
-      "ownerKind": "reticle",
-      "ownerId": 2152272498441853728,
-      "primitiveId": "swap",
-      "normalizedPrimitiveId": "swap",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 12077256177276748246,
-      "ownerKind": "reticle",
-      "ownerId": 2152272498441853728,
-      "primitiveId": "test",
-      "normalizedPrimitiveId": "test",
       "primitiveType": "text",
       "exposed": true
     },
@@ -1878,12 +2874,30 @@
       "exposed": true
     },
     {
+      "id": 3715870162408781992,
+      "ownerKind": "reticle",
+      "ownerId": 6328967214926762126,
+      "primitiveId": "border",
+      "normalizedPrimitiveId": "border",
+      "primitiveType": "rectangle",
+      "exposed": true
+    },
+    {
       "id": 5888203269026502720,
       "ownerKind": "reticle",
       "ownerId": 10330388686924625043,
       "primitiveId": "capture_anchor",
       "normalizedPrimitiveId": "capture_anchor",
       "primitiveType": "line",
+      "exposed": true
+    },
+    {
+      "id": 7076744392233753343,
+      "ownerKind": "reticle",
+      "ownerId": 734085172686300383,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
+      "primitiveType": "text",
       "exposed": true
     },
     {
@@ -2067,156 +3081,12 @@
       "exposed": true
     },
     {
-      "id": 5860903192808709072,
-      "ownerKind": "reticle",
-      "ownerId": 1867297639708269777,
-      "primitiveId": "arm",
-      "normalizedPrimitiveId": "arm",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 7298431363515871125,
-      "ownerKind": "reticle",
-      "ownerId": 1867297639708269777,
-      "primitiveId": "cntl",
-      "normalizedPrimitiveId": "cntl",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 3786867582565869628,
-      "ownerKind": "reticle",
-      "ownerId": 1867297639708269777,
-      "primitiveId": "inv",
-      "normalizedPrimitiveId": "inv",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 11310901214488186726,
-      "ownerKind": "reticle",
-      "ownerId": 1867297639708269777,
-      "primitiveId": "master_mode",
-      "normalizedPrimitiveId": "master_mode",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 776450344471342795,
-      "ownerKind": "reticle",
-      "ownerId": 1867297639708269777,
-      "primitiveId": "submode",
-      "normalizedPrimitiveId": "submode",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 18129266464094140450,
-      "ownerKind": "reticle",
-      "ownerId": 1867297639708269777,
-      "primitiveId": "weapon",
-      "normalizedPrimitiveId": "weapon",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
       "id": 9402815601405101847,
       "ownerKind": "reticle",
       "ownerId": 15122246768144666587,
       "primitiveId": "box",
       "normalizedPrimitiveId": "box",
-      "primitiveType": "square",
-      "exposed": true
-    },
-    {
-      "id": 8930063026296159611,
-      "ownerKind": "reticle",
-      "ownerId": 8179299028465325326,
-      "primitiveId": "count",
-      "normalizedPrimitiveId": "count",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 1840567686677655202,
-      "ownerKind": "reticle",
-      "ownerId": 8179299028465325326,
-      "primitiveId": "param_1",
-      "normalizedPrimitiveId": "param_1",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 1880160493344801932,
-      "ownerKind": "reticle",
-      "ownerId": 8179299028465325326,
-      "primitiveId": "param_2",
-      "normalizedPrimitiveId": "param_2",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 14902195997603991193,
-      "ownerKind": "reticle",
-      "ownerId": 8179299028465325326,
-      "primitiveId": "param_3",
-      "normalizedPrimitiveId": "param_3",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 13906232597705322810,
-      "ownerKind": "reticle",
-      "ownerId": 8179299028465325326,
-      "primitiveId": "profile",
-      "normalizedPrimitiveId": "profile",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 6344292884569909289,
-      "ownerKind": "reticle",
-      "ownerId": 18085398326586845665,
-      "primitiveId": "config_title",
-      "normalizedPrimitiveId": "config_title",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 7248390062367280094,
-      "ownerKind": "reticle",
-      "ownerId": 18085398326586845665,
-      "primitiveId": "mode_title",
-      "normalizedPrimitiveId": "mode_title",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 15391064105137895226,
-      "ownerKind": "reticle",
-      "ownerId": 18085398326586845665,
-      "primitiveId": "nose_tail_title",
-      "normalizedPrimitiveId": "nose_tail_title",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 11229973166633603665,
-      "ownerKind": "reticle",
-      "ownerId": 18085398326586845665,
-      "primitiveId": "pair_title",
-      "normalizedPrimitiveId": "pair_title",
-      "primitiveType": "text",
-      "exposed": true
-    },
-    {
-      "id": 4321510259991077143,
-      "ownerKind": "reticle",
-      "ownerId": 18085398326586845665,
-      "primitiveId": "qty_title",
-      "normalizedPrimitiveId": "qty_title",
-      "primitiveType": "text",
+      "primitiveType": "rectangle",
       "exposed": true
     },
     {
@@ -2301,38 +3171,857 @@
       "exposed": true
     },
     {
-      "id": 11070521113774183926,
+      "id": 6653511499915887965,
       "ownerKind": "reticle",
-      "ownerId": 18085398326586845665,
-      "primitiveId": "station_title",
-      "normalizedPrimitiveId": "station_title",
+      "ownerId": 9016210153174524874,
+      "primitiveId": "advisory",
+      "normalizedPrimitiveId": "advisory",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 15720116802143088729,
+      "id": 9147361772443523790,
       "ownerKind": "reticle",
-      "ownerId": 18085398326586845665,
-      "primitiveId": "time_title",
-      "normalizedPrimitiveId": "time_title",
+      "ownerId": 9016210153174524874,
+      "primitiveId": "station",
+      "normalizedPrimitiveId": "station",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 16517158352132993651,
+      "id": 1339075798168338547,
       "ownerKind": "reticle",
-      "ownerId": 18085398326586845665,
-      "primitiveId": "weapon_title",
-      "normalizedPrimitiveId": "weapon_title",
+      "ownerId": 9016210153174524874,
+      "primitiveId": "status",
+      "normalizedPrimitiveId": "status",
       "primitiveType": "text",
       "exposed": true
     },
     {
-      "id": 4720770598318478300,
+      "id": 9674357061381503461,
       "ownerKind": "reticle",
-      "ownerId": 18052466768008234388,
-      "primitiveId": "status_text",
-      "normalizedPrimitiveId": "status_text",
+      "ownerId": 7126245787824851143,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 10874167133003509845,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_01",
+      "normalizedPrimitiveId": "osb_01",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 241373076689566589,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_02",
+      "normalizedPrimitiveId": "osb_02",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12291012567586201190,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_03",
+      "normalizedPrimitiveId": "osb_03",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12913417961669339789,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_04",
+      "normalizedPrimitiveId": "osb_04",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 16262606677499293463,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_05",
+      "normalizedPrimitiveId": "osb_05",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5722085790255599529,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_06",
+      "normalizedPrimitiveId": "osb_06",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 11985678095696545258,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_07",
+      "normalizedPrimitiveId": "osb_07",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5042907179108178023,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_08",
+      "normalizedPrimitiveId": "osb_08",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 17458784745109864306,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_09",
+      "normalizedPrimitiveId": "osb_09",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7226677677236086677,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_10",
+      "normalizedPrimitiveId": "osb_10",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 2640269432615869562,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_11",
+      "normalizedPrimitiveId": "osb_11",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 11453679451271790827,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_12",
+      "normalizedPrimitiveId": "osb_12",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 13572772942430002160,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_13",
+      "normalizedPrimitiveId": "osb_13",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 10082910696672970175,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_14",
+      "normalizedPrimitiveId": "osb_14",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8298469167529463837,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_15",
+      "normalizedPrimitiveId": "osb_15",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 444751502299565910,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_16",
+      "normalizedPrimitiveId": "osb_16",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 482794273688286196,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_17",
+      "normalizedPrimitiveId": "osb_17",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 15776640501608241462,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_18",
+      "normalizedPrimitiveId": "osb_18",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 15047850330761428237,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_19",
+      "normalizedPrimitiveId": "osb_19",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8970677870961905946,
+      "ownerKind": "reticle",
+      "ownerId": 3090040676407669778,
+      "primitiveId": "osb_20",
+      "normalizedPrimitiveId": "osb_20",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 111471964007269814,
+      "ownerKind": "reticle",
+      "ownerId": 11242350712336519090,
+      "primitiveId": "message",
+      "normalizedPrimitiveId": "message",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 14913185610252819901,
+      "ownerKind": "reticle",
+      "ownerId": 18175474714440216932,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 6219484317243711115,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_01",
+      "normalizedPrimitiveId": "osb_01",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 4978233591589298641,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_02",
+      "normalizedPrimitiveId": "osb_02",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 4961556462192262354,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_03",
+      "normalizedPrimitiveId": "osb_03",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 16119151767669133596,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_04",
+      "normalizedPrimitiveId": "osb_04",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7017029558085660710,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_05",
+      "normalizedPrimitiveId": "osb_05",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 6938110468901174694,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_06",
+      "normalizedPrimitiveId": "osb_06",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5321641770361255022,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_07",
+      "normalizedPrimitiveId": "osb_07",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 543662659305107426,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_08",
+      "normalizedPrimitiveId": "osb_08",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7655778024574357705,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_09",
+      "normalizedPrimitiveId": "osb_09",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5204621112336009964,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_10",
+      "normalizedPrimitiveId": "osb_10",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12285286361032552865,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_11",
+      "normalizedPrimitiveId": "osb_11",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7756111947722893920,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_12",
+      "normalizedPrimitiveId": "osb_12",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 788179442887491992,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_13",
+      "normalizedPrimitiveId": "osb_13",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8272162174563418445,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_14",
+      "normalizedPrimitiveId": "osb_14",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 9618035893858837912,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_15",
+      "normalizedPrimitiveId": "osb_15",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 10994570405739360244,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_16",
+      "normalizedPrimitiveId": "osb_16",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 15375748854725612406,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_17",
+      "normalizedPrimitiveId": "osb_17",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 2796646044306282666,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_18",
+      "normalizedPrimitiveId": "osb_18",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 6259824470436984672,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_19",
+      "normalizedPrimitiveId": "osb_19",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7641395883012732131,
+      "ownerKind": "reticle",
+      "ownerId": 16710541596465170564,
+      "primitiveId": "osb_20",
+      "normalizedPrimitiveId": "osb_20",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7430173755082313307,
+      "ownerKind": "reticle",
+      "ownerId": 16685007599467276948,
+      "primitiveId": "border",
+      "normalizedPrimitiveId": "border",
+      "primitiveType": "rectangle",
+      "exposed": true
+    },
+    {
+      "id": 10543085493169924726,
+      "ownerKind": "reticle",
+      "ownerId": 12305740404055031166,
+      "primitiveId": "range",
+      "normalizedPrimitiveId": "range",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 3789037206885150217,
+      "ownerKind": "reticle",
+      "ownerId": 12305740404055031166,
+      "primitiveId": "time_to_go",
+      "normalizedPrimitiveId": "time_to_go",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 13243553068071377587,
+      "ownerKind": "reticle",
+      "ownerId": 12305740404055031166,
+      "primitiveId": "track_mode",
+      "normalizedPrimitiveId": "track_mode",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 6388577981988183781,
+      "ownerKind": "reticle",
+      "ownerId": 13520344387742552026,
+      "primitiveId": "laser",
+      "normalizedPrimitiveId": "laser",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 2763368510626488629,
+      "ownerKind": "reticle",
+      "ownerId": 3563432816715625654,
+      "primitiveId": "cue",
+      "normalizedPrimitiveId": "cue",
+      "primitiveType": "rectangle",
+      "exposed": true
+    },
+    {
+      "id": 14462217487229831693,
+      "ownerKind": "reticle",
+      "ownerId": 5728817631860628956,
+      "primitiveId": "box",
+      "normalizedPrimitiveId": "box",
+      "primitiveType": "rectangle",
+      "exposed": true
+    },
+    {
+      "id": 2883063112716446601,
+      "ownerKind": "reticle",
+      "ownerId": 10530416726322981926,
+      "primitiveId": "message",
+      "normalizedPrimitiveId": "message",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 3099637575213044852,
+      "ownerKind": "reticle",
+      "ownerId": 7194295344847941776,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 2312067378981642198,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_01",
+      "normalizedPrimitiveId": "osb_01",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12993387326601582561,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_02",
+      "normalizedPrimitiveId": "osb_02",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7991019283991100950,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_03",
+      "normalizedPrimitiveId": "osb_03",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 3309054471935205059,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_04",
+      "normalizedPrimitiveId": "osb_04",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5538086470618590897,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_05",
+      "normalizedPrimitiveId": "osb_05",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 7513460846077023807,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_06",
+      "normalizedPrimitiveId": "osb_06",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12237174468164424431,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_07",
+      "normalizedPrimitiveId": "osb_07",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8332065986021716990,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_08",
+      "normalizedPrimitiveId": "osb_08",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 1868433568290885279,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_09",
+      "normalizedPrimitiveId": "osb_09",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 5153012246733933994,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_10",
+      "normalizedPrimitiveId": "osb_10",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 17346846823290074093,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_11",
+      "normalizedPrimitiveId": "osb_11",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 14489080017708158745,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_12",
+      "normalizedPrimitiveId": "osb_12",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 11616027075472175720,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_13",
+      "normalizedPrimitiveId": "osb_13",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 4950596601531904587,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_14",
+      "normalizedPrimitiveId": "osb_14",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 1729879938017871361,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_15",
+      "normalizedPrimitiveId": "osb_15",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 6280696699215221138,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_16",
+      "normalizedPrimitiveId": "osb_16",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 16413893723411500386,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_17",
+      "normalizedPrimitiveId": "osb_17",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 2238979689046899491,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_18",
+      "normalizedPrimitiveId": "osb_18",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12107303472874304601,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_19",
+      "normalizedPrimitiveId": "osb_19",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 2486248355491291729,
+      "ownerKind": "reticle",
+      "ownerId": 10239601676991570577,
+      "primitiveId": "osb_20",
+      "normalizedPrimitiveId": "osb_20",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 9325702342261549306,
+      "ownerKind": "reticle",
+      "ownerId": 7017696414573162666,
+      "primitiveId": "border",
+      "normalizedPrimitiveId": "border",
+      "primitiveType": "rectangle",
+      "exposed": true
+    },
+    {
+      "id": 16590268223066149220,
+      "ownerKind": "reticle",
+      "ownerId": 10826680459378240506,
+      "primitiveId": "message",
+      "normalizedPrimitiveId": "message",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 14195847617036977011,
+      "ownerKind": "template",
+      "ownerId": 11651037039707459805,
+      "primitiveId": "altitude",
+      "normalizedPrimitiveId": "altitude",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 12631069019108119101,
+      "ownerKind": "template",
+      "ownerId": 11651037039707459805,
+      "primitiveId": "heading_vector",
+      "normalizedPrimitiveId": "heading_vector",
+      "primitiveType": "line",
+      "exposed": true
+    },
+    {
+      "id": 5947652804675499665,
+      "ownerKind": "template",
+      "ownerId": 11651037039707459805,
+      "primitiveId": "symbol",
+      "normalizedPrimitiveId": "symbol",
+      "primitiveType": "circle",
+      "exposed": true
+    },
+    {
+      "id": 4937037980913021340,
+      "ownerKind": "template",
+      "ownerId": 10829059935722589340,
+      "primitiveId": "altitude",
+      "normalizedPrimitiveId": "altitude",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 9340357296646822987,
+      "ownerKind": "template",
+      "ownerId": 10829059935722589340,
+      "primitiveId": "heading_vector",
+      "normalizedPrimitiveId": "heading_vector",
+      "primitiveType": "line",
+      "exposed": true
+    },
+    {
+      "id": 5930635685494905944,
+      "ownerKind": "template",
+      "ownerId": 10829059935722589340,
+      "primitiveId": "symbol",
+      "normalizedPrimitiveId": "symbol",
+      "primitiveType": "triangle",
+      "exposed": true
+    },
+    {
+      "id": 10211582495158656758,
+      "ownerKind": "template",
+      "ownerId": 5032494426736908469,
+      "primitiveId": "altitude",
+      "normalizedPrimitiveId": "altitude",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 17196297320365373569,
+      "ownerKind": "template",
+      "ownerId": 5032494426736908469,
+      "primitiveId": "heading_vector",
+      "normalizedPrimitiveId": "heading_vector",
+      "primitiveType": "line",
+      "exposed": true
+    },
+    {
+      "id": 8775309289733327705,
+      "ownerKind": "template",
+      "ownerId": 5032494426736908469,
+      "primitiveId": "symbol",
+      "normalizedPrimitiveId": "symbol",
+      "primitiveType": "rectangle",
+      "exposed": true
+    },
+    {
+      "id": 14758164740972349133,
+      "ownerKind": "template",
+      "ownerId": 5779132488932963920,
+      "primitiveId": "altitude",
+      "normalizedPrimitiveId": "altitude",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 803250009477072700,
+      "ownerKind": "template",
+      "ownerId": 5779132488932963920,
+      "primitiveId": "flight_number",
+      "normalizedPrimitiveId": "flight_number",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 8008490239807390779,
+      "ownerKind": "template",
+      "ownerId": 5779132488932963920,
+      "primitiveId": "heading_vector",
+      "normalizedPrimitiveId": "heading_vector",
+      "primitiveType": "line",
+      "exposed": true
+    },
+    {
+      "id": 17751390963013031934,
+      "ownerKind": "template",
+      "ownerId": 5779132488932963920,
+      "primitiveId": "symbol",
+      "normalizedPrimitiveId": "symbol",
+      "primitiveType": "circle",
+      "exposed": true
+    },
+    {
+      "id": 17925980114684445270,
+      "ownerKind": "template",
+      "ownerId": 9293557278467776927,
+      "primitiveId": "blob",
+      "normalizedPrimitiveId": "blob",
+      "primitiveType": "rectangle",
+      "exposed": true
+    },
+    {
+      "id": 17516061646359752412,
+      "ownerKind": "template",
+      "ownerId": 1196788197399565862,
+      "primitiveId": "mark",
+      "normalizedPrimitiveId": "mark",
+      "primitiveType": "polyline",
+      "exposed": true
+    },
+    {
+      "id": 9766715085981793001,
+      "ownerKind": "template",
+      "ownerId": 3411828973233599826,
+      "primitiveId": "label",
+      "normalizedPrimitiveId": "label",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 17101508120100608856,
+      "ownerKind": "template",
+      "ownerId": 3411828973233599826,
+      "primitiveId": "ring",
+      "normalizedPrimitiveId": "ring",
+      "primitiveType": "circle",
+      "exposed": true
+    },
+    {
+      "id": 16749628649433333808,
+      "ownerKind": "template",
+      "ownerId": 41265742785065892,
+      "primitiveId": "track_altitude",
+      "normalizedPrimitiveId": "track_altitude",
       "primitiveType": "text",
       "exposed": true
     },
@@ -2346,12 +4035,66 @@
       "exposed": true
     },
     {
+      "id": 11619789182576362456,
+      "ownerKind": "template",
+      "ownerId": 17290680954904873293,
+      "primitiveId": "track_symbol",
+      "normalizedPrimitiveId": "track_symbol",
+      "primitiveType": "square",
+      "exposed": true
+    },
+    {
+      "id": 18434228652246197086,
+      "ownerKind": "template",
+      "ownerId": 17290680954904873293,
+      "primitiveId": "track_vector",
+      "normalizedPrimitiveId": "track_vector",
+      "primitiveType": "line",
+      "exposed": true
+    },
+    {
+      "id": 8634209925436113195,
+      "ownerKind": "template",
+      "ownerId": 2868582249138943841,
+      "primitiveId": "mode",
+      "normalizedPrimitiveId": "mode",
+      "primitiveType": "text",
+      "exposed": true
+    },
+    {
       "id": 11615703653661148188,
       "ownerKind": "template",
       "ownerId": 4980929863269460966,
       "primitiveId": "track_altitude",
       "normalizedPrimitiveId": "track_altitude",
       "primitiveType": "text",
+      "exposed": true
+    },
+    {
+      "id": 66675536459443121,
+      "ownerKind": "template",
+      "ownerId": 4980929863269460966,
+      "primitiveId": "track_symbol",
+      "normalizedPrimitiveId": "track_symbol",
+      "primitiveType": "square",
+      "exposed": true
+    },
+    {
+      "id": 11938233886973986981,
+      "ownerKind": "template",
+      "ownerId": 4980929863269460966,
+      "primitiveId": "track_vector",
+      "normalizedPrimitiveId": "track_vector",
+      "primitiveType": "line",
+      "exposed": true
+    },
+    {
+      "id": 16914305812832055,
+      "ownerKind": "template",
+      "ownerId": 14609474351681918445,
+      "primitiveId": "aspect_vector",
+      "normalizedPrimitiveId": "aspect_vector",
+      "primitiveType": "line",
       "exposed": true
     },
     {
@@ -2364,6 +4107,15 @@
       "exposed": true
     },
     {
+      "id": 1090760229370082295,
+      "ownerKind": "template",
+      "ownerId": 14609474351681918445,
+      "primitiveId": "track_symbol",
+      "normalizedPrimitiveId": "track_symbol",
+      "primitiveType": "square",
+      "exposed": true
+    },
+    {
       "id": 5075757522601661682,
       "ownerKind": "template",
       "ownerId": 18421232895075446592,
@@ -2371,13 +4123,76 @@
       "normalizedPrimitiveId": "track_altitude",
       "primitiveType": "text",
       "exposed": true
+    },
+    {
+      "id": 13090276671542902862,
+      "ownerKind": "template",
+      "ownerId": 18421232895075446592,
+      "primitiveId": "track_symbol",
+      "normalizedPrimitiveId": "track_symbol",
+      "primitiveType": "square",
+      "exposed": true
+    },
+    {
+      "id": 15751171472812665266,
+      "ownerKind": "template",
+      "ownerId": 18421232895075446592,
+      "primitiveId": "track_vector",
+      "normalizedPrimitiveId": "track_vector",
+      "primitiveType": "line",
+      "exposed": true
     }
   ],
   "templates": [
     {
+      "id": 11651037039707459805,
+      "templateId": "datalink_friendly",
+      "normalizedTemplateId": "datalink_friendly"
+    },
+    {
+      "id": 10829059935722589340,
+      "templateId": "datalink_hostile",
+      "normalizedTemplateId": "datalink_hostile"
+    },
+    {
+      "id": 5032494426736908469,
+      "templateId": "datalink_unknown",
+      "normalizedTemplateId": "datalink_unknown"
+    },
+    {
+      "id": 5779132488932963920,
+      "templateId": "datalink_wingman",
+      "normalizedTemplateId": "datalink_wingman"
+    },
+    {
+      "id": 9293557278467776927,
+      "templateId": "gm_return",
+      "normalizedTemplateId": "gm_return"
+    },
+    {
+      "id": 1196788197399565862,
+      "templateId": "gm_steerpoint",
+      "normalizedTemplateId": "gm_steerpoint"
+    },
+    {
+      "id": 3411828973233599826,
+      "templateId": "nav_threat_ring",
+      "normalizedTemplateId": "nav_threat_ring"
+    },
+    {
+      "id": 41265742785065892,
+      "templateId": "radar_acm_track",
+      "normalizedTemplateId": "radar_acm_track"
+    },
+    {
       "id": 17290680954904873293,
       "templateId": "radar_bugged_track",
       "normalizedTemplateId": "radar_bugged_track"
+    },
+    {
+      "id": 2868582249138943841,
+      "templateId": "radar_iff_reply",
+      "normalizedTemplateId": "radar_iff_reply"
     },
     {
       "id": 4980929863269460966,
@@ -2411,6 +4226,62 @@
       "durationMs": 300
     },
     {
+      "id": 5928919490305769876,
+      "pageId": 11294348417146376274,
+      "blinkType": "caution",
+      "normalizedBlinkType": "caution",
+      "durationMs": 700
+    },
+    {
+      "id": 14125810852892711103,
+      "pageId": 11294348417146376274,
+      "blinkType": "fast",
+      "normalizedBlinkType": "fast",
+      "durationMs": 300
+    },
+    {
+      "id": 2836864418206425976,
+      "pageId": 11594831321720840072,
+      "blinkType": "caution",
+      "normalizedBlinkType": "caution",
+      "durationMs": 700
+    },
+    {
+      "id": 7986119093446302397,
+      "pageId": 11594831321720840072,
+      "blinkType": "fast",
+      "normalizedBlinkType": "fast",
+      "durationMs": 300
+    },
+    {
+      "id": 17526332286643018957,
+      "pageId": 7982589308476226426,
+      "blinkType": "caution",
+      "normalizedBlinkType": "caution",
+      "durationMs": 700
+    },
+    {
+      "id": 14634585969937974841,
+      "pageId": 7982589308476226426,
+      "blinkType": "fast",
+      "normalizedBlinkType": "fast",
+      "durationMs": 300
+    },
+    {
+      "id": 11923895783802388710,
+      "pageId": 6773087851830719626,
+      "blinkType": "caution",
+      "normalizedBlinkType": "caution",
+      "durationMs": 700
+    },
+    {
+      "id": 3312475015655318126,
+      "pageId": 6773087851830719626,
+      "blinkType": "fast",
+      "normalizedBlinkType": "fast",
+      "durationMs": 300
+    },
+    {
       "id": 1059193891256534603,
       "pageId": 4521275237489847181,
       "blinkType": "caution",
@@ -2420,6 +4291,20 @@
     {
       "id": 12023542112829656971,
       "pageId": 4521275237489847181,
+      "blinkType": "fast",
+      "normalizedBlinkType": "fast",
+      "durationMs": 300
+    },
+    {
+      "id": 12183340556049898158,
+      "pageId": 11538029429305055341,
+      "blinkType": "caution",
+      "normalizedBlinkType": "caution",
+      "durationMs": 700
+    },
+    {
+      "id": 17737185187402750240,
+      "pageId": 11538029429305055341,
       "blinkType": "fast",
       "normalizedBlinkType": "fast",
       "durationMs": 300
@@ -2451,9 +4336,59 @@
       "blinkType": "fast",
       "normalizedBlinkType": "fast",
       "durationMs": 300
+    },
+    {
+      "id": 10254544918976717697,
+      "pageId": 9700928093789790025,
+      "blinkType": "caution",
+      "normalizedBlinkType": "caution",
+      "durationMs": 700
+    },
+    {
+      "id": 18357281862327953662,
+      "pageId": 9700928093789790025,
+      "blinkType": "fast",
+      "normalizedBlinkType": "fast",
+      "durationMs": 300
+    },
+    {
+      "id": 13448652735269916525,
+      "pageId": 5293395038313856071,
+      "blinkType": "caution",
+      "normalizedBlinkType": "caution",
+      "durationMs": 700
+    },
+    {
+      "id": 16385137816714530373,
+      "pageId": 5293395038313856071,
+      "blinkType": "fast",
+      "normalizedBlinkType": "fast",
+      "durationMs": 300
+    },
+    {
+      "id": 1876270941227561675,
+      "pageId": 8620769228891286854,
+      "blinkType": "caution",
+      "normalizedBlinkType": "caution",
+      "durationMs": 700
+    },
+    {
+      "id": 10184718881939227944,
+      "pageId": 8620769228891286854,
+      "blinkType": "fast",
+      "normalizedBlinkType": "fast",
+      "durationMs": 300
     }
   ],
   "strobes": [
+    {
+      "id": 1081982914247737096,
+      "pageId": 7982589308476226426,
+      "strobeName": "GmCursor",
+      "normalizedStrobeName": "gmcursor",
+      "reticleId": "gm_cursor",
+      "defaultActive": true
+    },
     {
       "id": 526981107035575048,
       "pageId": 9637022363458486384,

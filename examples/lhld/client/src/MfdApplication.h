@@ -22,6 +22,7 @@
 #include "Dx11TextureUploader.h"
 #include "LhldUi.h"
 #include "MfdController.h"
+#include "MfdFormatManager.h"
 #include "MfdInputSource.h"
 #include "MfdRadarControls.h"
 #include "OffscreenMfdView.h"
@@ -81,9 +82,17 @@ private:
     bool LoadConfig(MfdConfig& config, std::string& error) const;
     bool Connect(const MfdConfig& config, std::string& error);
 
-    void SelectPage(MfdPage page);
+    void SelectFormat(MfdFormat format) noexcept;
+    void ReadInputSource();
+    void UpdateDisplayedPage();
     void HandleKeyboardShortcuts();
     void HandleOsbPress(int osbOneBased);
+    void HandleAirCombatToggle() noexcept;
+    void HandleRadarOsb(int osbOneBased);
+    void HandleStoresOsb(int osbOneBased) noexcept;
+    void HandleHsdOsb(int osbOneBased) noexcept;
+    void HandleAirGroundOsb(int osbOneBased) noexcept;
+    void SelectMissileStation(int firstStation, int secondStation) noexcept;
     void StepSmsStation() noexcept;
     void StepAgStation() noexcept;
     void StepNavSteerpoint() noexcept;
@@ -100,7 +109,9 @@ private:
     void ReleaseSelectedAgStore();
     void UpdateAgReleaseTimer(float deltaSeconds) noexcept;
     void JettisonStores();
+    void JettisonSelectedStation();
     void ApplyControlsToInputSource() noexcept;
+    static AvionicsControls DemoAvionicsControls() noexcept;
     void SelectRadarSearchSubmode(RadarSubmode submode) noexcept;
     void CycleRadarAzimuthScan() noexcept;
     void CycleRadarBarScan() noexcept;
@@ -118,6 +129,10 @@ private:
     void DrawControlPanel();
     void DrawMasterModeControls();
     void DrawRadarControls();
+    void DrawRadarEmissionControls();
+    void DrawGroundMapControls();
+    void DrawTargetingPodControls();
+    void DrawWeaponVideoControls();
     void DrawStoresControls();
     void DrawAirGroundControls();
     void DrawNavigationControls();
@@ -153,6 +168,14 @@ private:
     float waypointDraftBearingDeg_ = 135.0f;
     /** @brief Draft waypoint range used by the panel waypoint-creation controls. */
     float waypointDraftRangeNm_ = 36.0f;
+    /** @brief Operator controls of the FCR overlay and added pages. */
+    AvionicsControls avionicsControls_ = DemoAvionicsControls();
+    /** @brief Air-combat selection already applied to the radar designation. */
+    bool airCombatActive_ = false;
+    /** @brief Formats assigned to this MFD and state of the format menu. */
+    MfdFormatManager formatManager_ {};
+    /** @brief Master mode whose formats are displayed. */
+    MasterMode displayedMasterMode_ = MasterMode::AirToAir;
     /** @brief Page currently owning the bezel and shown offscreen. */
     MfdPage activePage_ = MfdPage::Radar;
 

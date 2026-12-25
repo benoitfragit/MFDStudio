@@ -1,0 +1,21 @@
+{
+  "name": "Tgp",
+  "title": "TGP",
+  "bg": "#000000FF",
+  "titleDisplay": {"visible": false},
+  "blinkTypes": [{"name": "fast", "durationMs": 300}, {"name": "caution", "durationMs": 700}],
+  "defaultBlink": "fast",
+  "layers": [{"id": "symbology"}, {"id": "overlay"}],
+  "staticReticles": [
+    {"id": "tgp_crosshair", "layerId": "symbology", "template": "tgp_crosshair", "stroke": "#FFFFFFFF"},
+    {"id": "tgp_narrow_field", "layerId": "symbology", "template": "mfd_fov_brackets", "stroke": "#FFFFFFFF"},
+    {"id": "tgp_track_box", "layerId": "symbology", "template": "tgp_track_box", "stroke": "#FFFFFFFF", "show": false},
+    {"id": "tgp_line_of_sight", "layerId": "symbology", "template": "tgp_line_of_sight", "stroke": "#FFFFFFFF"},
+    {"id": "tgp_data", "layerId": "overlay", "template": "tgp_data", "stroke": "#FFFFFFFF"},
+    {"id": "tgp_laser", "layerId": "overlay", "template": "tgp_laser", "stroke": "#FFFFFFFF", "show": false},
+    {"id": "osb_legends", "layerId": "overlay", "template": "osb_legends_tpl", "stroke": "#FFE800FF"},
+    {"id": "osb_highlight", "layerId": "overlay", "template": "osb_highlight_tpl", "position": [-0.3, -0.895]},
+    {"id": "soi_border", "layerId": "overlay", "template": "mfd_soi_border", "stroke": "#FFFFFFFF", "show": false},
+    {"id": "not_soi", "layerId": "overlay", "template": "mfd_message", "position": [0, -0.2], "stroke": "#A8A8A8FF", "show": false, "text": "NOT SOI"}
+  ]
+}

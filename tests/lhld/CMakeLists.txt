@@ -7,7 +7,13 @@ include(GoogleTest)
 # or Direct3D dependency, so this regression target builds and runs on every
 # platform even though the interactive client is Win32-only.
 add_executable(lhld_client_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/LhldAvionicsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/LhldProjectionTests.cpp
+    ${MFD_ROOT_DIR}/examples/lhld/client/src/MfdAvionicsControls.cpp
+    ${MFD_ROOT_DIR}/examples/lhld/client/src/MfdAvionicsProjection.cpp
+    ${MFD_ROOT_DIR}/examples/lhld/client/src/MfdAvionicsSimulation.cpp
+    ${MFD_ROOT_DIR}/examples/lhld/client/src/MfdFormatManager.cpp
+    ${MFD_ROOT_DIR}/examples/lhld/client/src/MfdLegends.cpp
     ${MFD_ROOT_DIR}/examples/lhld/client/src/MfdProjection.cpp
     ${MFD_ROOT_DIR}/examples/lhld/client/src/MfdRadarControls.cpp
     ${MFD_ROOT_DIR}/examples/lhld/client/src/MfdRadarGeometry.cpp

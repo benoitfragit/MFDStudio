@@ -1,0 +1,8 @@
+{
+  "id": "nav_rings_centered",
+  "lineWidth": 0.0035,
+  "elements": [
+    {"id": "inner", "type": "circle", "at": [0, 0], "radius": 0.36, "filled": false},
+    {"id": "outer", "type": "circle", "at": [0, 0], "radius": 0.72, "filled": false}
+  ]
+}

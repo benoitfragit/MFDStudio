@@ -46,6 +46,15 @@ set(MFD_LHLD_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Dx11TextureUploader.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdApplication.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdController.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdAvionicsControls.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdAvionicsProjection.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdAvionicsSimulation.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdDatalinkSymbols.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdFcrOverlay.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdFormatManager.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdLegends.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdPageChrome.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdSensorPages.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdProjection.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdRadarControls.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdRadarGeometry.cpp
@@ -60,6 +69,15 @@ set(MFD_LHLD_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Dx11TextureUploader.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdApplication.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdController.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdAvionicsControls.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdAvionicsProjection.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdAvionicsSimulation.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdDatalinkSymbols.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdFcrOverlay.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdFormatManager.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdLegends.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdPageChrome.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdSensorPages.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdInputSource.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdProjection.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MfdRadarControls.h

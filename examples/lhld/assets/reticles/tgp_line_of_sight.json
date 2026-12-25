@@ -1,0 +1,7 @@
+{
+  "id": "tgp_line_of_sight",
+  "lineWidth": 0.003,
+  "elements": [
+    {"id": "cue", "type": "rectangle", "width": 0.03, "height": 0.03, "filled": true, "fill": "#FFFFFFFF"}
+  ]
+}

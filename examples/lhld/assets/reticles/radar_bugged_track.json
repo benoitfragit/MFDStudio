@@ -2,9 +2,9 @@
   "id": "radar_bugged_track",
   "lineWidth": 0.0055,
   "elements": [
-    { "id": "track_symbol", "type": "square", "size": 0.054, "filled": true },
-    { "id": "bug_ring", "type": "circle", "reticleRotationSensitive": false, "radius": 0.082, "filled": false },
-    { "id": "track_vector", "type": "line", "reticleScaleSensitive": false, "start": [0.0, 0.082], "end": [0.0, 0.175] },
-    { "id": "track_altitude", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0.0, -0.130], "size": 0.076, "align": "center", "text": "20", "letterSpacing": 0.003 }
+    {"id": "track_symbol", "type": "square", "size": 0.054, "filled": true, "exposed": true},
+    {"id": "bug_ring", "type": "circle", "reticleRotationSensitive": false, "radius": 0.082, "filled": false},
+    {"id": "track_vector", "type": "line", "reticleScaleSensitive": false, "start": [0.0, 0.082], "end": [0.0, 0.175], "exposed": true},
+    {"id": "track_altitude", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0.0, -0.13], "size": 0.076, "align": "center", "text": "20", "letterSpacing": 0.003}
   ]
 }

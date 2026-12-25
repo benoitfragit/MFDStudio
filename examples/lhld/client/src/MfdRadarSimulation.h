@@ -17,6 +17,7 @@
  * this source resolves mode constraints and publishes effective radar state.
  */
 
+#include "MfdAvionicsSimulation.h"
 #include "MfdInputSource.h"
 
 namespace lhld
@@ -60,6 +61,12 @@ public:
     void SetNavState(const NavState& nav) noexcept override;
 
     /**
+     * @brief Applies FCR overlay, ground-map, pod and weapon-video controls.
+     * @param controls Panel-owned controls.
+     */
+    void ApplyAvionicsControls(const AvionicsControls& controls) noexcept override;
+
+    /**
      * @brief Advances the airspace and sweep by one bounded deterministic step.
      * @param deltaSeconds Wall-clock delta; non-finite or negative values are
      * discarded and large values are clamped.
@@ -100,6 +107,14 @@ private:
      */
     void RefreshPublishedTracks() noexcept;
 
+    /**
+     * @brief Designates the nearest track inside the air-combat scan.
+     * @note Runs only while an air-combat mode is selected without a designated track.
+     */
+    void AcquireAirCombatTrack() noexcept;
+
+    /** @brief Producer of datalink, threat, ground-map, pod and weapon data. */
+    MfdAvionicsSimulation avionics_ {};
     /** @brief Semantic sample produced for the projection and controller. */
     MfdInputSample inputs_ {};
     /** @brief Nose-relative airspace tracks integrated each step. */

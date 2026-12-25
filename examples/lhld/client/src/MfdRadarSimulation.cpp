@@ -30,6 +30,8 @@ constexpr float kOwnshipTurnRateDegPerSecond = 0.18f;
 constexpr float kSecondsPerQualityCycle = 18.0f;
 constexpr float kExtrapolationStartSeconds = 14.0f;
 constexpr float kMaximumElevationDeg = 60.0f;
+// The demo airspace is distant, so air-combat acquisition reaches farther than on the aircraft.
+constexpr float kAirCombatRangeNm = 30.0f;
 
 float Finite(const float value, const float fallback) noexcept
 {
@@ -88,6 +90,31 @@ RadarTrackState PublishedTrackState(const RadarSettings& radar, const bool desig
     return radar.submode == RadarSubmode::Tws
         ? RadarTrackState::Trackfile
         : RadarTrackState::Search;
+}
+
+float AirCombatScanHalfWidthDeg(const AcmSubmode submode) noexcept
+{
+    switch (submode)
+    {
+    case AcmSubmode::Hud:
+        return 15.0f;
+    case AcmSubmode::Vertical:
+        return 5.0f;
+    case AcmSubmode::Boresight:
+        return 2.0f;
+    case AcmSubmode::Slewable:
+        return 30.0f;
+    }
+    return 15.0f;
+}
+
+bool IsInsideAirCombatScan(const float rightNm, const float forwardNm, const MfdInputSample& inputs) noexcept
+{
+    const AcmSubmode submode = inputs.avionics.controls.acmSubmode;
+    const float centerDeg =
+        submode == AcmSubmode::Slewable ? RadarCursorSensorPoint(inputs.radar).azimuthDeg : 0.0f;
+    const float azimuthDeg = std::atan2(rightNm, forwardNm) * kRadToDeg;
+    return std::fabs(azimuthDeg - centerDeg) <= AirCombatScanHalfWidthDeg(submode);
 }
 
 // Deterministic scripted airspace: eight tracks with coherent closing/crossing
@@ -165,7 +192,9 @@ void MfdRadarSimulation::Reset() noexcept
     sweepFraction_ = 0.0f;
     sweepDirection_ = 1.0f;
     elapsedSeconds_ = 0.0f;
+    avionics_.Reset();
     RefreshPublishedTracks();
+    avionics_.Publish(inputs_);
 }
 
 void MfdRadarSimulation::ApplyRadarControls(const RadarSettings& controls) noexcept
@@ -202,6 +231,13 @@ void MfdRadarSimulation::ApplyRadarControls(const RadarSettings& controls) noexc
     }
     inputs_.radar.antennaAzimuthDeg = preservedAntennaAzimuth;
     RefreshPublishedTracks();
+    avionics_.Publish(inputs_);
+}
+
+void MfdRadarSimulation::ApplyAvionicsControls(const AvionicsControls& controls) noexcept
+{
+    avionics_.ApplyControls(controls);
+    avionics_.Publish(inputs_);
 }
 
 void MfdRadarSimulation::SetMasterMode(const MasterMode mode) noexcept
@@ -282,7 +318,35 @@ void MfdRadarSimulation::Step(const float deltaSeconds) noexcept
     inputs_.radar.antennaAzimuthDeg =
         inputs_.radar.scanCenterAzimuthDeg + sweepFraction_ * halfScanDeg;
 
+    AcquireAirCombatTrack();
     RefreshPublishedTracks();
+    avionics_.Step(dt);
+    avionics_.Publish(inputs_);
+}
+
+void MfdRadarSimulation::AcquireAirCombatTrack() noexcept
+{
+    if (!inputs_.avionics.controls.acmSelected || inputs_.radar.buggedTrack >= 0 ||
+        inputs_.radar.operatingState != RadarOperatingState::Operating)
+    {
+        return;
+    }
+
+    float nearestNm = kAirCombatRangeNm;
+    for (std::size_t index = 0; index < kMaxRadarTracks; ++index)
+    {
+        const SimTrack& track = airspace_[index];
+        if (!track.alive || !IsInsideAirCombatScan(track.rightNm, track.forwardNm, inputs_))
+        {
+            continue;
+        }
+        const float rangeNm = std::hypot(track.rightNm, track.forwardNm);
+        if (rangeNm < nearestNm)
+        {
+            nearestNm = rangeNm;
+            inputs_.radar.buggedTrack = static_cast<int>(index);
+        }
+    }
 }
 
 void MfdRadarSimulation::RefreshPublishedTracks() noexcept
@@ -343,6 +407,7 @@ void MfdRadarSimulation::RefreshPublishedTracks() noexcept
         const bool radarOperating = inputs_.radar.operatingState == RadarOperatingState::Operating;
         const bool displayed = IsInsideDisplayedFieldOfView(radarTrack, inputs_.radar);
         const bool searchTrackAllowed = inputs_.radar.submode != RadarSubmode::Stt &&
+            !inputs_.avionics.controls.acmSelected &&
             IsInsideSearchVolume(radarTrack, inputs_.radar);
         radarTrack.active = radarOperating && displayed && (designated || searchTrackAllowed);
         radarTrack.state = PublishedTrackState(inputs_.radar, designated);

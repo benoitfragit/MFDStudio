@@ -63,6 +63,14 @@ public:
     virtual void SetNavState(const NavState& nav) noexcept = 0;
 
     /**
+     * @brief Applies the controls of the FCR overlay and of the added pages.
+     * @param controls Panel-owned controls.
+     * @note The default implementation ignores them, so a source written before
+     * these pages existed still compiles and keeps its presentation.
+     */
+    virtual void ApplyAvionicsControls(const AvionicsControls& controls) noexcept;
+
+    /**
      * @brief Advances the source by one frame.
      * @param deltaSeconds Host frame delta in seconds.
      */
@@ -73,4 +81,8 @@ public:
      */
     virtual const MfdInputSample& Inputs() const noexcept = 0;
 };
+
+inline void MfdInputSource::ApplyAvionicsControls(const AvionicsControls&) noexcept
+{
+}
 } // namespace lhld

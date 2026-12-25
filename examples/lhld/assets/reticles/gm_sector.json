@@ -1,0 +1,14 @@
+{
+  "id": "gm_sector",
+  "lineWidth": 0.004,
+  "elements": [
+    {"id": "left_edge", "type": "line", "start": [0, -0.75], "end": [-0.76, -0.3112]},
+    {"id": "right_edge", "type": "line", "start": [0, -0.75], "end": [0.76, -0.3112]},
+    {"id": "left_limit", "type": "line", "start": [-0.76, -0.3112], "end": [-0.76, 0.4966]},
+    {"id": "right_limit", "type": "line", "start": [0.76, -0.3112], "end": [0.76, 0.4966]},
+    {"id": "range_arc_1", "type": "arc", "at": [0, -0.75], "radius": 0.365, "startAngleDegrees": 30, "endAngleDegrees": 150, "segments": 48},
+    {"id": "range_arc_2", "type": "arc", "at": [0, -0.75], "radius": 0.73, "startAngleDegrees": 30, "endAngleDegrees": 150, "segments": 48},
+    {"id": "range_arc_3", "type": "arc", "at": [0, -0.75], "radius": 1.095, "startAngleDegrees": 46.0473, "endAngleDegrees": 133.9527, "segments": 48},
+    {"id": "range_arc_4", "type": "arc", "at": [0, -0.75], "radius": 1.46, "startAngleDegrees": 58.631, "endAngleDegrees": 121.369, "segments": 48}
+  ]
+}
