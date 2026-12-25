@@ -5,6 +5,7 @@
  */
 #include "hud_showcase/ShowcaseScenes.h"
 
+#include <chrono>
 #include <limits>
 #include <set>
 #include <string>
@@ -67,5 +68,35 @@ TEST(HudShowcaseTests, AdvanceIsDeterministicAndRejectsNonFiniteDurations)
 
     hud_showcase::AdvanceSimulationTo(first, controls, std::numeric_limits<float>::quiet_NaN());
     EXPECT_FLOAT_EQ(first.Inputs().aircraft.elapsedSeconds, 0.0f);
+}
+
+TEST(HudShowcaseTests, LongPausesAreDroppedInsteadOfReplayed)
+{
+    using std::chrono::milliseconds;
+    const std::chrono::steady_clock::time_point previous {std::chrono::seconds(100)};
+    const milliseconds tick {20};
+    EXPECT_EQ(hud_showcase::NextTickDeadline(previous, previous + milliseconds(5), tick), previous + tick);
+    // A short delay is caught up; a suspended process is not.
+    EXPECT_EQ(hud_showcase::NextTickDeadline(previous, previous + milliseconds(100), tick), previous + tick);
+    const auto resumed = previous + std::chrono::seconds(5);
+    EXPECT_EQ(hud_showcase::NextTickDeadline(previous, resumed, tick), resumed);
+}
+
+TEST(HudShowcaseTests, SimulationPublishesTheSteerpointLineOfSight)
+{
+    hud_main::HudSimulation simulation;
+    const hud::NavigationInputSample initial = simulation.Inputs().navigation;
+    ASSERT_TRUE(initial.steerpointValid);
+    // The scripted steerpoint lies ahead, to the right and below the aircraft.
+    EXPECT_GT(initial.steerpointAzimuthRad, 0.0f);
+    EXPECT_LT(initial.steerpointElevationRad, 0.0f);
+    EXPECT_GT(initial.timeToSteerpointSeconds, 0.0f);
+
+    hud_showcase::AdvanceSimulationTo(simulation, hud_main::SimulationControls {}, 5.0f);
+    EXPECT_LT(simulation.Inputs().navigation.steerpointRangeMeters, initial.steerpointRangeMeters - 500.0f);
+
+    // Once the steerpoint is behind, no time to go is published.
+    hud_showcase::AdvanceSimulationTo(simulation, hud_main::SimulationControls {}, 200.0f);
+    EXPECT_LT(simulation.Inputs().navigation.timeToSteerpointSeconds, 0.0f);
 }
 } // namespace

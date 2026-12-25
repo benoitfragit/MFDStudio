@@ -119,4 +119,14 @@ void AdvanceSimulationTo(hud_main::HudSimulation& simulation,
         simulation.Step();
     }
 }
+
+std::chrono::steady_clock::time_point NextTickDeadline(
+    const std::chrono::steady_clock::time_point previousDeadline,
+    const std::chrono::steady_clock::time_point now,
+    const std::chrono::steady_clock::duration tickDuration) noexcept
+{
+    const std::chrono::steady_clock::time_point deadline = previousDeadline + tickDuration;
+    const auto maximumLag = tickDuration * static_cast<int>(hud_main::kMaximumSimulationTicksPerFrame);
+    return now - deadline > maximumLag ? now : deadline;
+}
 } // namespace hud_showcase

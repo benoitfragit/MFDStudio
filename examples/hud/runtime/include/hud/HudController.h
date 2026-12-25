@@ -47,8 +47,7 @@ public:
      *
      * @note Do not pass raw panel/HOTAS commands here. Convert them first into
      * `HudInputSample::weapon` fields such as `masterMode`, `weaponMode`,
-     * `gunMode`, `selectedWeaponLabel`, `selectedWeaponMnemonic`,
-     * `selectedWeaponQuantity`, `launchZone` and
+     * `gunMode`, `selectedWeaponLabel`, `selectedWeaponQuantity`, `launchZone` and
      * `selectedMissileTimeOfFlightSeconds`.
      */
     void Populate(hud_ui::HudUi& ui, const HudInputSample& input) const;

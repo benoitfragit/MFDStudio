@@ -31,6 +31,8 @@ constexpr float kVerticalScaleTickSpacingHudUnits = 0.045f;
 constexpr float kHeadingScaleTickSpacingHudUnits = 0.1f;
 /** Horizontal anchor of the speed-scale labels; the altitude scale mirrors it. */
 constexpr float kVerticalScaleLabelX = 0.615f;
+/** Highest altitude shown, on the ten-foot grid of the boxed readout. */
+constexpr float kMaximumDisplayedAltitudeFeet = 99990.0f;
 /** Vertical anchor of the heading-scale labels. */
 constexpr float kHeadingScaleLabelY = -0.545f;
 } // namespace detail

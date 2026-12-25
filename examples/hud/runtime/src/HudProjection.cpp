@@ -63,7 +63,9 @@ constexpr float kPitchToHudUnits =
 // Pitch beyond which the true horizon leaves the visible aperture and ghosts to
 // the edge. Derived from the pitch ladder scale so it tracks the HUD field of
 // view instead of being a magic HUD-unit constant.
-constexpr float kGhostHorizonLimitDeg = 8.7f;
+// The ghost horizon also has to clear the boxed heading at the lower edge.
+constexpr float kGhostHorizonLimitDeg = 9.45f;
+constexpr float kLandingPitchLineLimitHudUnits = 0.95f;
 constexpr float kHudHorizonLimit = kGhostHorizonLimitDeg * kPitchToHudUnits;
 constexpr float kDlzBottomY = -0.245f;
 constexpr float kDlzHeight = 0.49f;
@@ -84,7 +86,9 @@ constexpr float kMaximumFunnelHalfWidthHudUnits = 0.40f;
 constexpr float kFunnelApertureMarginHudUnits = 0.02f;
 constexpr float kFpmHorizontalLimitHudUnits = 0.54f;
 constexpr float kFpmVerticalLimitHudUnits = 0.52f;
-constexpr float kEnergyCueOffsetXHudUnits = -0.20f;
+// One scale for the bars and the steering cue, so equal deviations coincide.
+constexpr float kIlsHudUnitsPerDot = 0.075f;
+constexpr float kEnergyCueOffsetXHudUnits = -0.155f;
 // The steerpoint diamond stays between the speed and altitude scales.
 constexpr float kSteerpointHorizontalLimitHudUnits = 0.48f;
 constexpr float kSteerpointVerticalLimitHudUnits = 0.90f;
@@ -98,12 +102,11 @@ constexpr float kHeadingScaleTickDegrees = 5.0f;
 constexpr int kVerticalScaleTicksPerMark = 5;
 constexpr int kHeadingScaleTicksPerMark = 2;
 constexpr float kVerticalScaleHalfSpanHudUnits = 0.36f;
-constexpr float kHeadingScaleHalfSpanHudUnits = 0.30f;
+constexpr float kHeadingScaleHalfSpanHudUnits = 0.34f;
 // Half extents reserved for the boxed current value; labels hide inside them.
 constexpr float kVerticalScaleBoxHalfExtentHudUnits = 0.085f;
-constexpr float kHeadingScaleBoxHalfExtentHudUnits = 0.13f;
+constexpr float kHeadingScaleBoxHalfExtentHudUnits = 0.12f;
 constexpr float kMaximumDisplayedSpeedKts = 9999.0f;
-constexpr float kMaximumDisplayedAltitudeFeet = 99999.0f;
 
 // --- Standard atmosphere, used only to turn Mach into calibrated airspeed ----
 constexpr float kSeaLevelMachKnots = kSeaLevelMachMetersPerSecond * kMetersPerSecondToKnots;
@@ -648,7 +651,7 @@ HudMovingScale BuildSpeedScale(const float speedKts) noexcept
 HudMovingScale BuildAltitudeScale(const float altitudeFeet, const bool fineScale) noexcept
 {
     HudMovingScale scale = BuildMovingScale(
-        Clamp(altitudeFeet, 0.0f, kMaximumDisplayedAltitudeFeet),
+        Clamp(altitudeFeet, 0.0f, detail::kMaximumDisplayedAltitudeFeet),
         MovingScaleGeometry {
             fineScale ? kFineAltitudeScaleTickFeet : kCoarseAltitudeScaleTickFeet,
             detail::kVerticalScaleTickSpacingHudUnits,
@@ -715,7 +718,9 @@ HudAttitudeFrame ResolveHudAttitude(const AircraftInputSample& aircraftInput) no
 
     const float horizonRawY = -displayPitch * kPitchToHudUnits;
     const float horizonY = Clamp(horizonRawY, -kHudHorizonLimit, kHudHorizonLimit);
-    const float rollRotationDegrees = -displayRoll;
+    // Page rotations are counterclockwise. In a right bank the earth appears to
+    // turn counterclockwise, so its symbols rotate by the roll angle itself.
+    const float rollRotationDegrees = displayRoll;
     frame.displayPitchDegrees = displayPitch;
     frame.displayRollDegrees = displayRoll;
     frame.ladderPosition = RotateHudVector(HudVec2 {0.0f, horizonRawY}, rollRotationDegrees);
@@ -749,7 +754,7 @@ HudAttitudeFrame ResolveHudAttitude(const AircraftInputSample& aircraftInput) no
             std::fabs(fpmRawPosition.y) > kFpmVerticalLimitHudUnits;
     }
     frame.bankAngleIndicatorPosition = frame.fpmPosition;
-    frame.bankAngleIndicatorRotationDegrees = -displayRoll;
+    frame.bankAngleIndicatorRotationDegrees = rollRotationDegrees;
     frame.zenithVisible = displayPitch > 68.0f;
     frame.zenithPosition = RotateHudVector(HudVec2 {0.0f, 0.48f}, rollRotationDegrees);
     frame.nadirVisible = displayPitch < -68.0f;
@@ -891,7 +896,8 @@ HudWeaponFrame BuildWeaponFrame(const HudInputSample& input) noexcept
         SanitizedNonNegative(input.weapon.selectedMissileTimeOfFlightSeconds);
 
     frame.missileInFlight = input.weapon.missileInFlight;
-    frame.activeMissileTimeRemainingSeconds = input.weapon.activeMissileTimeRemainingSeconds;
+    frame.activeMissileTimeRemainingSeconds =
+        SanitizedNonNegative(input.weapon.activeMissileTimeRemainingSeconds);
     frame.activeMissilePhase = input.weapon.activeMissilePhase;
 
     if (input.weapon.selectedWeaponQuantity <= 0)
@@ -1050,11 +1056,13 @@ HudApproachFrame BuildApproachFrame(const HudInputSample& input, const HudAttitu
     frame.landingVisible = IsLandingPresentation(input);
     frame.forceCalibratedAirspeed = input.approach.landingGearDown;
     frame.fineAltitudeScale = frame.landingVisible;
-    frame.minusTwoPointFivePitchLineVisible = frame.landingVisible;
     const float minusTwoPointFiveOffsetY =
         (-2.5f - attitude.displayPitchDegrees) * kPitchToHudUnits;
+    // A clamped pitch line would show a false angle: it leaves the glass instead.
+    frame.minusTwoPointFivePitchLineVisible =
+        frame.landingVisible && std::fabs(minusTwoPointFiveOffsetY) <= kLandingPitchLineLimitHudUnits;
     frame.minusTwoPointFivePitchLinePosition =
-        RotateHudVector(HudVec2 {0.0f, Clamp(minusTwoPointFiveOffsetY, -0.52f, 0.52f)}, -attitude.displayRollDegrees);
+        RotateHudVector(HudVec2 {0.0f, minusTwoPointFiveOffsetY}, attitude.ladderRotationDegrees);
     frame.declutterActive =
         frame.landingVisible &&
         input.approach.landingDeclutterActive &&
@@ -1084,17 +1092,17 @@ HudIlsFrame BuildIlsFrame(const HudInputSample& input,
     const HudVec2 barsReference =
         input.approach.flightPathMarkerAvailable ? attitude.fpmPosition : HudVec2 {};
     frame.localizerBarPosition =
-        HudVec2 {barsReference.x + frame.localizerDeviationDots * 0.075f, barsReference.y};
+        HudVec2 {barsReference.x + frame.localizerDeviationDots * kIlsHudUnitsPerDot, barsReference.y};
     frame.glideslopeBarPosition =
-        HudVec2 {barsReference.x, barsReference.y + frame.glideslopeDeviationDots * 0.075f};
+        HudVec2 {barsReference.x, barsReference.y + frame.glideslopeDeviationDots * kIlsHudUnitsPerDot};
     frame.commandSteeringVisible =
         ilsAvailable &&
         input.ils.commandSteeringActive &&
         !approach.declutterActive &&
         input.approach.flightPathMarkerAvailable;
     frame.commandSteeringPosition = HudVec2 {
-        barsReference.x + Clamp(frame.localizerDeviationDots * 0.065f, -0.22f, 0.22f),
-        barsReference.y + Clamp(frame.glideslopeDeviationDots * 0.065f, -0.22f, 0.22f)};
+        barsReference.x + Clamp(frame.localizerDeviationDots * kIlsHudUnitsPerDot, -0.22f, 0.22f),
+        barsReference.y + Clamp(frame.glideslopeDeviationDots * kIlsHudUnitsPerDot, -0.22f, 0.22f)};
     frame.wSteeringVisible =
         ilsAvailable &&
         !approach.declutterActive &&

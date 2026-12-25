@@ -21,6 +21,8 @@ page-specific controls without mixing host layout with MFD projection.
 
 ![Live HUD symbology](./images/hud/hud-display.png)
 
+![HUD in a climbing right turn](./images/hud/hud-turn.gif)
+
 The dedicated runtime window renders conformal flight and targeting cues from
 semantic input published by `hud_runtime`.
 

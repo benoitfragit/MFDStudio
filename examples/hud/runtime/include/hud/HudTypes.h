@@ -215,8 +215,6 @@ struct AircraftState
     float speedKts = 430.0f;
     /** Mach number. */
     float mach = 0.65f;
-    /** Calibrated airspeed in knots, derived from Mach and altitude in the standard atmosphere. */
-    float calibratedAirspeedKts = 0.0f;
     /** Barometric altitude in feet. */
     float altitudeFeet = 15000.0f;
     /** Radar altitude in feet. */
@@ -231,6 +229,8 @@ struct AircraftState
     float energyRate = 0.0f;
     /** True when afterburner is active. */
     bool afterburnerActive = false;
+    /** Calibrated airspeed in knots, derived from Mach and altitude in the standard atmosphere. */
+    float calibratedAirspeedKts = 0.0f;
 };
 
 /**
@@ -321,7 +321,7 @@ struct WeaponInputSample
     bool simulateMode = false;
     /** HUD inventory label of the selected weapon, e.g. an airframe-specific missile name. */
     std::string selectedWeaponLabel {};
-    /** Short HUD status mnemonic of the selected weapon family. */
+    /** Short mnemonic of the selected weapon family; kept for integrations, not displayed by the authored page. */
     std::string selectedWeaponMnemonic {};
     /** Remaining quantity of the selected weapon. `<= 0` hides the DLZ range cue. */
     int selectedWeaponQuantity = 0;
@@ -539,7 +539,7 @@ struct HudAttitudeFrame
     bool inverted = false;
     /** Pitch-ladder HUD position. */
     HudVec2 ladderPosition {};
-    /** Pitch-ladder rotation in degrees. */
+    /** Pitch-ladder rotation in degrees, counterclockwise on the page: equal to the displayed roll. */
     float ladderRotationDegrees = 0.0f;
     /** True-horizon HUD position after visible-aperture clamping. */
     HudVec2 trueHorizonPosition {};
@@ -592,7 +592,7 @@ struct HudAirDataFrame
     HudVec2 energyChevronDownPosition {};
     /** True when landing gear/mode forces calibrated airspeed presentation. */
     bool forceCalibratedAirspeed = false;
-    /** True when low-altitude tape spacing should be used. */
+    /** True when the altitude scale uses fine spacing: landing, or radar altitude below 1500 ft. */
     bool fineAltitudeScale = false;
     /** Calibrated-airspeed scale in knots. */
     HudMovingScale speedScale {};
@@ -641,12 +641,6 @@ struct HudWeaponFrame
     HudVec2 attackSteeringCuePosition {};
     /** Sanitized dynamic launch zone values for the selected weapon. */
     LaunchZone launchZone {};
-    /** Vertical HUD position of the `rmax2Nm` mark on the DLZ line. */
-    float launchZoneRmax2Y = 0.0f;
-    /** Vertical HUD position of the `rmin2Nm` mark on the DLZ line. */
-    float launchZoneRmin2Y = 0.0f;
-    /** Vertical HUD position of the `rmin1Nm` mark on the DLZ line. */
-    float launchZoneRmin1Y = 0.0f;
     /** Selected weapon time of flight in seconds, sanitized from the input sample. */
     float selectedMissileTimeOfFlightSeconds = 0.0f;
     /** True when a launched missile status should be displayed. */
@@ -655,6 +649,12 @@ struct HudWeaponFrame
     float activeMissileTimeRemainingSeconds = 0.0f;
     /** Display phase for the newest launched missile. */
     MissileFlightPhase activeMissilePhase = MissileFlightPhase::Impact;
+    /** Vertical HUD position of the `rmax2Nm` mark on the DLZ line. */
+    float launchZoneRmax2Y = 0.0f;
+    /** Vertical HUD position of the `rmin2Nm` mark on the DLZ line. */
+    float launchZoneRmin2Y = 0.0f;
+    /** Vertical HUD position of the `rmin1Nm` mark on the DLZ line. */
+    float launchZoneRmin1Y = 0.0f;
 };
 
 /**
@@ -776,9 +776,9 @@ struct HudApproachFrame
     bool landingVisible = false;
     /** True when calibrated airspeed presentation is forced. */
     bool forceCalibratedAirspeed = false;
-    /** True when altitude tape should use fine low-altitude spacing. */
+    /** True when landing requires fine altitude spacing; `HudAirDataFrame::fineAltitudeScale` drives the scale. */
     bool fineAltitudeScale = false;
-    /** True when the -2.5 degree pitch line should be shown. */
+    /** True when the -2.5 degree pitch line should be shown and lies on the glass. */
     bool minusTwoPointFivePitchLineVisible = false;
     /** -2.5 degree pitch line HUD position. */
     HudVec2 minusTwoPointFivePitchLinePosition {};

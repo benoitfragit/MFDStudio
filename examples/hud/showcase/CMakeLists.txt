@@ -40,3 +40,14 @@ if(WIN32)
             "${MFD_ROOT_DIR}/cmake/CopyRuntimeDependencies.cmake"
         VERBATIM)
 endif()
+
+if(MFD_BUILD_TESTS)
+    mfd_add_runtime_layout_smoke_test(
+        hud_showcase
+        VERIFY_ASSETS
+        ASSET_SOURCE_DIR "${MFD_HUD_RUNTIME_ASSET_DIR}"
+        EXTRA_FILES
+            assets/fonts/ShareTechMono-Regular.ttf
+            assets/windows/hud_window.json
+        LABELS examples)
+endif()

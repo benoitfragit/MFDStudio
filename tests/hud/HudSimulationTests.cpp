@@ -499,8 +499,8 @@ TEST(HudSimulationTests, LadderPivotsAboutHudCenterUnderBank)
     // pivots about the HUD center, not the moving horizon point.
     const hud::HudVec2 pos = frame.attitude.ladderPosition;
     const float bankRadians = frame.attitude.displayRollDegrees * kDegreesToRadians;
-    const float unrotatedX = pos.x * std::cos(bankRadians) - pos.y * std::sin(bankRadians);
-    const float unrotatedY = pos.x * std::sin(bankRadians) + pos.y * std::cos(bankRadians);
+    const float unrotatedX = pos.x * std::cos(bankRadians) + pos.y * std::sin(bankRadians);
+    const float unrotatedY = -pos.x * std::sin(bankRadians) + pos.y * std::cos(bankRadians);
 
     EXPECT_NEAR(unrotatedX, 0.0f, 1.0e-4f);
     EXPECT_LT(unrotatedY, 0.0f);

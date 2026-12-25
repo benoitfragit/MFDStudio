@@ -60,6 +60,29 @@
       "layerId": "ladder"
     },
     {
+      "id": "headingLadderMask",
+      "layerId": "ladder",
+      "clipping": {
+        "mode": "inner",
+        "primitive": "heading_ladder_mask"
+      },
+      "elements": [
+        {
+          "id": "heading_ladder_mask",
+          "type": "rectangle",
+          "position": [
+            0,
+            -0.5
+          ],
+          "width": 0.76,
+          "height": 0.2,
+          "filled": false,
+          "stroke": "#00000000",
+          "thickness": 0.001
+        }
+      ]
+    },
+    {
       "id": "trueHorizon",
       "layerId": "ladder",
       "elements": [
@@ -508,8 +531,7 @@
       "id": "energyChevronDown",
       "template": "hud_energy_chevron",
       "layerId": "flight",
-      "visible": false,
-      "rotationDegrees": 180
+      "visible": false
     },
     {
       "id": "levelRecoveryCue",
@@ -612,7 +634,7 @@
           "type": "text",
           "text": "C",
           "position": [
-            -0.83,
+            -0.755,
             -0.09
           ],
           "fontSize": 0.044,
@@ -1065,7 +1087,7 @@
           "type": "text",
           "text": "B",
           "position": [
-            0.83,
+            0.785,
             -0.09
           ],
           "fontSize": 0.044,
@@ -2187,7 +2209,7 @@
         {
           "id": "g_value",
           "type": "text",
-          "text": "1.0",
+          "text": "G 1.0",
           "position": [
             -0.56,
             0.45
@@ -2215,7 +2237,7 @@
         {
           "id": "mach_value",
           "type": "text",
-          "text": "0.72",
+          "text": "M 0.72",
           "position": [
             -0.86,
             -0.535
@@ -2265,7 +2287,7 @@
           "type": "text",
           "text": "R 14,900",
           "position": [
-            0.6,
+            0.615,
             -0.47
           ],
           "fontSize": 0.05,
@@ -2279,7 +2301,7 @@
           "type": "text",
           "text": "",
           "position": [
-            0.6,
+            0.615,
             -0.535
           ],
           "fontSize": 0.05,
@@ -2293,7 +2315,7 @@
           "type": "text",
           "text": "",
           "position": [
-            0.6,
+            0.615,
             -0.6
           ],
           "fontSize": 0.05,
@@ -2307,7 +2329,7 @@
           "type": "text",
           "text": "",
           "position": [
-            0.6,
+            0.615,
             -0.665
           ],
           "fontSize": 0.05,
@@ -2460,11 +2482,11 @@
           "id": "dlz_range_line",
           "type": "line",
           "start": [
-            0.415,
+            0.47,
             -0.245
           ],
           "end": [
-            0.415,
+            0.47,
             0.245
           ],
           "stroke": "#33FF88FF",
@@ -2474,11 +2496,11 @@
           "id": "dlz_rmax1",
           "type": "line",
           "start": [
-            0.415,
+            0.47,
             0.245
           ],
           "end": [
-            0.45999999999999996,
+            0.515,
             0.245
           ],
           "stroke": "#33FF88FF",
@@ -2488,11 +2510,11 @@
           "id": "dlz_rmax2",
           "type": "line",
           "start": [
-            0.415,
+            0.47,
             0
           ],
           "end": [
-            0.45999999999999996,
+            0.515,
             0
           ],
           "stroke": "#33FF88FF",
@@ -2503,11 +2525,11 @@
           "id": "dlz_rmin2",
           "type": "line",
           "start": [
-            0.415,
+            0.47,
             0
           ],
           "end": [
-            0.45999999999999996,
+            0.515,
             0
           ],
           "stroke": "#33FF88FF",
@@ -2518,11 +2540,11 @@
           "id": "dlz_rmin1",
           "type": "line",
           "start": [
-            0.415,
+            0.47,
             0
           ],
           "end": [
-            0.44499999999999995,
+            0.5,
             0
           ],
           "stroke": "#33FF88FF",
@@ -2541,15 +2563,15 @@
           "type": "triangle",
           "points": [
             [
-              0.411,
+              0.46599999999999997,
               0
             ],
             [
-              0.381,
+              0.43599999999999994,
               0.02
             ],
             [
-              0.381,
+              0.43599999999999994,
               -0.02
             ]
           ],

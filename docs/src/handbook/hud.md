@@ -7,11 +7,13 @@ under `examples/hud`.
 - Reusable HUD runtime (DLL/shared library): `examples/hud/runtime`, target
   `hud_runtime`
 - Main HUD client (executable): `examples/hud/main`, target `hud_client`
+- Scene publisher without a panel (executable): `examples/hud/showcase`, target
+  `hud_showcase`
 - Runtime window: `examples/hud/assets/windows/hud_window.json`
 - Tests: `hud_client_tests` (white-box) and `hud_runtime_client_tests`
   (linked against the hud_runtime shared library)
 
-![Live HUD window driven by the sample client](../images/hud/hud-display.png)
+![Live HUD window, navigation scene](../images/hud/hud-display.png)
 
 `hud_runtime` contains everything an external aeronautical simulation needs to
 publish HUD frames from a `hud::HudInputSample`: the semantic input contract,
@@ -61,7 +63,7 @@ default font metrics.
 Build the runtime window, the HUD library and the client:
 
 ```powershell
-cmake --build --preset debug-win32 --target mfd_window hud_runtime hud_client hud_client_tests hud_runtime_client_tests
+cmake --build --preset debug-win32 --target mfd_window hud_runtime hud_client hud_showcase hud_client_tests hud_runtime_client_tests
 ```
 
 Launch the runtime window:
@@ -83,6 +85,127 @@ authored window JSON. `mfd_stage_hud_runtime_assets()` copies the HUD asset
 tree (window JSON, generated map, pages, reticles and the HUD font) next to
 any consumer executable, and the `_Exec` staging also receives
 `hud_runtime.dll` through the runtime-DLL copy step.
+
+## Showcase
+
+`hud_showcase` publishes one named scene to the HUD window. Each scene presets
+the controls of the bundled mini-simulation; it contains no HUD coordinate, so
+the same picture can be reached by hand from the `hud_client` panel. Without
+`--animate`, the simulation stops at the documented instant and the picture does
+not change.
+
+![A climbing right turn](../images/hud/hud-turn.gif)
+
+### Reproduce a scene
+
+Start the HUD window first, then the publisher:
+
+```powershell
+.\Scripts\Start-HUD.bat
+.\build\vs2022-win32\examples\hud\showcase\Debug\hud_showcase.exe --scene landing
+```
+
+| Option | Effect |
+|---|---|
+| `--list` | Prints the scene names |
+| `--scene NAME` | Selects the scene; `nav` by default |
+| `--animate` | Runs the simulation in real time from its reset state |
+| `--assets DIRECTORY` | Uses this asset directory instead of the staged one |
+
+The tool stops when the HUD window closes or when it is interrupted. It prints
+the reason and returns 0: the client reports a closed window and a lost
+transport the same way. An unknown scene or option returns 2, a failed
+initialization returns 1.
+
+The equivalent settings in the `hud_client` panel, starting from a reset:
+
+| Scene | Panel settings | Simulated time |
+|---|---|---|
+| `nav` | Mode NAV | 3 s |
+| `turn` | Mode NAV, stick at 25 % right and 15 % nose-up | 2 s |
+| `landing` | Mode LDG, gear down, landing mode, ILS powered, selected and valid, command steering | 3 s |
+| `missile` | Mode A-A, missile | 3 s |
+| `eegs` | Mode A-A, gun with EEGS, no lock | 3 s |
+| `ccip` | Mode A-G, CCIP | 3 s |
+| `strafe` | Mode A-G, STRF | 3 s |
+
+### Scenes
+
+The navigation scene is the picture at the top of this page.
+
+| Climbing right turn (`turn`) | ILS approach (`landing`) |
+|---|---|
+| ![Climbing right turn](../images/hud/hud-scene-turn.png) | ![ILS approach](../images/hud/hud-scene-landing.png) |
+
+| Missile (`missile`) | Gun (`eegs`) |
+|---|---|
+| ![Missile presentation](../images/hud/hud-scene-missile.png) | ![Gun presentation](../images/hud/hud-scene-eegs.png) |
+
+| CCIP (`ccip`) | Strafe (`strafe`) |
+|---|---|
+| ![CCIP presentation](../images/hud/hud-scene-ccip.png) | ![Strafe presentation](../images/hud/hud-scene-strafe.png) |
+
+The missile diamond blinks inside the no-escape zone, so a still capture may
+show the target box without it.
+
+### Before and after
+
+![Navigation scene before and after](../images/hud/hud-before-after-nav.png)
+
+![Turn scene before and after](../images/hud/hud-before-after-turn.png)
+
+- The horizon, the pitch ladder and the bank scale now tilt the right way: in a
+  right turn the horizon rises on the right. They used to be mirrored, while the
+  flight path marker was not.
+- The three scales move behind a fixed index and carry round values. The
+  heading labels used to show 350 as `50` and 010 as `10`.
+- The speed box shows calibrated airspeed, as its `C` says. It used to show true
+  airspeed.
+- Distance, time and steerpoint come from the input. They used to be a frozen
+  example value.
+
+### How these pictures were made
+
+They come from the real `mfd_window` and `hud_runtime`, run on Linux with
+software OpenGL. The repository implements the UDP channel and stencil clipping
+on Windows only, so that run used throwaway replacements of those two pieces.
+Nothing was retouched; the before/after pairs only place two captures side by
+side. The "before" captures use the same scenes with the previous runtime.
+
+## Reading the display
+
+- **Scales.** The boxed value is exact and the marks slide past it. Speed is
+  calibrated airspeed in knots, labeled in tens (`40` is 400 kt) with a tick
+  every 10 kt. Altitude is barometric (`B`), rounded to 10 ft, labeled in
+  thousands and hundreds (`15,5` is 15,500 ft) with a tick every 100 ft. In
+  landing, or below 1500 ft of radar altitude, there is a tick every 20 ft and a
+  label every 100 ft. Heading has a tick every 5 degrees and a label every 10.
+- **Calibrated airspeed** is derived from Mach and altitude in the standard
+  atmosphere. The formula ignores the shock wave in front of the probe above
+  Mach 1.
+- **Heading scale position.** It sits at the bottom of the glass, and moves to
+  the top in landing and air-to-ground modes, whose symbols use the lower half.
+- **Left data block.** `ARM` or `SIM`, Mach, the mode in use, then the selected
+  weapon. Load factor is above the speed scale.
+- **Right data block.** Radar altitude, range in nautical miles (`F` for a
+  target or impact point, `B` for the steerpoint), time, then distance and number
+  of the steerpoint (`009>04`). A field without valid data stays blank.
+- **Steerpoint diamond.** It is conformal. Beyond the scales it stays at the
+  edge under a limit-X.
+- **ILS bars and steering cue** use the flight path marker as their reference:
+  on course and on slope, the bars cross on it.
+- **Energy cue.** The caret left of the flight path marker is above the wing
+  when the aircraft gains energy, below when it loses energy.
+- **Clipping.** The pitch ladder is cut at the speed and altitude scales, and its
+  rungs are hidden behind the heading scale. Where stencil clipping is not
+  available, the lines simply cross.
+
+What the layout rests on: the arrangement of the data blocks, the label formats,
+the detached bank ticks and the size of the missile circle follow the author's
+captures in `examples/hud/visual_ref`. The CAS formula, the ILS reference, the
+`B` letter, the energy caret and the moved heading scale are design choices of
+this example. None of it was checked against a flight or simulator manual for
+this version. CCRP and dogfight presentations do not exist in this example.
 
 ## Replacing the ImGui sample panel
 
@@ -241,6 +364,13 @@ hud::HudInputSample BuildHudInputFromAircraft(const AircraftModel& aircraft)
     input.ils.courseRad = aircraft.IlsCourseRadians();
     input.ils.commandSteeringActive = aircraft.IlsCommandSteeringActive();
 
+    input.navigation.steerpointValid = aircraft.HasSteerpoint();
+    input.navigation.steerpointNumber = aircraft.SteerpointNumber();
+    input.navigation.steerpointRangeMeters = aircraft.SteerpointSlantRangeMeters();
+    input.navigation.timeToSteerpointSeconds = aircraft.TimeToSteerpointSeconds();
+    input.navigation.steerpointAzimuthRad = aircraft.SteerpointAzimuthRadians();
+    input.navigation.steerpointElevationRad = aircraft.SteerpointElevationRadians();
+
     return input;
 }
 ```
@@ -286,7 +416,7 @@ The important boundary is `HudInputSample`. It uses SI units and radians:
 - target azimuth/elevation are line-of-sight errors relative to the aircraft
   nose;
 - `WeaponInputSample` must already contain resolved avionics state, including
-  the generic selected-weapon label/mnemonic/quantity, the computed launch zone
+  the generic selected-weapon label/quantity, the computed launch zone
   and the computed time of flight. Do not wire raw cockpit, panel, HOTAS or
   ImGui commands directly to generated HUD handles.
 - `AirGroundInputSample`, `ApproachInputSample` and `IlsInputSample` are also
@@ -395,7 +525,8 @@ if the JSON and C++ scales ever drift apart.
 
 Only symbols that represent a boresight-relative angle go through the shared
 projection: the target designator, missile diamond, TD circle, CCIP pipper,
-strafe pipper, bomb fall line, CCIP solution cue and pull-up anticipation cue.
+strafe pipper, bomb fall line, CCIP solution cue, pull-up anticipation cue and
+steerpoint diamond.
 They all call `ProjectBoresightAngularOffsetToHud()` (or the pitch equivalent
 `ProjectPitchOffsetToHud()`), so a given angle always lands at the same HUD
 position regardless of which cue it drives.
@@ -541,7 +672,7 @@ responsibility; in the bundled client they are written by
 - `target`: air-to-air target range, closure, aspect and line-of-sight in SI
   units and radians.
 - `weapon`: resolved master mode, weapon mode, gun mode, arm/sim state, the
-  generic selected-weapon label/mnemonic/quantity, the computed launch zone and
+  generic selected-weapon label/quantity, the computed launch zone and
   time of flight, gun rounds, trigger, target lock, target wingspan and the
   caller-resolved `strafeInRangeFeet` threshold. The runtime never resolves a
   concrete ammunition type (M56, PGU-28, …) or an in-range default itself.
@@ -551,6 +682,12 @@ responsibility; in the bundled client they are written by
   FPM availability and runway reference data.
 - `ils`: receiver power, ILS selection, signal validity, localizer/glideslope
   deviation dots, course and command-steering state.
+- `navigation`: selected steerpoint number, slant range, line of sight and time
+  to go. It is invalid by default, which leaves its symbols and fields blank. A
+  negative time means unavailable.
+
+`selectedWeaponMnemonic` and `afterburnerActive` remain in the contract, but the
+authored page does not display them.
 
 All angular offsets are relative to aircraft boresight unless a field says
 otherwise. ILS localizer deviation dots move the vertical localizer bar right

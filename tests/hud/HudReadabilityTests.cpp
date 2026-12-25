@@ -4,6 +4,7 @@
  * Repository: https://github.com/benoitfragit/MFDStudio
  */
 #include "HudLayout.h"
+#include "HudSpatialTransform.h"
 #include "HudUi.h"
 #include "hud/HudController.h"
 #include "hud/HudProjection.h"
@@ -25,7 +26,7 @@ constexpr float kFeetToMeters = 0.3048f;
 constexpr float kKnotsToMetersPerSecond = 0.514444f;
 constexpr float kNauticalMileToMeters = 1852.0f;
 constexpr float kVerticalScaleHalfSpan = 0.36f;
-constexpr float kHeadingScaleHalfSpan = 0.30f;
+constexpr float kHeadingScaleHalfSpan = 0.34f;
 
 hud::HudInputSample LevelFlightSample(const float altitudeFeet, const float speedKts, const float mach)
 {
@@ -120,7 +121,7 @@ TEST(HudMovingScaleTests, HeadingMarksWrapAroundNorth)
     EXPECT_NE(FindVisibleMark(scale, 350.0f), nullptr);
 }
 
-TEST(HudMovingScaleTests, ScalesNeverShowNegativeSpeedOrAltitude)
+TEST(HudMovingScaleTests, LabeledMarksNeverShowNegativeSpeedOrAltitude)
 {
     const hud::HudFrame frame = hud::BuildHudFrame(hud::HudInputSample {});
     for (const hud::HudMovingScale* scale : {&frame.airData.speedScale, &frame.airData.altitudeScale})
@@ -147,6 +148,16 @@ TEST(HudMovingScaleTests, HostileInputsStayFiniteAndBounded)
         input.aircraft.northSpeedMps = hostile;
         input.aircraft.mach = hostile;
         input.aircraft.headingRad = hostile;
+        input.aircraft.downSpeedMps = hostile;
+        input.weapon.masterMode = hud::HudMasterMode::AirToAir;
+        input.weapon.weaponMode = hud::HudWeaponMode::AirToAirMissile;
+        input.weapon.masterArm = true;
+        input.weapon.missileInFlight = (hostile > 0.0f);
+        input.weapon.activeMissileTimeRemainingSeconds = hostile;
+        input.weapon.selectedMissileTimeOfFlightSeconds = hostile;
+        input.target.valid = true;
+        input.target.altitudeMeters = hostile;
+        input.target.rangeMeters = hostile;
         input.navigation.steerpointValid = true;
         input.navigation.steerpointNumber = std::numeric_limits<int>::max();
         input.navigation.steerpointRangeMeters = hostile;
@@ -177,7 +188,9 @@ TEST(HudMovingScaleTests, HostileInputsStayFiniteAndBounded)
         controller.Populate(ui, input);
         EXPECT_LE(ui.HUD().rightStatus.SteerpointValue().GetText().size(), 6U);
         EXPECT_LE(ui.HUD().rightStatus.TimeValue().GetText().size(), 6U);
-        EXPECT_LE(ui.HUD().altitudeTape.AltValue().GetText().size(), 7U);
+        EXPECT_LE(ui.HUD().altitudeTape.AltValue().GetText().size(), 6U);
+        EXPECT_LE(ui.HUD().rightStatus.RangeValue().GetText().size(), 6U);
+        EXPECT_LE(ui.HUD().targetAltitude.TargetAltitudeText().GetText().size(), 3U);
         EXPECT_LE(ui.HUD().speedTape.SpeedValue().GetText().size(), 5U);
     }
 }
@@ -231,6 +244,10 @@ TEST(HudReadabilityTests, AltitudeLetterNamesTheDisplayedSource)
 
     EXPECT_EQ(ui.HUD().altitudeTape.AltValue().GetText(), "15,050");
     EXPECT_EQ(ui.HUD().altitudeTape.AltMode().GetText(), "B");
+
+    // Rounding to ten feet must not carry the readout past its five digits.
+    controller.Populate(ui, LevelFlightSample(99996.0f, 430.0f, 0.68f));
+    EXPECT_EQ(ui.HUD().altitudeTape.AltValue().GetText(), "99,990");
 }
 
 TEST(HudReadabilityTests, NavigationFieldsAreBlankWithoutASteerpoint)
@@ -284,6 +301,15 @@ TEST(HudReadabilityTests, LaunchZoneMarksFollowTheirInput)
     EXPECT_NEAR(weapon.launchZoneRmax2Y, 0.0f, 1.0e-4f);
     EXPECT_LT(weapon.launchZoneRmin2Y, weapon.launchZoneRmax2Y);
     EXPECT_LT(weapon.launchZoneRmin1Y, weapon.launchZoneRmin2Y);
+
+    hud_ui::HudUi ui;
+    ui.Initialize();
+    const hud::HudController controller;
+    controller.Populate(ui, input);
+    EXPECT_FLOAT_EQ(ui.HUD().dynamicLaunchZone.DlzRmax2().GetPosition().y, weapon.launchZoneRmax2Y);
+    EXPECT_FLOAT_EQ(ui.HUD().dynamicLaunchZone.DlzRmin2().GetPosition().y, weapon.launchZoneRmin2Y);
+    EXPECT_FLOAT_EQ(ui.HUD().dynamicLaunchZone.DlzRmin1().GetPosition().y, weapon.launchZoneRmin1Y);
+    EXPECT_EQ(ui.HUD().rightStatus.RangeValue().GetText(), "F010.0");
 }
 
 TEST(HudReadabilityTests, CenteredIlsBarsCrossOnTheFlightPathMarker)
@@ -300,8 +326,194 @@ TEST(HudReadabilityTests, CenteredIlsBarsCrossOnTheFlightPathMarker)
     EXPECT_FLOAT_EQ(frame.ils.localizerBarPosition.x, frame.attitude.fpmPosition.x);
     EXPECT_FLOAT_EQ(frame.ils.glideslopeBarPosition.y, frame.attitude.fpmPosition.y);
 
+    // The steering cue shares the scale of the bars.
+    input.ils.commandSteeringActive = true;
+    input.ils.localizerDeviationDots = 1.0f;
+    input.ils.glideslopeDeviationDots = -1.0f;
+    const hud::HudIlsFrame deviated = hud::BuildHudFrame(input).ils;
+    EXPECT_FLOAT_EQ(deviated.commandSteeringPosition.x, deviated.localizerBarPosition.x);
+    EXPECT_FLOAT_EQ(deviated.commandSteeringPosition.y, deviated.glideslopeBarPosition.y);
+
+    input.ils.glideslopeDeviationDots = 0.0f;
     input.approach.flightPathMarkerAvailable = false;
     EXPECT_FLOAT_EQ(hud::BuildHudFrame(input).ils.glideslopeBarPosition.y, 0.0f);
+}
+
+TEST(HudAttitudeTests, HorizonBanksLikeTheEarthSeenFromTheBody)
+{
+    // The horizon line and the body-axis projection used by the flight-path
+    // marker are two paths to the same picture: a point of the earth's horizon
+    // must fall on the drawn line, on both sides and for both bank directions.
+    for (const float rollDegrees : {-40.0f, -15.0f, 15.0f, 40.0f})
+    {
+        hud::HudInputSample input;
+        input.aircraft.rollRad = rollDegrees * kDegreesToRadians;
+        input.aircraft.pitchRad = 3.0f * kDegreesToRadians;
+        const hud::HudAttitudeFrame attitude = hud::BuildHudFrame(input).attitude;
+        const float lineRadians = attitude.trueHorizonRotationDegrees * kDegreesToRadians;
+        for (const float azimuthDegrees : {-5.0f, 5.0f})
+        {
+            SCOPED_TRACE(::testing::Message() << "roll " << rollDegrees << " azimuth " << azimuthDegrees);
+            const float azimuthRad = azimuthDegrees * kDegreesToRadians;
+            const hud::detail::BodyAngularDirection direction = hud::detail::ResolveBodyAngularDirection(
+                input.aircraft,
+                hud::detail::NedVector {std::cos(azimuthRad), std::sin(azimuthRad), 0.0f},
+                0.001f);
+            ASSERT_TRUE(direction.valid);
+            const hud::HudVec2 point =
+                hud::ProjectBoresightAngularOffsetToHud(direction.azimuthRad, direction.elevationRad).position;
+            const float offsetX = point.x - attitude.trueHorizonPosition.x;
+            const float offsetY = point.y - attitude.trueHorizonPosition.y;
+            const float distanceToLine = -offsetX * std::sin(lineRadians) + offsetY * std::cos(lineRadians);
+            EXPECT_NEAR(distanceToLine, 0.0f, 0.01f);
+        }
+        EXPECT_FLOAT_EQ(attitude.bankAngleIndicatorRotationDegrees, rollDegrees);
+        EXPECT_FLOAT_EQ(attitude.ladderRotationDegrees, attitude.trueHorizonRotationDegrees);
+    }
+}
+
+TEST(HudAttitudeTests, LandingPitchLineKeepsItsAngleOrLeavesTheGlass)
+{
+    hud::HudInputSample input = LevelFlightSample(1000.0f, 150.0f, 0.23f);
+    input.approach.landingModeActive = true;
+    input.aircraft.pitchRad = 8.0f * kDegreesToRadians;
+    const hud::HudApproachFrame approach = hud::BuildHudFrame(input).approach;
+    EXPECT_TRUE(approach.minusTwoPointFivePitchLineVisible);
+    EXPECT_NEAR(approach.minusTwoPointFivePitchLinePosition.y, hud::ProjectPitchOffsetToHud(-10.5f).y, 1.0e-4f);
+
+    input.aircraft.pitchRad = 14.0f * kDegreesToRadians;
+    EXPECT_FALSE(hud::BuildHudFrame(input).approach.minusTwoPointFivePitchLineVisible);
+}
+
+TEST(HudReadabilityTests, ScaleHandlesFollowTheFrame)
+{
+    hud_ui::HudUi ui;
+    ui.Initialize();
+    const hud::HudController controller;
+    hud::HudInputSample input = LevelFlightSample(15050.0f, 430.0f, 0.68f);
+    input.aircraft.headingRad = 6.0f * kDegreesToRadians;
+    controller.Populate(ui, input);
+
+    const hud::HudAirDataFrame airData = hud::BuildHudFrame(input).airData;
+    hud_ui::HUDMockupPage& page = ui.HUD();
+    // Ticks above the index carry higher values, so a value 50 ft above a tick
+    // puts that tick below the index.
+    EXPECT_NEAR(
+        std::fabs(airData.altitudeScale.tickOffset),
+        0.5f * hud::detail::kVerticalScaleTickSpacingHudUnits,
+        1.0e-3f);
+    EXPECT_NEAR(airData.headingScale.tickOffset, -1.0f / 5.0f * hud::detail::kHeadingScaleTickSpacingHudUnits, 1.0e-3f);
+    EXPECT_FLOAT_EQ(page.speedTicks.GetPosition().y, airData.speedScale.tickOffset);
+    EXPECT_FLOAT_EQ(page.altitudeTicks.GetPosition().y, airData.altitudeScale.tickOffset);
+    EXPECT_FLOAT_EQ(page.headingTicks.GetPosition().x, airData.headingScale.tickOffset);
+
+    EXPECT_FLOAT_EQ(page.speedTape.SpeedMark3().GetPosition().y, airData.speedScale.marks[3].offset);
+    EXPECT_FLOAT_EQ(page.speedTape.SpeedLabel3().GetPosition().y, airData.speedScale.marks[3].offset);
+    EXPECT_LT(page.speedTape.SpeedLabel3().GetPosition().x, 0.0f);
+    EXPECT_FLOAT_EQ(page.altitudeTape.AltMark3().GetPosition().y, airData.altitudeScale.marks[3].offset);
+    EXPECT_FLOAT_EQ(page.altitudeTape.AltLabel3().GetPosition().y, airData.altitudeScale.marks[3].offset);
+    EXPECT_GT(page.altitudeTape.AltLabel3().GetPosition().x, 0.0f);
+    EXPECT_EQ(page.altitudeTape.AltLabel3().GetText(), "15,5");
+    EXPECT_FLOAT_EQ(page.headingTape.HeadingMark3().GetPosition().x, airData.headingScale.marks[3].offset);
+    // 0.68 M at 15,050 ft is about 345 KCAS, well below the 430 kt true airspeed.
+    EXPECT_EQ(page.speedTape.SpeedLabel2().GetText(), "35");
+
+    input.weapon.masterMode = hud::HudMasterMode::AirToGround;
+    controller.Populate(ui, input);
+    EXPECT_FLOAT_EQ(page.headingTape.GetPosition().y, page.headingTicks.GetPosition().y);
+    EXPECT_FLOAT_EQ(page.headingTape.GetPosition().y, page.headingLadderMask.GetPosition().y);
+    EXPECT_GT(page.headingTape.GetPosition().y, 0.5f);
+}
+
+TEST(HudReadabilityTests, LowRadarAltitudeUsesFineAltitudeSpacing)
+{
+    hud::HudInputSample input = LevelFlightSample(5000.0f, 430.0f, 0.68f);
+    EXPECT_FALSE(hud::BuildHudFrame(input).airData.fineAltitudeScale);
+    EXPECT_NE(FindVisibleMark(hud::BuildHudFrame(input).airData.altitudeScale, 5500.0f), nullptr);
+
+    input.aircraft.radioAltitudeMeters = 300.0f;
+    EXPECT_TRUE(hud::BuildHudFrame(input).airData.fineAltitudeScale);
+    EXPECT_FALSE(hud::BuildHudFrame(input).approach.fineAltitudeScale);
+    EXPECT_NE(FindVisibleMark(hud::BuildHudFrame(input).airData.altitudeScale, 5100.0f), nullptr);
+}
+
+struct ModeTextCase
+{
+    hud::HudMasterMode masterMode = hud::HudMasterMode::Nav;
+    hud::HudWeaponMode weaponMode = hud::HudWeaponMode::None;
+    bool ilsActive = false;
+    std::string expectedMode {};
+    std::string expectedWeapon {};
+};
+
+TEST(HudReadabilityTests, ModeTextNamesThePresentationInUse)
+{
+    using hud::HudMasterMode;
+    using hud::HudWeaponMode;
+    const std::vector<ModeTextCase> cases {
+        {HudMasterMode::Nav, HudWeaponMode::None, false, "NAV", ""},
+        {HudMasterMode::Nav, HudWeaponMode::AirToGroundCcip, false, "NAV", ""},
+        {HudMasterMode::Landing, HudWeaponMode::None, false, "LDG", ""},
+        {HudMasterMode::Landing, HudWeaponMode::AirToAirGun, true, "ILS", ""},
+        {HudMasterMode::Nav, HudWeaponMode::None, true, "ILS", ""},
+        {HudMasterMode::AirToAir, HudWeaponMode::AirToAirMissile, true, "A-A", "MSL 2"},
+        {HudMasterMode::AirToAir, HudWeaponMode::AirToAirGun, false, "EEGS", "510 GUN"},
+        {HudMasterMode::AirToGround, HudWeaponMode::AirToGroundCcip, true, "CCIP", ""},
+        {HudMasterMode::AirToGround, HudWeaponMode::AirToGroundStrafe, false, "STRF", "510 GUN"}};
+
+    // One UI instance runs through every case, so a stale text would show.
+    hud_ui::HudUi ui;
+    ui.Initialize();
+    const hud::HudController controller;
+    for (const ModeTextCase& expectation : cases)
+    {
+        SCOPED_TRACE(expectation.expectedMode + " / " + expectation.expectedWeapon);
+        hud::HudInputSample input = LevelFlightSample(15000.0f, 430.0f, 0.68f);
+        input.weapon.masterMode = expectation.masterMode;
+        input.weapon.weaponMode = expectation.weaponMode;
+        input.weapon.selectedWeaponLabel = "MSL";
+        input.weapon.selectedWeaponQuantity = 2;
+        input.weapon.gunRoundsRemaining = 510;
+        input.approach.landingModeActive = expectation.ilsActive;
+        input.ils.powered = expectation.ilsActive;
+        input.ils.selected = expectation.ilsActive;
+        input.ils.signalValid = expectation.ilsActive;
+        controller.Populate(ui, input);
+        EXPECT_EQ(ui.HUD().leftStatus.ModeValue().GetText(), expectation.expectedMode);
+        EXPECT_EQ(ui.HUD().leftStatus.WeaponValue().GetText(), expectation.expectedWeapon);
+        EXPECT_TRUE(ui.HUD().leftStatus.ArmValue().GetText().empty());
+    }
+
+    hud::HudInputSample armed = LevelFlightSample(15000.0f, 430.0f, 0.68f);
+    armed.weapon.masterArm = true;
+    controller.Populate(ui, armed);
+    EXPECT_EQ(ui.HUD().leftStatus.ArmValue().GetText(), "ARM");
+    armed.weapon.simulateMode = true;
+    controller.Populate(ui, armed);
+    EXPECT_EQ(ui.HUD().leftStatus.ArmValue().GetText(), "SIM");
+}
+
+TEST(HudReadabilityTests, EnergyCueSlidesBesideTheLeftWing)
+{
+    hud::HudInputSample input = LevelFlightSample(15000.0f, 430.0f, 0.68f);
+    input.aircraft.specificEnergyRateMps = 30.0f;
+    const hud::HudFrame gaining = hud::BuildHudFrame(input);
+    EXPECT_TRUE(gaining.airData.energyChevronUpVisible);
+    EXPECT_LT(gaining.airData.energyChevronUpPosition.x, gaining.attitude.fpmPosition.x);
+    EXPECT_GT(gaining.airData.energyChevronUpPosition.y, gaining.attitude.fpmPosition.y);
+
+    input.aircraft.specificEnergyRateMps = -30.0f;
+    const hud::HudFrame losing = hud::BuildHudFrame(input);
+    EXPECT_TRUE(losing.airData.energyChevronDownVisible);
+    EXPECT_LT(losing.airData.energyChevronDownPosition.y, losing.attitude.fpmPosition.y);
+}
+
+TEST(HudContractTests, PositionalInitializationOfFrameStructsIsUnchanged)
+{
+    const hud::AircraftState state {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 430.0f, 0.65f, 15000.0f, 14500.0f};
+    EXPECT_FLOAT_EQ(state.mach, 0.65f);
+    EXPECT_FLOAT_EQ(state.altitudeFeet, 15000.0f);
+    EXPECT_FLOAT_EQ(state.radarAltitudeFeet, 14500.0f);
 }
 
 TEST(HudReadabilityTests, HeadingTapeLeavesTheLowerGlassToAirToGroundSymbols)

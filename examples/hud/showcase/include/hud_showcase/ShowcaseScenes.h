@@ -10,6 +10,7 @@
  * @brief Named, reproducible HUD scenes published by the showcase tool.
  */
 
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -58,4 +59,17 @@ const ShowcaseScene* FindShowcaseScene(const std::vector<ShowcaseScene>& scenes,
 void AdvanceSimulationTo(hud_main::HudSimulation& simulation,
                          const hud_main::SimulationControls& controls,
                          float seconds);
+
+/**
+ * @brief Computes the next publication deadline without replaying a long pause.
+ * @param previousDeadline Deadline of the tick that has just been published.
+ * @param now Current time.
+ * @param tickDuration Duration of one simulation tick; must be positive.
+ * @return One tick after `previousDeadline`, or `now` when that deadline is
+ * more than `hud_main::kMaximumSimulationTicksPerFrame` ticks in the past.
+ */
+std::chrono::steady_clock::time_point NextTickDeadline(
+    std::chrono::steady_clock::time_point previousDeadline,
+    std::chrono::steady_clock::time_point now,
+    std::chrono::steady_clock::duration tickDuration) noexcept;
 } // namespace hud_showcase

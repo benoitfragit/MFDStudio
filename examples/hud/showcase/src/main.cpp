@@ -32,7 +32,8 @@ struct ShowcaseOptions
 void PrintUsage()
 {
     std::cout << "Usage: hud_showcase [--scene NAME] [--animate] [--assets DIRECTORY] [--list]\n"
-                 "Start the HUD window first. The scene stays on screen until the window closes.\n";
+                 "Start the HUD window first. The scene stays on screen until the window closes\n"
+                 "or the tool is interrupted.\n";
 }
 
 bool ParseOptions(const std::vector<std::string>& arguments, ShowcaseOptions& options)
@@ -96,7 +97,7 @@ int PublishScene(const hud_showcase::ShowcaseScene& scene, const ShowcaseOptions
     auto nextTick = std::chrono::steady_clock::now();
     while (client.Publish(simulation.Inputs(), error))
     {
-        nextTick += tickDuration;
+        nextTick = hud_showcase::NextTickDeadline(nextTick, std::chrono::steady_clock::now(), tickDuration);
         std::this_thread::sleep_until(nextTick);
         if (options.animate)
         {
@@ -104,7 +105,8 @@ int PublishScene(const hud_showcase::ShowcaseScene& scene, const ShowcaseOptions
         }
     }
 
-    // Closing the HUD window is the normal way to end a scene.
+    // The client reports a closed window and a lost transport the same way, so
+    // the reason is printed and both end the scene with exit code 0.
     std::cout << "Showcase stopped: " << error << '\n';
     return 0;
 }
