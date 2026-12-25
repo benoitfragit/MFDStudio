@@ -1,19 +1,21 @@
 # Gallery
 
-A visual tour captured from the shipped Win32 Debug applications. Every image
+A visual tour of the shipped applications. Every image
 ships under `docs/src/images/` and links to the page that explains the workflow.
 
 ## LHLD avionics console
 
-![LHLD Radar/FCR page with live tracks and cockpit controls](./images/lhld/lhld-radar.png)
+![LHLD demo sequence rendered by the runtime](./images/lhld/lhld-demo.gif)
 
-The LHLD client hosts the runtime in-process and presents four authored pages
-inside a responsive 20-button bezel. The surrounding console exposes the
-page-specific controls without mixing host layout with MFD projection.
+The LHLD client hosts the runtime in-process and drives twelve authored pages
+through a working format menu: radar modes, ground map, HSD layers, stores,
+targeting pod and weapon video.
 
-| Stores management | Navigation | Air-to-ground |
+![LHLD radar modes](./images/lhld/lhld-demo-fcr.png)
+
+| Stores | Horizontal situation | Air-to-ground |
 | --- | --- | --- |
-| ![LHLD SMS page](./images/lhld/lhld-sms.png) | ![LHLD NAV/HSD page](./images/lhld/lhld-nav.png) | ![LHLD A-G page](./images/lhld/lhld-air-to-ground.png) |
+| ![LHLD SMS page](./images/lhld/lhld-sms.png) | ![LHLD HSD page](./images/lhld/lhld-nav.png) | ![LHLD A-G page](./images/lhld/lhld-air-to-ground.png) |
 
 -> [LHLD guide](./handbook/lhld.md)
 

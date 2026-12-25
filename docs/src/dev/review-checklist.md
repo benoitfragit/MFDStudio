@@ -59,6 +59,13 @@ the reviews of their corrections. The review reports are not part of the reposit
   whole string while the text is measured as a C string gives a count that does not match the
   measure. (V2R-02)
 
+- **Two views of one direction are tested against each other.** When a symbol is placed by bearing and
+  another by rotation, assert that they agree for several headings, including one that is neither 0 nor
+  180 degrees; runtime rotations are counterclockwise. (LH-01: the HSD compass turned against its
+  steerpoints)
+- **Text authored in JSON reaches generated source code.** Every character that JSON accepts, including a
+  line feed, is escaped for the target language and covered by a generator test. (LH-02)
+
 ## Commands, patches and the client pipeline
 
 - **A field added to a patch struct is added to every "is this patch empty?" test.** Grep the chains
@@ -553,3 +560,5 @@ numbers, `R5-P` those of the two reviews of their fix, and `R5-V-` those of its 
 | R5-P2-4 | A hash constant truncated on Win32, and a handbook sentence and cost figure that did not match the code |
 | R5-V-B | The budget of the R5-V-A comparisons (4n + 64) was below plausible layouts (10 pages by name, 50 names by page id): past it nothing folded and the waiting frame grew to the cap; the fallback was undocumented |
 | R5-V-A | Through a mapped client, a name on a page given by id only (no page name in the waiting frames) was never compared with names on a page given by name only: two colliding names lost the removal barrier, or the merged batch was refused |
+| LH-01 | The LHLD compass rotation used the opposite sign of the steerpoint projection, so north was mirrored for every heading except 0 and 180 degrees |
+| LH-02 | The client generator copied a line feed of an authored text into a C++ string literal, which produced a source file that does not compile |
