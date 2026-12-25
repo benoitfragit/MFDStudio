@@ -43,6 +43,16 @@ public:
     void ApplyRadarControls(const RadarSettings& controls) noexcept override;
 
     /**
+     * @brief Bugs one track of the current radar picture.
+     * @param trackIndex Published track slot; a slot without an active track is refused
+     * and keeps the current bug.
+     */
+    void BugTrack(int trackIndex) noexcept override;
+
+    /** @brief Drops the bugged track. */
+    void UnbugTrack() noexcept override;
+
+    /**
      * @brief Selects the shared aircraft master mode.
      * @param mode Master mode requested by the panel.
      */
@@ -122,6 +132,8 @@ private:
     MfdInputSample inputs_ {};
     /** @brief Nose-relative airspace tracks integrated each step. */
     std::array<SimTrack, kMaxRadarTracks> airspace_ {};
+    /** @brief Slot of the track the radar holds, or -1. */
+    int designatedTrack_ = -1;
     /** @brief Animated antenna azimuth normalized to the active scan width. */
     float sweepFraction_ = 0.0f;
     /** @brief Sweep travel direction, +1 or -1. */

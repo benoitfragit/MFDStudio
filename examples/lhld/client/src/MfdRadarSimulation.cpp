@@ -188,6 +188,7 @@ void MfdRadarSimulation::Reset() noexcept
 
     inputs_.stores = StoresState {};
     inputs_.radar = RadarSettings {};
+    designatedTrack_ = -1;
     inputs_.radar.cursorPosition = MfdVec2 {0.18f, 0.36f};
     sweepFraction_ = 0.0f;
     sweepDirection_ = 1.0f;
@@ -227,6 +228,25 @@ void MfdRadarSimulation::ApplyRadarControls(const RadarSettings& controls) noexc
         : std::clamp(cursorAzimuthDeg, -60.0f + halfScanDeg, 60.0f - halfScanDeg);
     ForceNormalFieldOfViewWhenTracking();
     inputs_.radar.antennaAzimuthDeg = preservedAntennaAzimuth;
+    RefreshPublishedTracks();
+    avionics_.Publish(inputs_);
+}
+
+void MfdRadarSimulation::BugTrack(const int trackIndex) noexcept
+{
+    if (trackIndex < 0 || trackIndex >= static_cast<int>(kMaxRadarTracks) ||
+        !inputs_.tracks[static_cast<std::size_t>(trackIndex)].active)
+    {
+        return;
+    }
+    designatedTrack_ = trackIndex;
+    RefreshPublishedTracks();
+    avionics_.Publish(inputs_);
+}
+
+void MfdRadarSimulation::UnbugTrack() noexcept
+{
+    designatedTrack_ = -1;
     RefreshPublishedTracks();
     avionics_.Publish(inputs_);
 }
@@ -334,7 +354,7 @@ void MfdRadarSimulation::ForceNormalFieldOfViewWhenTracking() noexcept
 
 void MfdRadarSimulation::AcquireAirCombatTrack() noexcept
 {
-    if (!inputs_.avionics.controls.acmSelected || inputs_.radar.buggedTrack >= 0 ||
+    if (!inputs_.avionics.controls.acmSelected || designatedTrack_ >= 0 ||
         inputs_.radar.operatingState != RadarOperatingState::Operating)
     {
         return;
@@ -352,7 +372,7 @@ void MfdRadarSimulation::AcquireAirCombatTrack() noexcept
         if (rangeNm < nearestNm)
         {
             nearestNm = rangeNm;
-            inputs_.radar.buggedTrack = static_cast<int>(index);
+            designatedTrack_ = static_cast<int>(index);
         }
     }
 }
@@ -414,7 +434,7 @@ void MfdRadarSimulation::RefreshPublishedTracks() noexcept
             ? RadarTrackQuality::Extrapolated
             : RadarTrackQuality::Measured;
 
-        const bool designated = inputs_.radar.buggedTrack == static_cast<int>(index);
+        const bool designated = designatedTrack_ == static_cast<int>(index);
         const bool radarOperating = inputs_.radar.operatingState == RadarOperatingState::Operating;
         const bool displayed = IsInsideDisplayedFieldOfView(radarTrack, inputs_.radar);
         const bool searchTrackAllowed = inputs_.radar.submode != RadarSubmode::Stt &&

@@ -678,13 +678,14 @@ void MfdApplication::BugCapturedRadarTrack()
     {
         radarControls_.submode = radarReturnSubmode_;
     }
-    radarControls_.buggedTrack = capturedTrack;
-    SetStatus("Radar track bugged from runtime strobe capture.", false);
+    // The radar decides: the BUG button lights up once it publishes the bugged track.
+    inputSource_->BugTrack(capturedTrack);
+    SetStatus("BUG commanded on the track captured by the runtime strobe.", false);
 }
 
 void MfdApplication::EnterSingleTargetTrack()
 {
-    if (radarControls_.buggedTrack < 0)
+    if (FindDesignatedTrack(inputs_.tracks) < 0)
     {
         SetStatus("Bug a captured radar track before selecting STT.", true);
         return;
@@ -716,7 +717,7 @@ void MfdApplication::UnbugRadarTrack()
 
 void MfdApplication::ClearRadarBug() noexcept
 {
-    radarControls_.buggedTrack = -1;
+    inputSource_->UnbugTrack();
     radarControls_.submode = radarReturnSubmode_;
 }
 
@@ -1543,7 +1544,11 @@ void MfdApplication::DrawRadarControls()
         ToggleRadarFieldOfView();
     }
 
-    if (ModeButton("BUG", radarControls_.buggedTrack >= 0, ImVec2(buttonWidth, 30.0f), "Bug the track captured by the acquisition cursor."))
+    if (ModeButton(
+            "BUG",
+            FindDesignatedTrack(inputs_.tracks) >= 0,
+            ImVec2(buttonWidth, 30.0f),
+            "Bug the track captured by the acquisition cursor."))
     {
         BugCapturedRadarTrack();
     }

@@ -75,6 +75,8 @@ class SearchOnlySource final : public lhld::MfdInputSource
 public:
     void Reset() noexcept override {}
     void ApplyRadarControls(const lhld::RadarSettings& controls) noexcept override { sample_.radar = controls; }
+    void BugTrack(const int trackIndex) noexcept override { requestedTrack_ = trackIndex; }
+    void UnbugTrack() noexcept override { requestedTrack_ = -1; }
     void SetMasterMode(const lhld::MasterMode mode) noexcept override { sample_.masterMode = mode; }
     void SetStores(const lhld::StoresState& stores) noexcept override { sample_.stores = stores; }
     void SetNavState(const lhld::NavState& nav) noexcept override { sample_.nav = nav; }
@@ -83,6 +85,7 @@ public:
 
 private:
     lhld::MfdInputSample sample_ {};
+    int requestedTrack_ = -1;
     float elapsedSeconds_ = 0.0f;
 };
 } // namespace
@@ -391,7 +394,7 @@ TEST(LhldAvionicsSimulation, AirCombatAcquiresOneTrackWithoutSearchReturns)
         active += track.active ? 1 : 0;
     }
     EXPECT_EQ(active, 1);
-    EXPECT_GE(simulation.Inputs().radar.buggedTrack, 0);
+    EXPECT_GE(lhld::FindDesignatedTrack(simulation.Inputs().tracks), 0);
     EXPECT_TRUE(simulation.Inputs().avionics.launchZone.valid);
 }
 
@@ -520,8 +523,7 @@ TEST(LhldAvionicsSimulation, AirCombatLeavesTheExpandedDisplay)
     simulation.Step(0.02f);
 
     EXPECT_EQ(simulation.Inputs().radar.fieldOfView, lhld::RadarFieldOfView::Normal);
-    ASSERT_GE(simulation.Inputs().radar.buggedTrack, 0);
-    EXPECT_TRUE(simulation.Inputs().tracks[static_cast<std::size_t>(simulation.Inputs().radar.buggedTrack)].active);
+    EXPECT_GE(lhld::FindDesignatedTrack(simulation.Inputs().tracks), 0);
 }
 
 TEST(LhldAvionicsSimulation, ControlsTakeEffectWithoutAStep)
@@ -630,11 +632,11 @@ TEST(LhldAvionicsSimulation, SilentInterrogatorGetsNoReply)
         lhld::MfdRadarSimulation simulation;
         lhld::RadarSettings radar = simulation.Inputs().radar;
         radar.iffMode = mode;
+        simulation.ApplyRadarControls(radar);
         int count = 0;
         for (int slot = 0; slot < static_cast<int>(lhld::kMaxRadarTracks); ++slot)
         {
-            radar.buggedTrack = slot;
-            simulation.ApplyRadarControls(radar);
+            simulation.BugTrack(slot);
             for (int step = 0; step < 200; ++step)
             {
                 simulation.Step(0.1f);
@@ -675,4 +677,34 @@ TEST(LhldLegends, ButtonsWithoutLegendDoNothing)
     const bool powered = controls.weaponVideo.powered;
     EXPECT_TRUE(lhld::ApplyAvionicsOsb(controls, lhld::MfdPage::Wpn, 1));
     EXPECT_NE(controls.weaponVideo.powered, powered);
+}
+
+TEST(LhldRadarSource, BugIsACommandAndTheTrackStateItsResult)
+{
+    lhld::MfdRadarSimulation simulation;
+    simulation.BugTrack(1);
+    EXPECT_EQ(lhld::FindDesignatedTrack(simulation.Inputs().tracks), 1);
+    EXPECT_EQ(simulation.Inputs().tracks[1].state, lhld::RadarTrackState::SystemTarget);
+
+    // Radar controls resent on every frame neither repeat nor cancel the command.
+    simulation.ApplyRadarControls(simulation.Inputs().radar);
+    simulation.Step(0.02f);
+    EXPECT_EQ(lhld::FindDesignatedTrack(simulation.Inputs().tracks), 1);
+
+    simulation.UnbugTrack();
+    EXPECT_EQ(lhld::FindDesignatedTrack(simulation.Inputs().tracks), -1);
+}
+
+TEST(LhldRadarSource, RefusedBugKeepsTheCurrentTrack)
+{
+    // Seed 0 starts beyond the 40 NM search scale, so the radar does not publish it.
+    constexpr int kUndetectedTrack = 0;
+    lhld::MfdRadarSimulation simulation;
+    ASSERT_FALSE(simulation.Inputs().tracks[kUndetectedTrack].active);
+    simulation.BugTrack(1);
+    for (const int refused : {kUndetectedTrack, -1, static_cast<int>(lhld::kMaxRadarTracks)})
+    {
+        simulation.BugTrack(refused);
+        EXPECT_EQ(lhld::FindDesignatedTrack(simulation.Inputs().tracks), 1);
+    }
 }

@@ -74,20 +74,6 @@ float ClampFinite(const float value, const float fallback, const float low, cons
 {
     return std::clamp(std::isfinite(value) ? value : fallback, low, high);
 }
-
-int DesignatedTrack(const MfdInputSample& sample) noexcept
-{
-    for (std::size_t index = 0; index < kMaxRadarTracks; ++index)
-    {
-        const RadarTrack& track = sample.tracks[index];
-        if (track.active &&
-            (track.state == RadarTrackState::SystemTarget || track.state == RadarTrackState::SingleTargetTrack))
-        {
-            return static_cast<int>(index);
-        }
-    }
-    return -1;
-}
 } // namespace
 
 void MfdAvionicsSimulation::Reset() noexcept
@@ -186,7 +172,7 @@ void MfdAvionicsSimulation::PublishGroundMap(MfdInputSample& sample) const noexc
 
 void MfdAvionicsSimulation::PublishLaunchZone(MfdInputSample& sample) const noexcept
 {
-    const int designated = DesignatedTrack(sample);
+    const int designated = FindDesignatedTrack(sample.tracks);
     sample.avionics.launchZone = LaunchZone {};
     sample.avionics.iffReplyTrack = -1;
     if (designated < 0)

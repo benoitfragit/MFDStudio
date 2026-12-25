@@ -49,7 +49,9 @@ Replace `MfdRadarSimulation` with an implementation that:
 - returns a complete `MfdInputSample` from `Inputs()`;
 - advances only in `Step(float deltaSeconds)`;
 - clamps or validates non-finite external values before publishing them;
-- keeps radar controls, master mode, stores and HSD navigation state semantic.
+- keeps radar controls, master mode, stores and HSD navigation state semantic;
+- turns `BugTrack()` and `UnbugTrack()` into radar requests, and reports the
+  bugged track only through `RadarTrack::state`;
 - owns radar detection volume, track loss, extrapolation, designation and STT
   lifecycle decisions before publishing tracks.
 

@@ -277,6 +277,22 @@ The UI cursor remains a two-axis `[-1, 1]` input; conversion to azimuth, display
 range and cursor altitude limits remains inside the projection/controller
 boundary.
 
+The bugged track is commanded and reported separately. `BugTrack(index)` and
+`UnbugTrack()` are requests, sent once per press. The radar accepts or refuses
+them, and publishes the result as the `SystemTarget` or `SingleTargetTrack`
+state of one track; the display never marks a track as bugged by itself.
+`FindDesignatedTrack(sample.tracks)` returns its slot. A real radar maps these
+two calls to its own designation command, and keeps each track in the same slot
+while it exists:
+
+```cpp
+void RealAircraftMfdSource::BugTrack(const int trackIndex) noexcept
+{
+    // Ask the radar; its next report sets RadarTrack::state.
+    radarLink_.RequestDesignation(trackIndex);
+}
+```
+
 `RadarSettings::selectedAzimuthScan` and `selectedScanBars` carry operator
 intent. The input source resolves them and publishes `azimuthScanWidthDeg`,
 `scanBars` and `scanCenterAzimuthDeg` as effective radar state. The controller

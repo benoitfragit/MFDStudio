@@ -45,6 +45,19 @@ public:
     virtual void ApplyRadarControls(const RadarSettings& controls) noexcept = 0;
 
     /**
+     * @brief Commands the radar to bug one of its published tracks.
+     * @param trackIndex Slot of the track in @ref MfdInputSample::tracks.
+     * @note This is a request sent once per press. The radar may refuse it, and
+     * reports the result only through @ref RadarTrack::state.
+     */
+    virtual void BugTrack(int trackIndex) noexcept = 0;
+
+    /**
+     * @brief Commands the radar to drop its bugged track, if any.
+     */
+    virtual void UnbugTrack() noexcept = 0;
+
+    /**
      * @brief Applies the selected master mode.
      * @param mode Requested aircraft master mode.
      */

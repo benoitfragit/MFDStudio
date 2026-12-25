@@ -10,6 +10,8 @@
  * @brief Documented FCR control rotaries and mode-dependent scan patterns.
  */
 
+#include <array>
+
 #include "MfdTypes.h"
 
 namespace lhld
@@ -93,4 +95,11 @@ const char* RadarIffMnemonic(RadarIffMode mode) noexcept;
  * @return Following mode; the last one wraps to the combined interrogation.
  */
 RadarIffMode NextRadarIffMode(RadarIffMode current) noexcept;
+
+/**
+ * @brief Returns the track the radar publishes as bugged or tracked in STT.
+ * @param tracks Published radar tracks.
+ * @return Slot of the track, or -1 when the radar holds none.
+ */
+int FindDesignatedTrack(const std::array<RadarTrack, kMaxRadarTracks>& tracks) noexcept;
 } // namespace lhld

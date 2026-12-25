@@ -278,6 +278,8 @@ struct RadarTrack
  *
  * The panel produces command intent. The input source validates it and may
  * normalize constrained state, such as forcing NORM when STT is commanded.
+ * The bugged track is not part of it: it is commanded with
+ * @ref MfdInputSource::BugTrack and published through @ref RadarTrack::state.
  */
 struct RadarSettings
 {
@@ -305,8 +307,6 @@ struct RadarSettings
     MfdVec2 cursorPosition {};
     /** @brief Antenna elevation command in degrees, [-60, 60]. */
     float antennaElevationDeg = 0.0f;
-    /** @brief Index of the bugged track, or -1 when no track is designated. */
-    int buggedTrack = -1;
     /** @brief Animated antenna azimuth in degrees, updated by the simulation. */
     float antennaAzimuthDeg = 0.0f;
 };
