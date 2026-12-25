@@ -11,9 +11,11 @@
 #include "hud/HudController.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "HudUi.h"
@@ -27,7 +29,10 @@ namespace
 {
 constexpr mfd::ColorRgba kHudGreen {51, 255, 136, 255};
 constexpr mfd::ColorRgba kHudBright {123, 255, 180, 255};
-constexpr mfd::ColorRgba kHudAmber {249, 214, 111, 255};
+constexpr float kUpperHeadingTapeOffsetY = 1.02f;
+constexpr float kMaximumDisplayedAltitudeFeet = 99999.0f;
+constexpr float kMaximumDisplayedRangeNm = 999.0f;
+constexpr float kMaximumDisplayedTimeSeconds = 999.0f * 60.0f + 59.0f;
 
 // Formatting helpers keep text-generation policy local to the controller. The
 // simulation still owns physics and units; this file only chooses HUD captions.
@@ -59,32 +64,46 @@ std::string FormatFixedDecimal(const float value, const int precision)
     return buffer;
 }
 
-std::string FormatSpeedTapeLabel(const float speedKts, const float deltaKts)
+// Altitudes are rounded to ten feet so the last digit stays readable, and use a
+// thousands separator like the reference captures.
+std::string FormatAltitudeFeet(const float altitudeFeet)
 {
-    const int label = static_cast<int>(std::lround(std::max(0.0f, speedKts + deltaKts) / 10.0f));
-    char buffer[16] {};
-    std::snprintf(buffer, sizeof(buffer), "%02d", label);
-    return buffer;
-}
-
-std::string FormatAltitudeTapeLabel(const float altitudeFeet, const float deltaFeet)
-{
-    char buffer[16] {};
-    std::snprintf(buffer, sizeof(buffer), "%.1f", std::max(0.0f, altitudeFeet + deltaFeet) / 1000.0f);
-    return buffer;
-}
-
-std::string FormatMach(const float mach)
-{
+    const float bounded = std::clamp(altitudeFeet, 0.0f, kMaximumDisplayedAltitudeFeet);
+    const int rounded = static_cast<int>(std::lround(bounded / 10.0f)) * 10;
     char buffer[24] {};
-    std::snprintf(buffer, sizeof(buffer), "M %.2f", mach);
+    if (rounded >= 1000)
+    {
+        std::snprintf(buffer, sizeof(buffer), "%d,%03d", rounded / 1000, rounded % 1000);
+    }
+    else
+    {
+        std::snprintf(buffer, sizeof(buffer), "%d", rounded);
+    }
     return buffer;
 }
 
-std::string FormatG(const float normalLoadG)
+// Speed and heading labels drop the units digit: 450 reads "45", 350 reads "35".
+std::string FormatTensLabel(const float value)
 {
+    char buffer[16] {};
+    std::snprintf(buffer, sizeof(buffer), "%02d", static_cast<int>(std::lround(value / 10.0f)));
+    return buffer;
+}
+
+// Altitude labels show thousands and hundreds: 15500 reads "15,5".
+std::string FormatAltitudeLabel(const float altitudeFeet)
+{
+    const int hundreds = static_cast<int>(std::lround(altitudeFeet / 100.0f));
+    char buffer[16] {};
+    std::snprintf(buffer, sizeof(buffer), "%02d,%d", hundreds / 10, hundreds % 10);
+    return buffer;
+}
+
+std::string FormatMinutesSeconds(const float seconds)
+{
+    const int total = static_cast<int>(std::clamp(seconds, 0.0f, kMaximumDisplayedTimeSeconds));
     char buffer[24] {};
-    std::snprintf(buffer, sizeof(buffer), "G %.1f", normalLoadG);
+    std::snprintf(buffer, sizeof(buffer), "%03d:%02d", total / 60, total % 60);
     return buffer;
 }
 
@@ -96,16 +115,7 @@ std::string FormatRadarAltitude(const AircraftState& aircraft, const bool visibl
         return "R ----";
     }
 
-    char buffer[24] {};
-    if (aircraft.radarAltitudeFeet < 1500.0f)
-    {
-        std::snprintf(buffer, sizeof(buffer), "R %d", static_cast<int>(std::lround(aircraft.radarAltitudeFeet)));
-    }
-    else
-    {
-        std::snprintf(buffer, sizeof(buffer), "R %.1f", aircraft.radarAltitudeFeet / 1000.0f);
-    }
-    return buffer;
+    return "R " + FormatAltitudeFeet(aircraft.radarAltitudeFeet);
 }
 
 const char* MasterModeCaption(const HudMasterMode mode) noexcept
@@ -125,16 +135,20 @@ const char* MasterModeCaption(const HudMasterMode mode) noexcept
     return "NAV";
 }
 
-std::string WeaponModeCaption(const WeaponInputSample& weapon)
+// The delivery mode replaces the coarser master-mode name when one is selected.
+std::string FormatModeText(const HudInputSample& input, const HudFrame& frame)
 {
+    const WeaponInputSample& weapon = input.weapon;
+    if (frame.approach.landingVisible && frame.ils.barsVisible)
+    {
+        return "ILS";
+    }
+
     switch (weapon.weaponMode)
     {
     case HudWeaponMode::None:
-        return "";
     case HudWeaponMode::AirToAirMissile:
-        // The label is an avionics-resolved fact; the HUD does not know which
-        // concrete missile type the aircraft carries.
-        return weapon.selectedWeaponLabel;
+        return MasterModeCaption(weapon.masterMode);
     case HudWeaponMode::AirToAirGun:
         return "EEGS";
     case HudWeaponMode::AirToGroundCcip:
@@ -143,19 +157,36 @@ std::string WeaponModeCaption(const WeaponInputSample& weapon)
         return "STRF";
     }
 
-    return "";
+    return MasterModeCaption(weapon.masterMode);
+}
+
+const char* ArmStateCaption(const WeaponInputSample& weapon) noexcept
+{
+    if (weapon.simulateMode)
+    {
+        return "SIM";
+    }
+
+    return weapon.masterArm ? "ARM" : "";
 }
 
 std::string FormatWeaponInventoryText(const WeaponInputSample& weapon)
 {
-    char buffer[48] {};
-    std::snprintf(
-        buffer,
-        sizeof(buffer),
-        "%s %d",
-        weapon.selectedWeaponLabel.c_str(),
-        weapon.selectedWeaponQuantity);
-    return buffer;
+    switch (weapon.weaponMode)
+    {
+    case HudWeaponMode::AirToAirMissile:
+        // The label is an avionics-resolved fact; the HUD does not know which
+        // concrete missile type the aircraft carries.
+        return weapon.selectedWeaponLabel + ' ' + std::to_string(weapon.selectedWeaponQuantity);
+    case HudWeaponMode::AirToAirGun:
+    case HudWeaponMode::AirToGroundStrafe:
+        return std::to_string(std::max(weapon.gunRoundsRemaining, 0)) + " GUN";
+    case HudWeaponMode::None:
+    case HudWeaponMode::AirToGroundCcip:
+        return "";
+    }
+
+    return "";
 }
 
 std::string FormatRangeText(const TargetState& target, const HudInputSample& input, const HudFrame& frame)
@@ -174,43 +205,46 @@ std::string FormatRangeText(const TargetState& target, const HudInputSample& inp
         return buffer;
     }
 
-    if (input.weapon.masterMode != HudMasterMode::AirToAir || !target.valid)
+    char buffer[24] {};
+    if (input.weapon.masterMode == HudMasterMode::AirToAir && target.valid)
     {
-        // Preserve a stable NAV-mode placeholder from the authored page.
-        return "B005.4";
+        std::snprintf(buffer, sizeof(buffer), "F%05.1f", target.rangeNm);
+        return buffer;
     }
 
-    char buffer[24] {};
-    std::snprintf(buffer, sizeof(buffer), "F%05.1f", target.rangeNm);
+    if (!frame.navigation.steerpointVisible)
+    {
+        // A blank field is honest; a frozen example value is not.
+        return "";
+    }
+
+    std::snprintf(
+        buffer,
+        sizeof(buffer),
+        "B%05.1f",
+        std::min(frame.navigation.steerpointRangeNm, kMaximumDisplayedRangeNm));
     return buffer;
 }
 
 std::string FormatTimingText(const HudFrame& frame, const HudInputSample& input)
 {
-    char buffer[32] {};
     if (input.weapon.weaponMode == HudWeaponMode::AirToGroundCcip && frame.airGround.ccipVisible)
     {
-        if (frame.airGround.timeToReleaseSeconds > 0.0f)
-        {
-            std::snprintf(
-                buffer,
-                sizeof(buffer),
-                "%03d:%02d",
-                static_cast<int>(frame.airGround.timeToReleaseSeconds) / 60,
-                static_cast<int>(frame.airGround.timeToReleaseSeconds) % 60);
-            return buffer;
-        }
-
-        return "REL --";
+        return frame.airGround.timeToReleaseSeconds > 0.0f
+            ? FormatMinutesSeconds(frame.airGround.timeToReleaseSeconds)
+            : "REL --";
     }
 
     if (!frame.weapon.airToAirVisible)
     {
-        // NAV mode keeps the authored clock-style text instead of showing A-A
-        // launch timing that is not meaningful outside weapon mode.
-        return "001:44";
+        // Launch timing is meaningless outside the missile presentation: show
+        // the time to the steerpoint when there is one, and nothing otherwise.
+        return frame.navigation.timeToSteerpointVisible
+            ? FormatMinutesSeconds(frame.navigation.timeToSteerpointSeconds)
+            : "";
     }
 
+    char buffer[32] {};
     if (frame.weapon.missileInFlight)
     {
         std::snprintf(
@@ -230,53 +264,23 @@ std::string FormatTimingText(const HudFrame& frame, const HudInputSample& input)
     return buffer;
 }
 
-std::string FormatEnergy(const AircraftState& aircraft)
+// Distance in nautical miles, then the steerpoint number.
+std::string FormatSteerpointText(const HudNavigationFrame& navigation)
 {
-    char buffer[32] {};
-    // Energy is already normalized by `BuildAircraftStateForHud`; this layer
-    // only annotates afterburner state for the operator-facing caption.
+    if (!navigation.steerpointVisible)
+    {
+        return "";
+    }
+
+    const float boundedRangeNm = std::min(navigation.steerpointRangeNm, kMaximumDisplayedRangeNm);
+    char buffer[24] {};
     std::snprintf(
         buffer,
         sizeof(buffer),
-        aircraft.afterburnerActive ? "E %+0.1f AB" : "E %+0.1f",
-        aircraft.energyRate);
+        "%03d>%02d",
+        static_cast<int>(std::lround(boundedRangeNm)),
+        navigation.steerpointNumber);
     return buffer;
-}
-
-std::string FormatStatusCaption(const HudInputSample& input, const HudFrame& frame)
-{
-    if (frame.gun.strafeVisible)
-    {
-        return "GUN STRF";
-    }
-
-    if (frame.gun.airToAirGunVisible)
-    {
-        return input.weapon.targetLocked ? "EEGS LCK" : "EEGS";
-    }
-
-    if (frame.airGround.ccipVisible)
-    {
-        return "CCIP";
-    }
-
-    if (frame.approach.landingVisible)
-    {
-        return frame.ils.barsVisible ? "ILS LDG" : "LDG";
-    }
-
-    if (frame.weapon.airToAirVisible)
-    {
-        // The mnemonic is caller-resolved; an empty value degrades to "RDY".
-        std::string caption = input.weapon.selectedWeaponMnemonic;
-        if (!caption.empty())
-        {
-            caption += ' ';
-        }
-        return caption + "RDY";
-    }
-
-    return "";
 }
 
 std::string FormatTargetAltitudeCircle(const TargetState& target)
@@ -414,74 +418,142 @@ void ApplyAttitude(hud_ui::HUDMockupPage& hud, const HudFrame& frame)
     }
 }
 
+void ApplyScaleMark(mfd::client::LineHandle& tick,
+                    mfd::client::TextHandle& label,
+                    const HudScaleMark& mark,
+                    const mfd::Vec2 tickPosition,
+                    const mfd::Vec2 labelPosition,
+                    std::string labelText)
+{
+    tick.SetVisible(mark.visible);
+    tick.SetPosition(tickPosition);
+    label.SetVisible(mark.labelVisible);
+    label.SetPosition(labelPosition);
+    label.SetText(std::move(labelText));
+}
+
+void ApplySpeedTape(hud_ui::HUDMockupPage& hud, const AircraftState& aircraft, const HudMovingScale& scale)
+{
+    hud_ui::HUDSpeedTapeReticle& tape = hud.speedTape;
+    const std::array<mfd::client::LineHandle*, kHudScaleMarkCount> ticks {
+        &tape.SpeedMark0(), &tape.SpeedMark1(), &tape.SpeedMark2(), &tape.SpeedMark3(), &tape.SpeedMark4()};
+    const std::array<mfd::client::TextHandle*, kHudScaleMarkCount> labels {
+        &tape.SpeedLabel0(), &tape.SpeedLabel1(), &tape.SpeedLabel2(), &tape.SpeedLabel3(), &tape.SpeedLabel4()};
+    for (std::size_t index = 0U; index < scale.marks.size(); ++index)
+    {
+        const HudScaleMark& mark = scale.marks[index];
+        ApplyScaleMark(
+            *ticks[index],
+            *labels[index],
+            mark,
+            mfd::Vec2 {0.0f, mark.offset},
+            mfd::Vec2 {-detail::kVerticalScaleLabelX, mark.offset},
+            FormatTensLabel(mark.value));
+    }
+
+    hud.speedTicks.SetPosition(mfd::Vec2 {0.0f, scale.tickOffset});
+    tape.SpeedValue().SetText(FormatInteger(aircraft.calibratedAirspeedKts));
+    tape.SpeedKind().SetText("C");
+}
+
+void ApplyAltitudeTape(hud_ui::HUDMockupPage& hud, const AircraftState& aircraft, const HudMovingScale& scale)
+{
+    hud_ui::HUDAltitudeTapeReticle& tape = hud.altitudeTape;
+    const std::array<mfd::client::LineHandle*, kHudScaleMarkCount> ticks {
+        &tape.AltMark0(), &tape.AltMark1(), &tape.AltMark2(), &tape.AltMark3(), &tape.AltMark4()};
+    const std::array<mfd::client::TextHandle*, kHudScaleMarkCount> labels {
+        &tape.AltLabel0(), &tape.AltLabel1(), &tape.AltLabel2(), &tape.AltLabel3(), &tape.AltLabel4()};
+    for (std::size_t index = 0U; index < scale.marks.size(); ++index)
+    {
+        const HudScaleMark& mark = scale.marks[index];
+        ApplyScaleMark(
+            *ticks[index],
+            *labels[index],
+            mark,
+            mfd::Vec2 {0.0f, mark.offset},
+            mfd::Vec2 {detail::kVerticalScaleLabelX, mark.offset},
+            FormatAltitudeLabel(mark.value));
+    }
+
+    hud.altitudeTicks.SetPosition(mfd::Vec2 {0.0f, scale.tickOffset});
+    tape.AltValue().SetText(FormatAltitudeFeet(aircraft.altitudeFeet));
+    // The scale always shows barometric altitude; radar altitude has its own line.
+    tape.AltMode().SetText("B");
+}
+
+void ApplyHeadingTape(hud_ui::HUDMockupPage& hud, const AircraftState& aircraft, const HudMovingScale& scale)
+{
+    hud_ui::HUDHeadingTapeReticle& tape = hud.headingTape;
+    const std::array<mfd::client::LineHandle*, kHudScaleMarkCount> ticks {
+        &tape.HeadingMark0(), &tape.HeadingMark1(), &tape.HeadingMark2(), &tape.HeadingMark3(), &tape.HeadingMark4()};
+    const std::array<mfd::client::TextHandle*, kHudScaleMarkCount> labels {
+        &tape.HeadingLabel0(),
+        &tape.HeadingLabel1(),
+        &tape.HeadingLabel2(),
+        &tape.HeadingLabel3(),
+        &tape.HeadingLabel4()};
+    for (std::size_t index = 0U; index < scale.marks.size(); ++index)
+    {
+        const HudScaleMark& mark = scale.marks[index];
+        ApplyScaleMark(
+            *ticks[index],
+            *labels[index],
+            mark,
+            mfd::Vec2 {mark.offset, 0.0f},
+            mfd::Vec2 {mark.offset, detail::kHeadingScaleLabelY},
+            FormatTensLabel(mark.value));
+    }
+
+    tape.HeadingValue().SetText(FormatHeading(aircraft.headingDegrees));
+}
+
+void ApplyStatusBlocks(hud_ui::HUDMockupPage& hud,
+                       const HudInputSample& input,
+                       const HudFrame& frame,
+                       const AircraftState& aircraft)
+{
+    const TargetState target = BuildTargetStateForHud(input.target);
+    hud.leftStatus.GValue().SetText(FormatFixedDecimal(aircraft.normalLoadG, 1));
+    hud.leftStatus.ArmValue().SetText(ArmStateCaption(input.weapon));
+    hud.leftStatus.MachValue().SetText(FormatFixedDecimal(aircraft.mach, 2));
+    hud.leftStatus.ModeValue().SetText(FormatModeText(input, frame));
+    hud.leftStatus.WeaponValue().SetText(FormatWeaponInventoryText(input.weapon));
+
+    hud.rightStatus.RadarAltitudeValue().SetText(FormatRadarAltitude(aircraft, frame.airData.radarAltitudeVisible));
+    hud.rightStatus.RangeValue().SetText(FormatRangeText(target, input, frame));
+    hud.rightStatus.TimeValue().SetText(FormatTimingText(frame, input));
+    hud.rightStatus.SteerpointValue().SetText(FormatSteerpointText(frame.navigation));
+
+    hud.targetAltitude.SetVisible(input.weapon.masterMode == HudMasterMode::AirToAir && target.valid);
+    hud.targetAltitude.TargetAltitudeText().SetText(FormatTargetAltitudeCircle(target));
+}
+
 void ApplyAirData(hud_ui::HUDMockupPage& hud,
                   const HudInputSample& input,
                   const HudFrame& frame)
 {
     const AircraftState aircraft = BuildAircraftStateForHud(input.aircraft);
-    const TargetState target = BuildTargetStateForHud(input.target);
     const HudAirDataFrame& airData = frame.airData;
-    // Low radar altitude needs finer tape granularity than barometric cruise.
-    const float altitudeStepFeet =
-        frame.approach.fineAltitudeScale ? 100.0f : (aircraft.radarAltitudeFeet < 1500.0f ? 100.0f : 500.0f);
-
-    // Speed and altitude tapes show the current value plus one coarse neighbor
-    // above and below, matching the compact authored HUD layout.
-    hud.speedTape.SpeedValue().SetText(FormatInteger(aircraft.speedKts));
-    hud.speedTape.SpeedKind().SetText("C");
-    hud.speedTape.SpeedTop().SetText(FormatSpeedTapeLabel(aircraft.speedKts, 50.0f));
-    hud.speedTape.SpeedBottom().SetText(FormatSpeedTapeLabel(aircraft.speedKts, -50.0f));
-
-    hud.altitudeTape.AltValue().SetText(FormatInteger(aircraft.altitudeFeet));
-    hud.altitudeTape.AltMode().SetText(airData.radarAltitudeVisible ? "R" : "B");
-    hud.altitudeTape.AltTop().SetText(FormatAltitudeTapeLabel(aircraft.altitudeFeet, altitudeStepFeet));
-    hud.altitudeTape.AltBottom().SetText(FormatAltitudeTapeLabel(aircraft.altitudeFeet, -altitudeStepFeet));
+    ApplySpeedTape(hud, aircraft, airData.speedScale);
+    ApplyAltitudeTape(hud, aircraft, airData.altitudeScale);
+    ApplyHeadingTape(hud, aircraft, airData.headingScale);
+    ApplyStatusBlocks(hud, input, frame, aircraft);
 
     hud.verticalVelocity.VviCaret().SetPosition(mfd::Vec2 {0.0f, airData.verticalVelocityCueY});
     hud.verticalVelocity.VviValue().SetText(FormatSignedDecimal("", aircraft.verticalSpeedFpm / 1000.0f, 0));
 
-    // Side heading labels drop the hundreds digit, while the center value keeps
-    // the full three-digit heading.
-    const std::string heading = FormatHeading(aircraft.headingDegrees);
-    hud.headingTape.HeadingValue().SetText(heading);
-    hud.headingTape.HeadingLeft().SetText(FormatHeading(aircraft.headingDegrees - 10.0f).substr(1));
-    hud.headingTape.HeadingRight().SetText(FormatHeading(aircraft.headingDegrees + 10.0f).substr(1));
-
-    hud.leftStatus.MachValue().SetText(FormatMach(aircraft.mach));
-    hud.leftStatus.GValue().SetText(FormatG(aircraft.normalLoadG));
-    hud.leftStatus.ModeValue().SetText(MasterModeCaption(input.weapon.masterMode));
-    if (input.weapon.masterMode == HudMasterMode::AirToAir &&
-        input.weapon.weaponMode == HudWeaponMode::AirToAirMissile)
-    {
-        hud.leftStatus.WeaponValue().SetText(FormatWeaponInventoryText(input.weapon));
-    }
-    else if (input.weapon.weaponMode == HudWeaponMode::AirToAirGun ||
-             input.weapon.weaponMode == HudWeaponMode::AirToGroundStrafe)
-    {
-        hud.leftStatus.WeaponValue().SetText(FormatInteger(static_cast<float>(std::max(input.weapon.gunRoundsRemaining, 0))) + " GUN");
-    }
-    else
-    {
-        hud.leftStatus.WeaponValue().SetText(WeaponModeCaption(input.weapon));
-    }
-
-    // The right status block mixes air-data, target-data and weapon timing, so
-    // it is populated from the already projected frame and the SI input sample.
-    hud.rightStatus.RadarAltitudeValue().SetText(FormatRadarAltitude(aircraft, airData.radarAltitudeVisible));
-    hud.rightStatus.EnergyValue().SetText(FormatEnergy(aircraft));
-    hud.rightStatus.TargetValue().SetText(FormatRangeText(target, input, frame));
-    hud.rightStatus.TimeValue().SetText(FormatTimingText(frame, input));
-    hud.rightStatus.StatusCaption().SetText(FormatStatusCaption(input, frame));
-    hud.referenceCuePack.TargetAltitudeText().SetText(FormatTargetAltitudeCircle(target));
-
     hud.energyChevronUp.SetVisible(airData.energyChevronUpVisible);
     hud.energyChevronUp.SetPosition(ToMfdVec2(airData.energyChevronUpPosition));
-    // Positive excess energy is caution-colored when it comes from afterburner.
-    hud.energyChevronUp.SetColor(aircraft.afterburnerActive ? kHudAmber : kHudGreen);
-
     hud.energyChevronDown.SetVisible(airData.energyChevronDownVisible);
     hud.energyChevronDown.SetPosition(ToMfdVec2(airData.energyChevronDownPosition));
-    hud.energyChevronDown.SetColor(mfd::ColorPreset::Yellow); // Same RGBA as the authored HUD amber.
+}
+
+void ApplyNavigation(hud_ui::HUDMockupPage& hud, const HudNavigationFrame& navigation)
+{
+    hud.steerpointCue.SetVisible(navigation.steerpointVisible);
+    hud.steerpointCue.SetPosition(ToMfdVec2(navigation.steerpointPosition));
+    hud.steerpointLimitX.SetVisible(navigation.steerpointLimited);
+    hud.steerpointLimitX.SetPosition(ToMfdVec2(navigation.steerpointPosition));
 }
 
 void ApplyAirToAirMissile(hud_ui::HUDMockupPage& hud, const HudFrame& frame)
@@ -521,6 +593,10 @@ void ApplyAirToAirMissile(hud_ui::HUDMockupPage& hud, const HudFrame& frame)
     hud.missileCircle.SetPosition(ToMfdVec2(frame.attitude.fpmPosition));
 
     hud.dynamicLaunchZone.SetVisible(weapon.dynamicLaunchZoneVisible);
+    // Rmax1 is the authored top of the line; the other marks follow their input.
+    hud.dynamicLaunchZone.DlzRmax2().SetPosition(mfd::Vec2 {0.0f, weapon.launchZoneRmax2Y});
+    hud.dynamicLaunchZone.DlzRmin2().SetPosition(mfd::Vec2 {0.0f, weapon.launchZoneRmin2Y});
+    hud.dynamicLaunchZone.DlzRmin1().SetPosition(mfd::Vec2 {0.0f, weapon.launchZoneRmin1Y});
     hud.rangeCue.SetVisible(weapon.rangeCueVisible);
     hud.rangeCue.SetPosition(ToMfdVec2(weapon.rangeCuePosition));
 
@@ -670,7 +746,9 @@ void ApplyLandingApproach(hud_ui::HUDMockupPage& hud, const HudInputSample& inpu
     hud.landingPitchLine.SetRotationDegrees(frame.attitude.ladderRotationDegrees);
 
     hud.bankAngleIndicator.SetVisible(approach.rollIndicatorVisible);
-    hud.headingTape.SetPosition(mfd::Vec2 {0.0f, approach.headingTapeShiftedUp ? 1.02f : 0.0f});
+    const float headingTapeY = approach.headingTapeShiftedUp ? kUpperHeadingTapeOffsetY : 0.0f;
+    hud.headingTape.SetPosition(mfd::Vec2 {0.0f, headingTapeY});
+    hud.headingTicks.SetPosition(mfd::Vec2 {frame.airData.headingScale.tickOffset, headingTapeY});
     const bool flightPathMarkerVisible = input.approach.flightPathMarkerAvailable &&
         detail::ResolveAircraftVelocityDirection(input.aircraft).valid;
     hud.flightPathMarker.SetVisible(flightPathMarkerVisible);
@@ -722,6 +800,8 @@ void HudController::Populate(hud_ui::HudUi& ui, const HudInputSample& input) con
     // - Put resolved avionics state in `input.weapon`: masterMode, the generic
     //   selected-weapon label/mnemonic/quantity, the already-computed launch
     //   zone and time of flight, and in-flight missile timing.
+    // - Put the selected steerpoint in `input.navigation`; an invalid steerpoint
+    //   leaves its symbols blank.
     //
     // This function is the only place where semantic aircraft data is converted
     // to generated HUD commands. Raw UI/panel commands must not be wired to
@@ -731,6 +811,7 @@ void HudController::Populate(hud_ui::HudUi& ui, const HudInputSample& input) con
     hud_ui::HUDMockupPage& hud = ui.HUD();
     ApplyAttitude(hud, frame);
     ApplyAirData(hud, input, frame);
+    ApplyNavigation(hud, frame.navigation);
     ResetContextualReticles(hud);
     ApplyWeapon(hud, frame);
     ApplyLandingApproach(hud, input, frame);

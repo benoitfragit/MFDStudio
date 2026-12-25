@@ -299,6 +299,37 @@ struct ClientSceneSample
 
 constexpr ClientSceneSample kClientSceneSample {};
 
+// Fixed steerpoint of the bundled scene, relative to the simulation origin.
+constexpr int kSteerpointNumber = 4;
+constexpr Vec3d kSteerpointPositionNedMeters {18000.0, 1500.0, -3600.0};
+
+// Publishes the steerpoint as the aircraft navigation system would: line of
+// sight in body axes, slant range and time from the closing ground speed.
+void PublishSteerpoint(HudInputSample& inputs, const AircraftDynamicState& aircraftState) noexcept
+{
+    const Vec3d offsetNedMeters {
+        kSteerpointPositionNedMeters.x - aircraftState.positionNedMeters.x,
+        kSteerpointPositionNedMeters.y - aircraftState.positionNedMeters.y,
+        kSteerpointPositionNedMeters.z - aircraftState.positionNedMeters.z};
+    const Vec3d offsetBodyMeters = RotateNedToBody(aircraftState.attitudeBodyToNed, offsetNedMeters);
+    const double rangeMeters = VectorLength(offsetNedMeters);
+    hud::NavigationInputSample& navigation = inputs.navigation;
+    navigation.steerpointValid = true;
+    navigation.steerpointNumber = kSteerpointNumber;
+    navigation.steerpointRangeMeters = static_cast<float>(rangeMeters);
+    navigation.steerpointAzimuthRad = static_cast<float>(std::atan2(offsetBodyMeters.y, offsetBodyMeters.x));
+    navigation.steerpointElevationRad = static_cast<float>(
+        std::atan2(-offsetBodyMeters.z, std::hypot(offsetBodyMeters.x, offsetBodyMeters.y)));
+
+    const double closingDistanceRate =
+        offsetNedMeters.x * aircraftState.velocityNedMps.x +
+        offsetNedMeters.y * aircraftState.velocityNedMps.y +
+        offsetNedMeters.z * aircraftState.velocityNedMps.z;
+    // Moving away from the steerpoint has no meaningful time to go.
+    navigation.timeToSteerpointSeconds =
+        closingDistanceRate > 1.0 ? static_cast<float>(rangeMeters * rangeMeters / closingDistanceRate) : -1.0f;
+}
+
 // Writes the client's airborne scene into a neutral HUD input sample.
 void ApplyClientSceneSample(HudInputSample& inputs) noexcept
 {
@@ -449,6 +480,7 @@ void HudSimulation::Reset()
         inputs_.aircraft.rollRad};
     gunProjectiles_.Reset(launchState, controls_.environment);
     inputs_.gunTrajectory = gunProjectiles_.BuildSnapshot(aircraftState.positionNedMeters);
+    PublishSteerpoint(inputs_, aircraftState);
     RefreshWeaponPresentation();
 }
 
@@ -545,6 +577,8 @@ void HudSimulation::Step()
             newSpeedMps,
             -aircraft.downSpeedMps,
             static_cast<float>(dynamicsTelemetry.longitudinalAccelerationMps2));
+
+    PublishSteerpoint(inputs_, aircraftState);
 
     TargetInputSample& target = inputs_.target;
     target.azimuthRad = 7.0f * kDegreesToRadians * std::sin(aircraft.elapsedSeconds * 0.33f);

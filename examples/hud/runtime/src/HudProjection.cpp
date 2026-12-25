@@ -84,6 +84,31 @@ constexpr float kMaximumFunnelHalfWidthHudUnits = 0.40f;
 constexpr float kFunnelApertureMarginHudUnits = 0.02f;
 constexpr float kFpmHorizontalLimitHudUnits = 0.54f;
 constexpr float kFpmVerticalLimitHudUnits = 0.52f;
+constexpr float kEnergyCueOffsetXHudUnits = -0.20f;
+// The steerpoint diamond stays between the speed and altitude scales.
+constexpr float kSteerpointHorizontalLimitHudUnits = 0.48f;
+constexpr float kSteerpointVerticalLimitHudUnits = 0.90f;
+
+// --- Moving scales -----------------------------------------------------------
+constexpr float kSpeedScaleTickKts = 10.0f;
+constexpr float kCoarseAltitudeScaleTickFeet = 100.0f;
+constexpr float kFineAltitudeScaleTickFeet = 20.0f;
+constexpr float kFineAltitudeScaleCeilingFeet = 1500.0f;
+constexpr float kHeadingScaleTickDegrees = 5.0f;
+constexpr int kVerticalScaleTicksPerMark = 5;
+constexpr int kHeadingScaleTicksPerMark = 2;
+constexpr float kVerticalScaleHalfSpanHudUnits = 0.36f;
+constexpr float kHeadingScaleHalfSpanHudUnits = 0.30f;
+// Half extents reserved for the boxed current value; labels hide inside them.
+constexpr float kVerticalScaleBoxHalfExtentHudUnits = 0.085f;
+constexpr float kHeadingScaleBoxHalfExtentHudUnits = 0.13f;
+constexpr float kMaximumDisplayedSpeedKts = 9999.0f;
+constexpr float kMaximumDisplayedAltitudeFeet = 99999.0f;
+
+// --- Standard atmosphere, used only to turn Mach into calibrated airspeed ----
+constexpr float kSeaLevelMachKnots = kSeaLevelMachMetersPerSecond * kMetersPerSecondToKnots;
+constexpr float kTropopauseMeters = 11000.0f;
+constexpr float kMaximumCalibratedAirspeedMach = 5.0f;
 
 float Clamp(const float value, const float low, const float high) noexcept
 {
@@ -97,7 +122,8 @@ float FiniteOr(const float value, const float fallback) noexcept
 
 float WrapDegrees360(float value) noexcept
 {
-    value = std::fmod(value, 360.0f);
+    // A finite angle in radians can still overflow once converted to degrees.
+    value = std::fmod(FiniteOr(value, 0.0f), 360.0f);
     if (value < 0.0f)
     {
         value += 360.0f;
@@ -108,7 +134,7 @@ float WrapDegrees360(float value) noexcept
 
 float NormalizeDegrees180(float value) noexcept
 {
-    value = std::fmod(value + 180.0f, 360.0f);
+    value = std::fmod(FiniteOr(value, 0.0f) + 180.0f, 360.0f);
     if (value < 0.0f)
     {
         value += 360.0f;
@@ -536,6 +562,127 @@ float SanitizedNonNegative(const float value) noexcept
     return std::max(FiniteOr(value, 0.0f), 0.0f);
 }
 
+float StandardPressureRatio(const float altitudeMeters) noexcept
+{
+    const float altitude = std::max(altitudeMeters, 0.0f);
+    if (altitude <= kTropopauseMeters)
+    {
+        return std::pow(1.0f - 2.25577e-5f * altitude, 5.25588f);
+    }
+
+    return 0.223361f * std::exp(-(altitude - kTropopauseMeters) / 6341.62f);
+}
+
+// Isentropic pitot relation. It neglects the pitot shock above Mach 1, which is
+// acceptable for a display scale and documented as a simplification.
+float CalibratedAirspeedKnots(const float mach, const float altitudeMeters) noexcept
+{
+    const float boundedMach = Clamp(mach, 0.0f, kMaximumCalibratedAirspeedMach);
+    const float impactPressureRatio =
+        StandardPressureRatio(altitudeMeters) *
+        (std::pow(1.0f + 0.2f * boundedMach * boundedMach, 3.5f) - 1.0f);
+    const float calibratedMachSquared =
+        5.0f * (std::pow(impactPressureRatio + 1.0f, 2.0f / 7.0f) - 1.0f);
+    return kSeaLevelMachKnots * std::sqrt(std::max(calibratedMachSquared, 0.0f));
+}
+
+struct MovingScaleGeometry
+{
+    float tickValue = 1.0f;
+    float tickSpacing = 0.0f;
+    int ticksPerMark = 1;
+    float halfSpan = 0.0f;
+    float boxHalfExtent = 0.0f;
+};
+
+// `value` must be finite and bounded by the caller.
+HudMovingScale BuildMovingScale(const float value, const MovingScaleGeometry& geometry) noexcept
+{
+    HudMovingScale scale;
+    const float unitsPerValue = geometry.tickSpacing / geometry.tickValue;
+    const float nearestTick = std::round(value / geometry.tickValue) * geometry.tickValue;
+    scale.tickOffset = (nearestTick - value) * unitsPerValue;
+
+    const float markStep = geometry.tickValue * static_cast<float>(geometry.ticksPerMark);
+    const float nearestMark = std::round(value / markStep) * markStep;
+    const int centerIndex = static_cast<int>(kHudScaleMarkCount / 2U);
+    int markIndex = -centerIndex;
+    for (HudScaleMark& mark : scale.marks)
+    {
+        mark.value = nearestMark + static_cast<float>(markIndex) * markStep;
+        mark.offset = (mark.value - value) * unitsPerValue;
+        mark.visible = std::fabs(mark.offset) <= geometry.halfSpan;
+        mark.labelVisible = mark.visible && std::fabs(mark.offset) >= geometry.boxHalfExtent;
+        ++markIndex;
+    }
+
+    return scale;
+}
+
+void HideNegativeMarks(HudMovingScale& scale) noexcept
+{
+    for (HudScaleMark& mark : scale.marks)
+    {
+        if (mark.value < 0.0f)
+        {
+            mark.visible = false;
+            mark.labelVisible = false;
+        }
+    }
+}
+
+HudMovingScale BuildSpeedScale(const float speedKts) noexcept
+{
+    HudMovingScale scale = BuildMovingScale(
+        Clamp(speedKts, 0.0f, kMaximumDisplayedSpeedKts),
+        MovingScaleGeometry {
+            kSpeedScaleTickKts,
+            detail::kVerticalScaleTickSpacingHudUnits,
+            kVerticalScaleTicksPerMark,
+            kVerticalScaleHalfSpanHudUnits,
+            kVerticalScaleBoxHalfExtentHudUnits});
+    HideNegativeMarks(scale);
+    return scale;
+}
+
+HudMovingScale BuildAltitudeScale(const float altitudeFeet, const bool fineScale) noexcept
+{
+    HudMovingScale scale = BuildMovingScale(
+        Clamp(altitudeFeet, 0.0f, kMaximumDisplayedAltitudeFeet),
+        MovingScaleGeometry {
+            fineScale ? kFineAltitudeScaleTickFeet : kCoarseAltitudeScaleTickFeet,
+            detail::kVerticalScaleTickSpacingHudUnits,
+            kVerticalScaleTicksPerMark,
+            kVerticalScaleHalfSpanHudUnits,
+            kVerticalScaleBoxHalfExtentHudUnits});
+    HideNegativeMarks(scale);
+    return scale;
+}
+
+HudMovingScale BuildHeadingScale(const float headingDegrees) noexcept
+{
+    HudMovingScale scale = BuildMovingScale(
+        headingDegrees,
+        MovingScaleGeometry {
+            kHeadingScaleTickDegrees,
+            detail::kHeadingScaleTickSpacingHudUnits,
+            kHeadingScaleTicksPerMark,
+            kHeadingScaleHalfSpanHudUnits,
+            kHeadingScaleBoxHalfExtentHudUnits});
+    for (HudScaleMark& mark : scale.marks)
+    {
+        mark.value = WrapDegrees360(mark.value);
+    }
+    return scale;
+}
+
+bool IsLandingPresentation(const HudInputSample& input) noexcept
+{
+    return input.approach.landingModeActive ||
+        input.approach.landingGearDown ||
+        input.weapon.masterMode == HudMasterMode::Landing;
+}
+
 LaunchZone SanitizedLaunchZone(const LaunchZone& launchZone) noexcept
 {
     LaunchZone zone = launchZone;
@@ -631,20 +778,37 @@ bool IsRadarAltitudeVisible(const AircraftState& aircraft, const HudAttitudeFram
     return absPitch <= 10.0f && absRoll <= 75.0f;
 }
 
-HudAirDataFrame BuildAirDataFrame(const AircraftInputSample& aircraftInput, const HudAttitudeFrame& attitude) noexcept
+// Vertical position on the DLZ line: zero range at the bottom, Rmax1 at the top.
+float LaunchZoneRangeToHudY(const float rangeNm, const LaunchZone& launchZone) noexcept
 {
-    const AircraftState aircraft = BuildAircraftStateForHud(aircraftInput);
+    const float rangeFactor = Clamp(rangeNm / std::max(launchZone.rmax1Nm, 0.1f), 0.0f, 1.0f);
+    return kDlzBottomY + rangeFactor * kDlzHeight;
+}
+
+HudAirDataFrame BuildAirDataFrame(const HudInputSample& input, const HudAttitudeFrame& attitude) noexcept
+{
+    const AircraftState aircraft = BuildAircraftStateForHud(input.aircraft);
     HudAirDataFrame frame;
     frame.radarAltitudeVisible = IsRadarAltitudeVisible(aircraft, attitude);
     frame.verticalVelocityCueY = Clamp(aircraft.verticalSpeedFpm / 6000.0f * 0.40f, -0.40f, 0.40f);
 
-    const float energyCueOffset = Clamp(std::fabs(aircraft.energyRate) * 0.028f, 0.075f, 0.155f);
+    // Low altitude and landing need finer altitude granularity than cruise.
+    frame.fineAltitudeScale =
+        IsLandingPresentation(input) || aircraft.radarAltitudeFeet < kFineAltitudeScaleCeilingFeet;
+    frame.speedScale = BuildSpeedScale(aircraft.calibratedAirspeedKts);
+    frame.altitudeScale = BuildAltitudeScale(aircraft.altitudeFeet, frame.fineAltitudeScale);
+    frame.headingScale = BuildHeadingScale(aircraft.headingDegrees);
+
+    // The energy chevrons slide beside the left wing of the flight-path marker,
+    // clear of the bank ticks above it.
+    const float energyCueOffset = Clamp(std::fabs(aircraft.energyRate) * 0.014f, 0.025f, 0.10f);
+    const float energyCueX = attitude.fpmPosition.x + kEnergyCueOffsetXHudUnits;
     frame.energyChevronUpVisible = aircraft.energyRate > 0.45f;
     frame.energyChevronDownVisible = aircraft.energyRate < -0.45f;
     frame.energyChevronUpPosition =
-        HudVec2 {attitude.fpmPosition.x, Clamp(attitude.fpmPosition.y + energyCueOffset, -0.50f, 0.56f)};
+        HudVec2 {energyCueX, Clamp(attitude.fpmPosition.y + energyCueOffset, -0.50f, 0.56f)};
     frame.energyChevronDownPosition =
-        HudVec2 {attitude.fpmPosition.x, Clamp(attitude.fpmPosition.y - energyCueOffset, -0.56f, 0.50f)};
+        HudVec2 {energyCueX, Clamp(attitude.fpmPosition.y - energyCueOffset, -0.56f, 0.50f)};
     return frame;
 }
 
@@ -717,8 +881,10 @@ HudWeaponFrame BuildWeaponFrame(const HudInputSample& input) noexcept
     frame.dynamicLaunchZoneVisible = frame.targetVisible;
     frame.rangeCueVisible = frame.targetVisible;
     const TargetState target = BuildTargetStateForHud(input.target);
-    const float rangeFactor = Clamp(target.rangeNm / std::max(frame.launchZone.rmax1Nm, 0.1f), 0.0f, 1.0f);
-    frame.rangeCuePosition = HudVec2 {0.0f, kDlzBottomY + rangeFactor * kDlzHeight};
+    frame.rangeCuePosition = HudVec2 {0.0f, LaunchZoneRangeToHudY(target.rangeNm, frame.launchZone)};
+    frame.launchZoneRmax2Y = LaunchZoneRangeToHudY(frame.launchZone.rmax2Nm, frame.launchZone);
+    frame.launchZoneRmin2Y = LaunchZoneRangeToHudY(frame.launchZone.rmin2Nm, frame.launchZone);
+    frame.launchZoneRmin1Y = LaunchZoneRangeToHudY(frame.launchZone.rmin1Nm, frame.launchZone);
     frame.breakXVisible = frame.airToAirVisible && input.target.valid && frame.launchZone.tooClose;
     frame.missileCircleVisible = frame.airToAirVisible;
     frame.selectedMissileTimeOfFlightSeconds =
@@ -739,7 +905,6 @@ HudWeaponFrame BuildWeaponFrame(const HudInputSample& input) noexcept
 HudGunFrame BuildGunFrame(const HudInputSample& input) noexcept
 {
     HudGunFrame frame;
-    const AircraftState aircraft = BuildAircraftStateForHud(input.aircraft);
     const bool armed = IsWeaponArmedForHud(input.weapon);
     const bool airToAirGun =
         input.weapon.masterMode == HudMasterMode::AirToAir &&
@@ -882,10 +1047,7 @@ HudAirGroundFrame BuildAirGroundFrame(const HudInputSample& input) noexcept
 HudApproachFrame BuildApproachFrame(const HudInputSample& input, const HudAttitudeFrame& attitude) noexcept
 {
     HudApproachFrame frame;
-    frame.landingVisible =
-        input.approach.landingModeActive ||
-        input.approach.landingGearDown ||
-        input.weapon.masterMode == HudMasterMode::Landing;
+    frame.landingVisible = IsLandingPresentation(input);
     frame.forceCalibratedAirspeed = input.approach.landingGearDown;
     frame.fineAltitudeScale = frame.landingVisible;
     frame.minusTwoPointFivePitchLineVisible = frame.landingVisible;
@@ -898,11 +1060,16 @@ HudApproachFrame BuildApproachFrame(const HudInputSample& input, const HudAttitu
         input.approach.landingDeclutterActive &&
         !input.approach.weightOnWheels;
     frame.rollIndicatorVisible = !frame.declutterActive;
-    frame.headingTapeShiftedUp = frame.landingVisible;
+    // Both presentations aim symbols at the lower half of the glass, where the
+    // heading scale would sit on top of them.
+    frame.headingTapeShiftedUp =
+        frame.landingVisible || input.weapon.masterMode == HudMasterMode::AirToGround;
     return frame;
 }
 
-HudIlsFrame BuildIlsFrame(const HudInputSample& input, const HudApproachFrame& approach) noexcept
+HudIlsFrame BuildIlsFrame(const HudInputSample& input,
+                          const HudApproachFrame& approach,
+                          const HudAttitudeFrame& attitude) noexcept
 {
     HudIlsFrame frame;
     const bool ilsAvailable =
@@ -912,16 +1079,22 @@ HudIlsFrame BuildIlsFrame(const HudInputSample& input, const HudApproachFrame& a
     frame.barsVisible = ilsAvailable && !approach.declutterActive;
     frame.localizerDeviationDots = Clamp(FiniteOr(input.ils.localizerDeviationDots, 0.0f), -2.5f, 2.5f);
     frame.glideslopeDeviationDots = Clamp(FiniteOr(input.ils.glideslopeDeviationDots, 0.0f), -2.5f, 2.5f);
-    frame.localizerBarPosition = HudVec2 {frame.localizerDeviationDots * 0.075f, 0.0f};
-    frame.glideslopeBarPosition = HudVec2 {0.0f, frame.glideslopeDeviationDots * 0.075f};
+    // Deviations read against the flight-path marker: centered bars cross on it.
+    // Without a displayable marker they fall back to the page center.
+    const HudVec2 barsReference =
+        input.approach.flightPathMarkerAvailable ? attitude.fpmPosition : HudVec2 {};
+    frame.localizerBarPosition =
+        HudVec2 {barsReference.x + frame.localizerDeviationDots * 0.075f, barsReference.y};
+    frame.glideslopeBarPosition =
+        HudVec2 {barsReference.x, barsReference.y + frame.glideslopeDeviationDots * 0.075f};
     frame.commandSteeringVisible =
         ilsAvailable &&
         input.ils.commandSteeringActive &&
         !approach.declutterActive &&
         input.approach.flightPathMarkerAvailable;
     frame.commandSteeringPosition = HudVec2 {
-        Clamp(frame.localizerDeviationDots * 0.065f, -0.22f, 0.22f),
-        Clamp(frame.glideslopeDeviationDots * 0.065f, -0.22f, 0.22f)};
+        barsReference.x + Clamp(frame.localizerDeviationDots * 0.065f, -0.22f, 0.22f),
+        barsReference.y + Clamp(frame.glideslopeDeviationDots * 0.065f, -0.22f, 0.22f)};
     frame.wSteeringVisible =
         ilsAvailable &&
         !approach.declutterActive &&
@@ -930,6 +1103,33 @@ HudIlsFrame BuildIlsFrame(const HudInputSample& input, const HudApproachFrame& a
     frame.wSteeringPosition = HudVec2 {
         gunBoreCrossPosition.x,
         gunBoreCrossPosition.y - 11.0f * kHudUnitsPerMil};
+    return frame;
+}
+
+HudNavigationFrame BuildNavigationFrame(const NavigationInputSample& navigation) noexcept
+{
+    HudNavigationFrame frame;
+    frame.steerpointVisible = navigation.steerpointValid;
+    const ProjectedHudPoint steerpoint =
+        ProjectConformalPoint(navigation.steerpointAzimuthRad, navigation.steerpointElevationRad);
+    frame.steerpointPosition = HudVec2 {
+        Clamp(
+            steerpoint.position.x,
+            -kSteerpointHorizontalLimitHudUnits,
+            kSteerpointHorizontalLimitHudUnits),
+        Clamp(
+            steerpoint.position.y,
+            -kSteerpointVerticalLimitHudUnits,
+            kSteerpointVerticalLimitHudUnits)};
+    frame.steerpointLimited = frame.steerpointVisible &&
+        (std::fabs(steerpoint.position.x) > kSteerpointHorizontalLimitHudUnits ||
+         std::fabs(steerpoint.position.y) > kSteerpointVerticalLimitHudUnits);
+    frame.steerpointNumber = std::max(0, std::min(navigation.steerpointNumber, 99));
+    frame.steerpointRangeNm =
+        SanitizedNonNegative(navigation.steerpointRangeMeters) * kMetersToNauticalMiles;
+    const float timeToSteerpoint = FiniteOr(navigation.timeToSteerpointSeconds, -1.0f);
+    frame.timeToSteerpointVisible = frame.steerpointVisible && timeToSteerpoint >= 0.0f;
+    frame.timeToSteerpointSeconds = std::max(timeToSteerpoint, 0.0f);
     return frame;
 }
 } // namespace
@@ -976,6 +1176,8 @@ AircraftState BuildAircraftStateForHud(const AircraftInputSample& aircraft) noex
     const float inputMach = FiniteOr(aircraft.mach, 0.0f);
     state.mach = inputMach > 0.01f ? inputMach : trueSpeedMps / kSeaLevelMachMetersPerSecond;
     state.altitudeFeet = std::max(FiniteOr(aircraft.altitudeMeters, 0.0f), 0.0f) * kMetersToFeet;
+    state.calibratedAirspeedKts =
+        CalibratedAirspeedKnots(state.mach, FiniteOr(aircraft.altitudeMeters, 0.0f));
     state.radarAltitudeFeet = std::max(FiniteOr(aircraft.radioAltitudeMeters, 0.0f), 0.0f) * kMetersToFeet;
     state.verticalSpeedFpm = -FiniteOr(aircraft.downSpeedMps, 0.0f) * kMetersPerSecondToFeetPerMinute;
     state.normalLoadG = FiniteOr(aircraft.normalLoadFactor, 1.0f);
@@ -1002,12 +1204,13 @@ HudFrame BuildHudFrame(const HudInputSample& input) noexcept
 {
     HudFrame frame;
     frame.attitude = ResolveHudAttitude(input.aircraft);
-    frame.airData = BuildAirDataFrame(input.aircraft, frame.attitude);
+    frame.airData = BuildAirDataFrame(input, frame.attitude);
     frame.weapon = BuildWeaponFrame(input);
     frame.gun = BuildGunFrame(input);
     frame.airGround = BuildAirGroundFrame(input);
     frame.approach = BuildApproachFrame(input, frame.attitude);
-    frame.ils = BuildIlsFrame(input, frame.approach);
+    frame.ils = BuildIlsFrame(input, frame.approach, frame.attitude);
+    frame.navigation = BuildNavigationFrame(input.navigation);
     return frame;
 }
 
