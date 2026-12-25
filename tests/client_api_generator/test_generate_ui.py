@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import subprocess
 import sys
@@ -110,6 +111,17 @@ class GenerateUiTests(unittest.TestCase):
             self.assertEqual(explicit_map["reticles"], implicit_map["reticles"])
             self.assertEqual(explicit_map["primitives"], implicit_map["primitives"])
             self.assertNotIn("apiLevel", explicit_map)
+
+    def test_control_characters_stay_inside_one_cpp_literal(self) -> None:
+        spec = importlib.util.spec_from_file_location("generate_ui", self.generator)
+        assert spec is not None and spec.loader is not None
+        generate_ui = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = generate_ui
+        self.addCleanup(sys.modules.pop, spec.name, None)
+        spec.loader.exec_module(generate_ui)
+
+        self.assertEqual(generate_ui.cpp_string("A\nB\t7"), "A\\012B\\0117")
+        self.assertEqual(generate_ui.cpp_string("\"\\"), "\\\"\\\\")
 
     def test_empty_page_class_suffix_derives_the_ui_name_on_python_37(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

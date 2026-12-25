@@ -307,7 +307,12 @@ def camel_case(value: str) -> str:
 
 
 def cpp_string(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("\"", "\\\"")
+    """Escape text for a C++ string literal, including authored line breaks."""
+    escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+    # Three octal digits cannot absorb the character that follows, unlike a hexadecimal escape.
+    return "".join(
+        f"\\{ord(character):03o}" if ord(character) < 0x20 or ord(character) == 0x7F else character
+        for character in escaped)
 
 
 def stable_transport_id(canonical_key: str) -> int:
