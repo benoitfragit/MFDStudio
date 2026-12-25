@@ -1,45 +1,46 @@
 {
   "name": "Nav",
   "title": "HSD",
-  "bg": "#020A04FF",
-  "titleDisplay": { "visible": false },
-  "blinkTypes": [
-    { "name": "fast", "durationMs": 300 },
-    { "name": "caution", "durationMs": 700 }
-  ],
+  "bg": "#000000FF",
+  "titleDisplay": {"visible": false},
+  "blinkTypes": [{"name": "fast", "durationMs": 300}, {"name": "caution", "durationMs": 700}],
   "defaultBlink": "fast",
-  "layers": [
-    { "id": "background" },
-    { "id": "symbols" },
-    { "id": "ownship" },
-    { "id": "overlay" }
+  "layers": [{"id": "background"}, {"id": "threats"}, {"id": "symbols"}, {"id": "datalink"}, {"id": "ownship"}, {"id": "overlay"}],
+  "dynamicReticleBindings": [
+    {"templateId": "nav_threat_ring", "layerId": "threats", "orderInLayer": 0},
+    {"templateId": "datalink_friendly", "layerId": "datalink", "orderInLayer": 0},
+    {"templateId": "datalink_wingman", "layerId": "datalink", "orderInLayer": 1},
+    {"templateId": "datalink_unknown", "layerId": "datalink", "orderInLayer": 2},
+    {"templateId": "datalink_hostile", "layerId": "datalink", "orderInLayer": 3}
   ],
   "staticReticles": [
-    { "id": "nav_compass", "layerId": "background", "template": "nav_compass", "stroke": "#00EFFFFF" },
-    { "id": "nav_bullseye", "layerId": "symbols", "template": "nav_bullseye", "show": false, "stroke": "#00EFFFFF" },
-
-    { "id": "flight_leg_1", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "flight_leg_2", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "flight_leg_3", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "flight_leg_4", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "flight_leg_5", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "flight_leg_6", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "flight_leg_7", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "show": false, "stroke": "#00EFFFFF" },
-
-    { "id": "stpt_1", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "stpt_2", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "stpt_3", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "stpt_4", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "stpt_5", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "stpt_6", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "stpt_7", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "show": false, "stroke": "#00EFFFFF" },
-    { "id": "stpt_8", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "show": false, "stroke": "#00EFFFFF" },
-
-    { "id": "nav_ownship", "layerId": "ownship", "template": "nav_ownship", "stroke": "#00EFFFFF" },
-
-    { "id": "nav_heading_box", "layerId": "overlay", "template": "nav_heading_box", "stroke": "#FFE800FF" },
-    { "id": "nav_data", "layerId": "overlay", "template": "nav_data", "stroke": "#00EFFFFF" },
-    { "id": "nav_status", "layerId": "overlay", "template": "nav_status", "stroke": "#FFE800FF" },
-    { "id": "osb_legends", "layerId": "overlay", "template": "osb_legends_tpl", "stroke": "#FFE800FF" }
+    {"id": "nav_rings_centered", "layerId": "background", "template": "nav_rings_centered", "stroke": "#FFFFFFFF"},
+    {"id": "nav_rings_depressed", "layerId": "background", "template": "nav_rings_depressed", "position": [0, -0.45], "stroke": "#FFFFFFFF", "show": false},
+    {"id": "nav_compass", "layerId": "background", "template": "nav_compass", "stroke": "#FFFFFFFF", "scale": 0.36},
+    {"id": "nav_bullseye", "layerId": "symbols", "template": "nav_bullseye", "stroke": "#00D8F0FF"},
+    {"id": "flight_leg_1", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "flight_leg_2", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "flight_leg_3", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "flight_leg_4", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "flight_leg_5", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "flight_leg_6", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "flight_leg_7", "layerId": "symbols", "template": "hsd_flight_leg_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "stpt_1", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "stpt_2", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "stpt_3", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "stpt_4", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "stpt_5", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "stpt_6", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "stpt_7", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "stpt_8", "layerId": "symbols", "template": "hsd_steerpoint_tpl", "stroke": "#FFFFFFFF"},
+    {"id": "nav_radar_volume", "layerId": "ownship", "template": "nav_radar_volume", "stroke": "#00D8F0FF"},
+    {"id": "nav_ownship", "layerId": "ownship", "template": "nav_ownship", "stroke": "#00D8F0FF"},
+    {"id": "nav_range", "layerId": "overlay", "template": "mfd_range_scale", "stroke": "#FFE800FF"},
+    {"id": "nav_bullseye_data", "layerId": "overlay", "template": "mfd_bullseye_data", "position": [-0.83, -0.7], "stroke": "#00D8F0FF"},
+    {"id": "nav_data", "layerId": "overlay", "template": "nav_data", "stroke": "#00D8F0FF"},
+    {"id": "osb_legends", "layerId": "overlay", "template": "osb_legends_tpl", "stroke": "#FFE800FF"},
+    {"id": "osb_highlight", "layerId": "overlay", "template": "osb_highlight_tpl", "position": [-0.3, -0.895]},
+    {"id": "soi_border", "layerId": "overlay", "template": "mfd_soi_border", "stroke": "#FFFFFFFF", "show": false},
+    {"id": "not_soi", "layerId": "overlay", "template": "mfd_message", "position": [0, -0.2], "stroke": "#A8A8A8FF", "show": false, "text": "NOT SOI"}
   ]
 }

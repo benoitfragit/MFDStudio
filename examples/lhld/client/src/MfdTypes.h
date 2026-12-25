@@ -9,8 +9,8 @@
  * @file
  * @brief Semantic input and projected-frame types for the reusable LHLD core.
  *
- * The types here are the integration boundary for the three MFD pages
- * (Radar/FCR, SMS, NAV/HSD). External avionics fill @ref MfdInputSample once per
+ * The types here are the integration boundary for the MFD pages
+ * (FCR, SMS, HSD, targeting pod, weapon video and format menu). External avionics fill @ref MfdInputSample once per
  * rendered frame and pass it to @ref MfdController::Populate. The bundled
  * @ref MfdRadarSimulation is only one possible producer of that sample.
  */
@@ -67,7 +67,63 @@ enum class MfdPage
     /** @brief Horizontal situation display (HSD/NAV) page. */
     Nav,
     /** @brief Air-to-ground delivery profile page. */
-    Ag
+    Ag,
+    /** @brief Format-selection menu page. */
+    Menu,
+    /** @brief FCR ground-map page. */
+    GroundMap,
+    /** @brief HSD declutter-option control page. */
+    NavControl,
+    /** @brief Targeting-pod page. */
+    Tgp,
+    /** @brief Electro-optical weapon video page. */
+    Wpn,
+    /** @brief Built-in-test page. */
+    Test,
+    /** @brief Data-transfer page. */
+    Dte,
+    /** @brief Page without any sensor or stores data. */
+    Blank
+};
+
+/**
+ * @brief Display format an operator can assign to one format-select button.
+ *
+ * A format is what the operator chooses; the page that presents it can depend
+ * on the master mode. See @ref ResolveMfdPage.
+ */
+enum class MfdFormat
+{
+    /** @brief No format assigned. */
+    Blank,
+    /** @brief Fire-control radar: air-to-air scope or ground map. */
+    Fcr,
+    /** @brief Stores management: weapon, inventory or selective jettison. */
+    Sms,
+    /** @brief Horizontal situation display. */
+    Hsd,
+    /** @brief Targeting pod. */
+    Tgp,
+    /** @brief Electro-optical weapon video. */
+    Wpn,
+    /** @brief Built-in test. */
+    Test,
+    /** @brief Data transfer. */
+    Dte
+};
+
+/** @brief Number of format-select buttons at the bottom of one MFD. */
+inline constexpr std::size_t kFormatSlotCount = 3U;
+
+/** @brief Formats assigned to one MFD and the slot currently displayed. */
+struct MfdFormatSelection
+{
+    /** @brief Formats behind OSB 14, OSB 13 and OSB 12, in that order. */
+    std::array<MfdFormat, kFormatSlotCount> slots {{MfdFormat::Fcr, MfdFormat::Sms, MfdFormat::Hsd}};
+    /** @brief Index of the displayed slot in [0, kFormatSlotCount). */
+    std::size_t activeSlot = 0U;
+    /** @brief True while the format menu replaces the displayed format. */
+    bool menuOpen = false;
 };
 
 /** @brief Fire-control radar search/track submode. */
@@ -204,7 +260,10 @@ struct RadarTrack
     float headingDeg = 90.0f;
     /** @brief Closure in knots; positive means the range is decreasing. */
     float closureKts = 0.0f;
-    /** @brief Target aspect angle in degrees. */
+    /**
+     * @brief Target aspect angle in degrees, [-180, 180].
+     * Zero is seen from behind and 180 head-on; positive shows the right side.
+     */
     float aspectDeg = 0.0f;
     /** @brief Track ground speed in knots. */
     float speedKts = 0.0f;
@@ -219,6 +278,8 @@ struct RadarTrack
  *
  * The panel produces command intent. The input source validates it and may
  * normalize constrained state, such as forcing NORM when STT is commanded.
+ * The bugged track is not part of it: it is commanded with
+ * @ref MfdInputSource::BugTrack and published through @ref RadarTrack::state.
  */
 struct RadarSettings
 {
@@ -246,8 +307,6 @@ struct RadarSettings
     MfdVec2 cursorPosition {};
     /** @brief Antenna elevation command in degrees, [-60, 60]. */
     float antennaElevationDeg = 0.0f;
-    /** @brief Index of the bugged track, or -1 when no track is designated. */
-    int buggedTrack = -1;
     /** @brief Animated antenna azimuth in degrees, updated by the simulation. */
     float antennaAzimuthDeg = 0.0f;
 };
@@ -296,6 +355,16 @@ struct StoresState
 inline bool IsAirGroundStoreStation(const int station) noexcept
 {
     return station == 3 || station == 6 || station == 7;
+}
+
+/**
+ * @brief Returns whether a 1-based station carries the demo air-to-air missile.
+ * @param station 1-based station number.
+ * @return `true` for the wing-tip and outboard missile stations.
+ */
+inline bool IsAirAirStoreStation(const int station) noexcept
+{
+    return station == 1 || station == 2 || station == 8 || station == 9;
 }
 
 /**
@@ -404,6 +473,301 @@ struct NavState
     std::array<Steerpoint, kSteerpointCount> steerpoints {};
 };
 
+/** @brief Maximum number of datalink tracks shown on the FCR and HSD. */
+inline constexpr std::size_t kMaxDatalinkTracks = 16U;
+/** @brief Maximum number of preplanned threat rings shown on the HSD. */
+inline constexpr std::size_t kMaxThreatRings = 8U;
+/** @brief Maximum number of ground-map radar returns. */
+inline constexpr std::size_t kMaxGroundReturns = 32U;
+
+/** @brief Sensor-of-interest cue presented by this MFD. */
+enum class SensorOfInterest
+{
+    /** @brief No cue is drawn; this is the presentation of sources without SOI data. */
+    NotPublished,
+    /** @brief The displayed sensor page is the sensor of interest. */
+    ThisDisplay,
+    /** @brief Another display owns the sensor of interest. */
+    OtherDisplay
+};
+
+/** @brief Air-combat-mode scan pattern. */
+enum class AcmSubmode
+{
+    /** @brief Fixed HUD-sized scan. */
+    Hud,
+    /** @brief Tall and narrow vertical scan. */
+    Vertical,
+    /** @brief Single boresight beam. */
+    Boresight,
+    /** @brief Cursor-steered scan. */
+    Slewable
+};
+
+/** @brief Stores presentation selected on the SMS format. */
+enum class StoresView
+{
+    /** @brief Weapon data of the current master mode. */
+    Weapon,
+    /** @brief Loadout of every station. */
+    Inventory,
+    /** @brief Selective-jettison station selection. */
+    SelectiveJettison
+};
+
+/** @brief Targeting-pod operating mode. */
+enum class TgpMode
+{
+    /** @brief Pod powered without video. */
+    Standby,
+    /** @brief Air-to-ground video. */
+    AirToGround
+};
+
+/** @brief Targeting-pod field of view. */
+enum class TgpFieldOfView
+{
+    /** @brief Wide field of view; brackets show the narrow one. */
+    Wide,
+    /** @brief Narrow field of view. */
+    Narrow
+};
+
+/** @brief Targeting-pod stabilization mode. */
+enum class TgpTrackMode
+{
+    /** @brief Inertially stabilized, not tracking. */
+    Inertial,
+    /** @brief Scene track. */
+    Area,
+    /** @brief Object track; a box surrounds the target. */
+    Point
+};
+
+/** @brief Imaging polarity shared by the targeting pod and weapon video. */
+enum class VideoPolarity
+{
+    /** @brief Hot objects are bright. */
+    WhiteHot,
+    /** @brief Hot objects are dark. */
+    BlackHot
+};
+
+/** @brief Weapon-video delivery submode. */
+enum class WeaponVideoSubmode
+{
+    /** @brief Preplanned line of sight. */
+    Preplanned,
+    /** @brief Visual line of sight. */
+    Visual,
+    /** @brief Boresight line of sight. */
+    Boresight
+};
+
+/** @brief Layers an operator can remove from the HSD. */
+struct HsdLayers
+{
+    /** @brief Range rings. */
+    bool rings = true;
+    /** @brief FCR scan volume. */
+    bool radarVolume = true;
+    /** @brief Flight-plan steerpoints and legs. */
+    bool route = true;
+    /** @brief Preplanned threat rings. */
+    bool threats = true;
+    /** @brief Datalink tracks. */
+    bool datalink = true;
+};
+
+/** @brief Ground-map controls. */
+struct GroundMapControls
+{
+    /** @brief Range scale in nautical miles. */
+    float rangeScaleNm = 40.0f;
+    /** @brief Cursor position, each axis in [-1, 1]; y spans the range scale. */
+    MfdVec2 cursorPosition {};
+    /** @brief True when the source must hold the published returns; a silent radar still blanks them. */
+    bool frozen = false;
+};
+
+/** @brief Targeting-pod controls. */
+struct TgpControls
+{
+    /** @brief Operating mode. */
+    TgpMode mode = TgpMode::Standby;
+    /** @brief Field of view. */
+    TgpFieldOfView fieldOfView = TgpFieldOfView::Wide;
+    /** @brief Stabilization mode. */
+    TgpTrackMode trackMode = TgpTrackMode::Inertial;
+    /** @brief Video polarity. */
+    VideoPolarity polarity = VideoPolarity::WhiteHot;
+    /** @brief True while the laser is armed. */
+    bool laserArmed = false;
+};
+
+/** @brief Weapon-video controls. */
+struct WeaponVideoControls
+{
+    /** @brief True when the weapon is powered. */
+    bool powered = false;
+    /** @brief Delivery submode. */
+    WeaponVideoSubmode submode = WeaponVideoSubmode::Preplanned;
+    /** @brief True when the narrow seeker field of view is selected. */
+    bool narrowFieldOfView = false;
+    /** @brief Video polarity. */
+    VideoPolarity polarity = VideoPolarity::WhiteHot;
+};
+
+/**
+ * @brief Operator controls of the overlays and pages added around the FCR.
+ *
+ * Default values reproduce the presentation of a source that publishes none of
+ * these data: no SOI cue and no air-combat mode.
+ */
+struct AvionicsControls
+{
+    /** @brief Sensor-of-interest cue of the displayed page. */
+    SensorOfInterest sensorOfInterest = SensorOfInterest::NotPublished;
+    /** @brief True when the FCR presents an air-combat mode instead of a search mode. */
+    bool acmSelected = false;
+    /** @brief Selected air-combat scan pattern. */
+    AcmSubmode acmSubmode = AcmSubmode::Hud;
+    /** @brief Stores presentation. */
+    StoresView storesView = StoresView::Weapon;
+    /** @brief True while the HSD control page replaces the HSD. */
+    bool hsdControlOpen = false;
+    /** @brief HSD layer selection. */
+    HsdLayers hsdLayers {};
+    /** @brief Ground-map controls. */
+    GroundMapControls groundMap {};
+    /** @brief Targeting-pod controls. */
+    TgpControls tgp {};
+    /** @brief Weapon-video controls. */
+    WeaponVideoControls weaponVideo {};
+};
+
+/** @brief Identity of one datalink track. */
+enum class DatalinkIdentity
+{
+    /** @brief Friendly aircraft outside the flight. */
+    Friendly,
+    /** @brief Member of the ownship flight. */
+    Wingman,
+    /** @brief Unidentified aircraft. */
+    Unknown,
+    /** @brief Hostile aircraft. */
+    Hostile
+};
+
+/** @brief One datalink track relative to ownship. */
+struct DatalinkTrack
+{
+    /** @brief True when the track is published. */
+    bool active = false;
+    /** @brief Track identity selecting the symbol. */
+    DatalinkIdentity identity = DatalinkIdentity::Unknown;
+    /** @brief True bearing from ownship in degrees. */
+    float bearingDeg = 0.0f;
+    /** @brief Range from ownship in nautical miles. */
+    float rangeNm = 0.0f;
+    /** @brief True heading in degrees. */
+    float headingDeg = 0.0f;
+    /** @brief Altitude in feet MSL. */
+    float altitudeFt = 0.0f;
+    /** @brief Position in the flight, used by @ref DatalinkIdentity::Wingman. */
+    int flightNumber = 0;
+    /** @brief True when ownship radar tracks the same aircraft; the symbol is filled. */
+    bool radarCorrelated = false;
+};
+
+/** @brief One preplanned surface threat relative to ownship. */
+struct ThreatRing
+{
+    /** @brief True when the threat is published. */
+    bool active = false;
+    /** @brief True bearing from ownship in degrees. */
+    float bearingDeg = 0.0f;
+    /** @brief Range from ownship in nautical miles. */
+    float rangeNm = 0.0f;
+    /** @brief Lethal radius in nautical miles. */
+    float radiusNm = 0.0f;
+    /** @brief Number drawn at the ring center. */
+    int label = 0;
+};
+
+/** @brief One ground-map radar return. */
+struct GroundReturn
+{
+    /** @brief True when the return is published. */
+    bool active = false;
+    /** @brief Range from ownship in nautical miles. */
+    float rangeNm = 0.0f;
+    /** @brief Azimuth relative to boresight in degrees, positive right. */
+    float azimuthDeg = 0.0f;
+};
+
+/** @brief Missile launch zone against the designated FCR track. */
+struct LaunchZone
+{
+    /** @brief True when the zone is computed. */
+    bool valid = false;
+    /** @brief Minimum launch range in nautical miles. */
+    float minimumNm = 0.0f;
+    /** @brief Shortest range of the no-escape zone in nautical miles. */
+    float maneuverMinimumNm = 0.0f;
+    /** @brief Longest range of the no-escape zone in nautical miles. */
+    float maneuverMaximumNm = 0.0f;
+    /** @brief Maximum launch range in nautical miles. */
+    float maximumNm = 0.0f;
+};
+
+/** @brief Targeting-pod measurements. */
+struct TgpTelemetry
+{
+    /** @brief Slant range to the line-of-sight point in nautical miles. */
+    float slantRangeNm = 0.0f;
+    /** @brief Time to release or impact in seconds. */
+    float timeToGoSeconds = 0.0f;
+    /** @brief Line-of-sight azimuth relative to boresight in degrees. */
+    float azimuthDeg = 0.0f;
+    /** @brief Line-of-sight depression below boresight in degrees. */
+    float depressionDeg = 0.0f;
+    /** @brief True while the laser fires. */
+    bool laserFiring = false;
+};
+
+/** @brief Weapon-video measurements. */
+struct WeaponVideoTelemetry
+{
+    /** @brief True once the seeker finished its spin-up. */
+    bool timedOut = false;
+    /** @brief True when the seeker line of sight allows a launch. */
+    bool insideLaunchLimits = false;
+    /** @brief Seeker line of sight relative to boresight in degrees. */
+    MfdVec2 seekerAngleDeg {};
+};
+
+/** @brief Published state of the overlays and pages added around the FCR. */
+struct AvionicsState
+{
+    /** @brief Effective operator controls. */
+    AvionicsControls controls {};
+    /** @brief Datalink tracks shared by the FCR and HSD. */
+    std::array<DatalinkTrack, kMaxDatalinkTracks> datalink {};
+    /** @brief Preplanned threat rings. */
+    std::array<ThreatRing, kMaxThreatRings> threats {};
+    /** @brief Ground-map returns. */
+    std::array<GroundReturn, kMaxGroundReturns> groundReturns {};
+    /** @brief Launch zone of the designated track. */
+    LaunchZone launchZone {};
+    /** @brief FCR track slot answering an IFF interrogation, or -1. */
+    int iffReplyTrack = -1;
+    /** @brief Targeting-pod measurements. */
+    TgpTelemetry tgp {};
+    /** @brief Weapon-video measurements. */
+    WeaponVideoTelemetry weaponVideo {};
+};
+
 /**
  * @brief Complete semantic sample consumed by the MFD projection and controller.
  *
@@ -426,6 +790,14 @@ struct MfdInputSample
     StoresState stores {};
     /** @brief Navigation state. */
     NavState nav {};
+    /**
+     * @brief Formats assigned to this MFD, used for the bottom legend row.
+     * @note Fill it from @ref MfdFormatManager::Selection when several pages are
+     * shown; the default always marks the FCR as displayed.
+     */
+    MfdFormatSelection formats {};
+    /** @brief FCR overlay, ground map, datalink, targeting-pod and weapon-video state. */
+    AvionicsState avionics {};
 };
 
 /** @brief Projected B-scope presentation of one radar track. */
@@ -437,7 +809,7 @@ struct RadarTrackView
     RadarTrackState state = RadarTrackState::Search;
     /** @brief B-scope position in MFD space. */
     MfdVec2 position {};
-    /** @brief Track heading rotation in degrees relative to the display. */
+    /** @brief Counterclockwise rotation of the target heading relative to ownship. */
     float rotationDegrees = 0.0f;
     /** @brief Derived target altitude in thousands of feet MSL. */
     float altitudeThousandsFt = 0.0f;

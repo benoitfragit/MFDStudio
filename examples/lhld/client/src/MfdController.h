@@ -13,16 +13,9 @@
 #include <array>
 #include <string>
 
+#include "MfdFcrOverlay.h"
+#include "MfdSensorPages.h"
 #include "MfdTypes.h"
-
-namespace lhld_ui
-{
-class LhldUi;
-class RadarBuggedTrackDynamicReticle;
-class RadarRwsTrackDynamicReticle;
-class RadarSttTrackDynamicReticle;
-class RadarTwsTrackDynamicReticle;
-}
 
 namespace lhld
 {
@@ -33,7 +26,7 @@ namespace lhld
  * The controller owns only generated dynamic-reticle handles. Each population
  * call receives a complete semantic sample, projects it through
  * @ref BuildMfdFrame, and writes every generated handle required by the Radar,
- * SMS, HSD and A-G pages. It never owns or mutates simulation state.
+ * SMS, HSD, A-G and added pages. It never owns or mutates simulation state.
  */
 class MfdController
 {
@@ -80,5 +73,10 @@ private:
     std::array<lhld_ui::RadarTwsTrackDynamicReticle*, kMaxRadarTracks> twsTracks_ {};
     std::array<lhld_ui::RadarBuggedTrackDynamicReticle*, kMaxRadarTracks> buggedTracks_ {};
     std::array<lhld_ui::RadarSttTrackDynamicReticle*, kMaxRadarTracks> sttTracks_ {};
+    std::array<lhld_ui::RadarAcmTrackDynamicReticle*, kMaxRadarTracks> acmTracks_ {};
+    /** @brief Overlay added to the FCR page. */
+    MfdFcrOverlay fcrOverlay_ {};
+    /** @brief Added pages and HSD tactical layers. */
+    MfdSensorPages sensorPages_ {};
 };
 } // namespace lhld

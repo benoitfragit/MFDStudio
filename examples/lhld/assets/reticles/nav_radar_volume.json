@@ -1,0 +1,9 @@
+{
+  "id": "nav_radar_volume",
+  "lineWidth": 0.004,
+  "elements": [
+    {"id": "left_limit", "type": "line", "start": [0, 0], "end": [-0.19, 0.36], "exposed": true},
+    {"id": "right_limit", "type": "line", "start": [0, 0], "end": [0.19, 0.36], "exposed": true},
+    {"id": "range_cap", "type": "arc", "at": [0, 0], "radius": 0.3722, "startAngleDegrees": 59.3003, "endAngleDegrees": 120.6997, "segments": 48, "exposed": true}
+  ]
+}

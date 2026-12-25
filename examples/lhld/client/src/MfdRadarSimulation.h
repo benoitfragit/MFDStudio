@@ -17,6 +17,7 @@
  * this source resolves mode constraints and publishes effective radar state.
  */
 
+#include "MfdAvionicsSimulation.h"
 #include "MfdInputSource.h"
 
 namespace lhld
@@ -42,6 +43,16 @@ public:
     void ApplyRadarControls(const RadarSettings& controls) noexcept override;
 
     /**
+     * @brief Bugs one track of the current radar picture.
+     * @param trackIndex Published track slot; a slot without an active track is refused
+     * and keeps the current bug.
+     */
+    void BugTrack(int trackIndex) noexcept override;
+
+    /** @brief Drops the bugged track. */
+    void UnbugTrack() noexcept override;
+
+    /**
      * @brief Selects the shared aircraft master mode.
      * @param mode Master mode requested by the panel.
      */
@@ -58,6 +69,12 @@ public:
      * @param nav Panel-owned navigation state.
      */
     void SetNavState(const NavState& nav) noexcept override;
+
+    /**
+     * @brief Applies FCR overlay, ground-map, pod and weapon-video controls.
+     * @param controls Panel-owned controls.
+     */
+    void ApplyAvionicsControls(const AvionicsControls& controls) noexcept override;
 
     /**
      * @brief Advances the airspace and sweep by one bounded deterministic step.
@@ -100,10 +117,23 @@ private:
      */
     void RefreshPublishedTracks() noexcept;
 
+    /**
+     * @brief Designates the nearest track inside the air-combat scan.
+     * @note Runs only while an air-combat mode is selected without a designated track.
+     */
+    void AcquireAirCombatTrack() noexcept;
+
+    /** @brief Leaves the expanded display in STT and air combat, which present one track. */
+    void ForceNormalFieldOfViewWhenTracking() noexcept;
+
+    /** @brief Producer of datalink, threat, ground-map, pod and weapon data. */
+    MfdAvionicsSimulation avionics_ {};
     /** @brief Semantic sample produced for the projection and controller. */
     MfdInputSample inputs_ {};
     /** @brief Nose-relative airspace tracks integrated each step. */
     std::array<SimTrack, kMaxRadarTracks> airspace_ {};
+    /** @brief Slot of the track the radar holds, or -1. */
+    int designatedTrack_ = -1;
     /** @brief Animated antenna azimuth normalized to the active scan width. */
     float sweepFraction_ = 0.0f;
     /** @brief Sweep travel direction, +1 or -1. */

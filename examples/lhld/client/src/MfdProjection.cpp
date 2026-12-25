@@ -27,7 +27,10 @@ constexpr float kScopeHeight = kScopeTop - kScopeBottom;
 constexpr float kFcrDisplayHalfAngleDeg = 60.0f;
 constexpr float kMaxElevationDeg = 60.0f;
 constexpr float kFeetPerNauticalMile = 6076.12f;
-constexpr float kCompassRadius = 0.72f;
+// HSD geometry shared with nav_rings_centered.json and nav_rings_depressed.json.
+constexpr float kCenteredRingRadius = 0.72f;
+constexpr float kDepressedRingRadius = 1.2f;
+constexpr float kDepressedOwnshipY = -0.45f;
 constexpr float kDegToRad = 0.01745329252f;
 constexpr float kRadToDeg = 57.2957795131f;
 
@@ -142,27 +145,6 @@ bool ComputeInterceptSteeringAngleDeg(const RadarTrack& track,
     return std::isfinite(steeringAngleDeg);
 }
 
-// Maps a relative bearing/range onto the heading-up HSD compass rose.
-NavSymbolView ProjectPolarSymbol(const float bearingDeg,
-                                 const float rangeNm,
-                                 const float headingDeg,
-                                 const float rangeScaleNm) noexcept
-{
-    NavSymbolView view;
-    const float fraction = RangeFraction(rangeNm, rangeScaleNm);
-    if (fraction < 0.0f || fraction > 1.0f)
-    {
-        return view;
-    }
-
-    const float relativeDeg = WrapDegrees(Finite(bearingDeg, 0.0f) - Finite(headingDeg, 0.0f));
-    const float radius = fraction * kCompassRadius;
-    const float angle = relativeDeg * kDegToRad;
-    view.position = MfdVec2 {radius * std::sin(angle), radius * std::cos(angle)};
-    view.visible = true;
-    return view;
-}
-
 float Distance(const MfdVec2 start, const MfdVec2 end) noexcept
 {
     const float dx = end.x - start.x;
@@ -209,7 +191,8 @@ RadarTrackView ProjectRadarTrack(const RadarTrack& track,
     view.position = MfdVec2 {
         Clamp(displayPoint.azimuthDeg / kFcrDisplayHalfAngleDeg, -1.0f, 1.0f) * kScopeHalfWidth,
         kScopeBottom + Clamp(fraction, 0.0f, 1.0f) * kScopeHeight};
-    view.rotationDegrees = WrapDegrees(track.aspectDeg);
+    // Runtime rotations are counterclockwise; the display is heading-up.
+    view.rotationDegrees = WrapDegrees(Finite(ownship.headingDeg, 0.0f) - Finite(track.headingDeg, 0.0f));
     view.altitudeThousandsFt = DerivedAltitudeThousandsFt(track, ownship);
     view.hostile = track.hostile;
     view.extrapolated = track.quality == RadarTrackQuality::Extrapolated;
@@ -218,19 +201,57 @@ RadarTrackView ProjectRadarTrack(const RadarTrack& track,
     return view;
 }
 
+MfdVec2 RadarCursorFromDisplay(const MfdVec2 position) noexcept
+{
+    return MfdVec2 {
+        Clamp(Finite(position.x, 0.0f) / kScopeHalfWidth, -1.0f, 1.0f),
+        Clamp(Finite(position.y, 0.0f) / kScopeTop, -1.0f, 1.0f)};
+}
+
+float HsdOuterRingRadius(const NavState& nav) noexcept
+{
+    return nav.centeredDisplay ? kCenteredRingRadius : kDepressedRingRadius;
+}
+
+MfdVec2 HsdOwnshipPosition(const NavState& nav) noexcept
+{
+    return MfdVec2 {0.0f, nav.centeredDisplay ? 0.0f : kDepressedOwnshipY};
+}
+
+NavSymbolView ProjectHsdSymbol(const float bearingDeg,
+                               const float rangeNm,
+                               const NavState& nav,
+                               const OwnshipState& ownship) noexcept
+{
+    NavSymbolView view;
+    const float fraction = RangeFraction(rangeNm, nav.rangeScaleNm);
+    if (fraction < 0.0f || fraction > 1.0f)
+    {
+        return view;
+    }
+
+    const float relativeDeg = WrapDegrees(Finite(bearingDeg, 0.0f) - Finite(ownship.headingDeg, 0.0f));
+    const float radius = fraction * HsdOuterRingRadius(nav);
+    const float angle = relativeDeg * kDegToRad;
+    const MfdVec2 center = HsdOwnshipPosition(nav);
+    view.position = MfdVec2 {center.x + radius * std::sin(angle), center.y + radius * std::cos(angle)};
+    view.visible = true;
+    return view;
+}
+
 MfdVec2 StationSelectPosition(const int station) noexcept
 {
     // Centers matching the authored pylon anchors in sms_stations.json.
     static constexpr MfdVec2 kStations[kStationCount] = {
-        {-0.48f, -0.13f},
-        {-0.33f, -0.02f},
-        {-0.19f, 0.06f},
-        {-0.07f, 0.12f},
-        {0.00f, -0.20f},
-        {0.07f, 0.12f},
-        {0.19f, 0.06f},
-        {0.33f, -0.02f},
-        {0.48f, -0.13f}};
+        {-0.73f, -0.31f},
+        {-0.61f, -0.05f},
+        {-0.49f, 0.21f},
+        {-0.37f, 0.47f},
+        {0.00f, 0.72f},
+        {0.37f, 0.47f},
+        {0.49f, 0.21f},
+        {0.61f, -0.05f},
+        {0.73f, -0.31f}};
 
     if (station < 1 || station > static_cast<int>(kStationCount))
     {
@@ -298,8 +319,6 @@ MfdFrame BuildMfdFrame(const MfdInputSample& input) noexcept
         radar.buggedVisible = true;
         radar.designatedTrackIndex = static_cast<int>(index);
         radar.buggedTrack = view;
-        radar.buggedTrack.rotationDegrees =
-            WrapDegrees(Finite(input.tracks[index].aspectDeg, 0.0f));
         radar.datablockVisible = true;
 
         float steeringAngleDeg = 0.0f;
@@ -318,21 +337,28 @@ MfdFrame BuildMfdFrame(const MfdInputSample& input) noexcept
 
     // HSD (NAV) page.
     NavFrame& nav = frame.nav;
-    nav.compassRotationDegrees = WrapDegrees(-input.ownship.headingDeg);
+    // Runtime rotations are counterclockwise: north moves left when ownship turns right.
+    nav.compassRotationDegrees = WrapDegrees(Finite(input.ownship.headingDeg, 0.0f));
     const std::size_t waypointCount =
         static_cast<std::size_t>(std::clamp(input.nav.waypointCount, 1, static_cast<int>(kSteerpointCount)));
     for (std::size_t index = 0; index < waypointCount; ++index)
     {
         const Steerpoint& steerpoint = input.nav.steerpoints[index];
-        nav.steerpoints[index] = ProjectPolarSymbol(
-            steerpoint.bearingDeg, steerpoint.rangeNm, input.ownship.headingDeg, input.nav.rangeScaleNm);
+        nav.steerpoints[index] =
+            ProjectHsdSymbol(steerpoint.bearingDeg, steerpoint.rangeNm, input.nav, input.ownship);
     }
     for (std::size_t index = 0; index + 1U < waypointCount; ++index)
     {
         nav.flightPlanLegs[index] = BuildFlightPlanLeg(nav.steerpoints[index], nav.steerpoints[index + 1U]);
     }
-    nav.bullseye = ProjectPolarSymbol(
-        input.nav.bullseyeBearingDeg, input.nav.bullseyeRangeNm, input.ownship.headingDeg, input.nav.rangeScaleNm);
+    nav.bullseye =
+        ProjectHsdSymbol(input.nav.bullseyeBearingDeg, input.nav.bullseyeRangeNm, input.nav, input.ownship);
+
+    if (!input.avionics.controls.hsdLayers.route)
+    {
+        nav.steerpoints = {};
+        nav.flightPlanLegs = {};
+    }
 
     if (input.nav.declutterActive)
     {

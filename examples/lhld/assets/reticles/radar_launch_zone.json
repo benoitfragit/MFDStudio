@@ -1,0 +1,11 @@
+{
+  "id": "radar_launch_zone",
+  "lineWidth": 0.0055,
+  "elements": [
+    {"id": "column", "type": "line", "start": [0.68, -0.3], "end": [0.68, 0.3], "exposed": true},
+    {"id": "maximum", "type": "line", "start": [0.65, 0.3], "end": [0.71, 0.3], "exposed": true},
+    {"id": "minimum", "type": "line", "start": [0.65, -0.3], "end": [0.71, -0.3], "exposed": true},
+    {"id": "maneuver_zone", "type": "rectangle", "width": 0.025, "height": 0.2, "filled": false, "exposed": true, "at": [0.695, 0]},
+    {"id": "target_caret", "type": "polyline", "points": [[0.62, 0.025], [0.665, 0], [0.62, -0.025]], "closed": false, "exposed": true}
+  ]
+}

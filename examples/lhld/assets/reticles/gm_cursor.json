@@ -1,0 +1,8 @@
+{
+  "id": "gm_cursor",
+  "lineWidth": 0.003,
+  "elements": [
+    {"id": "horizontal", "type": "line", "start": [-2, 0], "end": [2, 0]},
+    {"id": "vertical", "type": "line", "start": [0, -2], "end": [0, 2]}
+  ]
+}

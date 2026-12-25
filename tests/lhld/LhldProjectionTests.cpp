@@ -588,9 +588,11 @@ TEST(LhldSimulation, RadarSourcePublishesOnlyDesignatedTrackInStt)
 {
     lhld::MfdRadarSimulation simulation;
     lhld::RadarSettings controls;
+    controls.rangeScaleNm = 80.0f;
+    simulation.ApplyRadarControls(controls);
+    simulation.BugTrack(0);
     controls.submode = lhld::RadarSubmode::Stt;
     controls.rangeScaleNm = 40.0f;
-    controls.buggedTrack = 0;
     simulation.ApplyRadarControls(controls);
 
     const lhld::MfdInputSample& input = simulation.Inputs();
@@ -630,7 +632,7 @@ TEST(LhldSimulation, ExpandedDisplayRemainsAvailableForBuggedRwsTrack)
     lhld::MfdRadarSimulation simulation;
     lhld::RadarSettings controls = simulation.Inputs().radar;
     controls.fieldOfView = lhld::RadarFieldOfView::Expanded;
-    controls.buggedTrack = 1;
+    simulation.BugTrack(1);
     simulation.ApplyRadarControls(controls);
 
     EXPECT_EQ(simulation.Inputs().radar.fieldOfView, lhld::RadarFieldOfView::Expanded);
@@ -642,8 +644,10 @@ TEST(LhldSimulation, RadarSourceMaintainsDesignatedTrackOutsideSearchVolume)
 {
     lhld::MfdRadarSimulation simulation;
     lhld::RadarSettings controls;
+    controls.rangeScaleNm = 80.0f;
+    simulation.ApplyRadarControls(controls);
+    simulation.BugTrack(0);
     controls.rangeScaleNm = 40.0f;
-    controls.buggedTrack = 0;
     simulation.ApplyRadarControls(controls);
 
     // Seed 0 starts beyond the 40 NM search scale, but the radar owns and

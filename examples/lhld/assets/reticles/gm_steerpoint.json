@@ -1,0 +1,7 @@
+{
+  "id": "gm_steerpoint",
+  "lineWidth": 0.004,
+  "elements": [
+    {"id": "mark", "type": "polyline", "points": [[0, 0.035], [0.035, 0], [0, -0.035], [-0.035, 0]], "closed": true}
+  ]
+}

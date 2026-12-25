@@ -2,8 +2,8 @@
   "id": "radar_tws_track",
   "lineWidth": 0.005,
   "elements": [
-    { "id": "track_symbol", "type": "square", "size": 0.072, "filled": false },
-    { "id": "track_vector", "type": "line", "reticleScaleSensitive": false, "start": [0.0, 0.036], "end": [0.0, 0.125] },
-    { "id": "track_altitude", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0.0, -0.115], "size": 0.076, "align": "center", "text": "20", "letterSpacing": 0.003 }
+    {"id": "track_symbol", "type": "square", "size": 0.072, "filled": false, "exposed": true},
+    {"id": "track_vector", "type": "line", "reticleScaleSensitive": false, "start": [0.0, 0.036], "end": [0.0, 0.125], "exposed": true},
+    {"id": "track_altitude", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0.0, -0.115], "size": 0.076, "align": "center", "text": "20", "letterSpacing": 0.003}
   ]
 }

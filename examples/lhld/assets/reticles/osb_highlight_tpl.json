@@ -1,0 +1,8 @@
+{
+  "id": "osb_highlight_tpl",
+  "lineWidth": 0.002,
+  "elements": [
+    {"id": "box", "type": "rectangle", "width": 0.1, "height": 0.096, "filled": true, "fill": "#FFE800FF", "stroke": "#FFE800FF"},
+    {"id": "label", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [0, 0], "size": 0.09, "align": "center", "text": "", "letterSpacing": 0.004, "stroke": "#000000FF"}
+  ]
+}

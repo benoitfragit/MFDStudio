@@ -1,0 +1,7 @@
+{
+  "id": "gm_return",
+  "lineWidth": 0.003,
+  "elements": [
+    {"id": "blob", "type": "rectangle", "width": 0.036, "height": 0.022, "filled": true, "fill": "#FFFFFFFF"}
+  ]
+}

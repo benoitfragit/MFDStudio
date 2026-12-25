@@ -1,0 +1,9 @@
+{
+  "id": "mfd_range_scale",
+  "lineWidth": 0.004,
+  "elements": [
+    {"id": "increase", "type": "triangle", "points": [[-0.94, 0.575], [-0.86, 0.575], [-0.9, 0.628]], "filled": false},
+    {"id": "range", "type": "text", "reticleRotationSensitive": false, "reticleScaleSensitive": false, "at": [-0.945, 0.45], "size": 0.09, "align": "left", "text": "40", "letterSpacing": 0.004},
+    {"id": "decrease", "type": "triangle", "points": [[-0.94, 0.325], [-0.86, 0.325], [-0.9, 0.272]], "filled": false}
+  ]
+}

@@ -15,7 +15,7 @@ and APIs.
 
 ![LHLD tactical radar running in MFDStudio](./docs/src/images/lhld/lhld-radar.png)
 
-The shipped examples range from a complete four-page avionics console to a
+The shipped examples range from a complete avionics console with a working format menu to a
 reusable, live-driven HUD. Browse the [visual gallery](https://benoitfragit.github.io/MFDStudio/gallery.html),
 or jump directly to the [LHLD](https://benoitfragit.github.io/MFDStudio/handbook/lhld.html)
 and [HUD](https://benoitfragit.github.io/MFDStudio/handbook/hud.html) guides.
