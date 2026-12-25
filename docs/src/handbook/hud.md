@@ -96,7 +96,12 @@ the panel. Without
 `--animate`, the simulation stops at the documented instant and the picture does
 not change.
 
-![A climbing right turn](../images/hud/hud-turn.gif)
+![Tour of the eight HUD scenes](../images/hud/hud-demo.gif)
+
+The tour plays the eight scenes in turn: navigation, climbing right turn,
+missile, gun without a lock, gun in a turn, CCIP, strafe and ILS approach. Watch
+the horizon tilt in the turns, the bank pointer leave its scale beyond 45
+degrees, and the gun funnel bend with the aircraft.
 
 ### Reproduce a scene
 
@@ -124,11 +129,11 @@ The equivalent settings in the `hud_client` panel, starting from a reset:
 | Scene | Panel settings | Simulated time |
 |---|---|---|
 | `nav` | Mode NAV | 3 s |
-| `turn` | Mode NAV, stick at 25 % right and 15 % nose-up | 2 s |
+| `turn` | Mode NAV, stick at 25 % right and 15 % nose-up | 1.5 s |
 | `landing` | Mode LDG, gear down, landing mode, ILS powered, selected and valid, command steering, throttle at idle, stick at 0.2 % nose-up, terrain at 4560 m | 104 s |
 | `missile` | Mode A-A, missile | 3 s |
 | `eegs` | Mode A-A, gun with EEGS, no lock | 3 s |
-| `eegs-turn` | Mode A-A, gun with EEGS, no lock, stick at 25 % right and 30 % nose-up | 2 s |
+| `eegs-turn` | Mode A-A, gun with EEGS, no lock, stick at 25 % right and 30 % nose-up | 1.5 s |
 | `ccip` | Mode A-G, CCIP | 3 s |
 | `strafe` | Mode A-G, STRF | 3 s |
 
@@ -163,12 +168,16 @@ show the target box without it.
 
 ![Gun scene before and after](../images/hud/hud-before-after-eegs.png)
 
-- Angles use the scale of the mil-sized reticles and start at the boresight cross.
-  They used to be a third shorter and to start at the page center.
+- Angles and milliradians share one scale of 25 degrees across the page and start
+  at the boresight cross. Angles used to be spread over 30 degrees from the page
+  center, while the mil-sized reticles were drawn for 20.5 degrees.
+- The flight path marker, the pitch bars, the target box and the bank scale have
+  their milliradian sizes.
 - The gun funnel is a flared corridor. It used to be a short straight V.
 - The horizon, the pitch ladder and the bank scale now tilt the right way: in a
   right turn the horizon rises on the right. They used to be mirrored, while the
-  flight path marker was not.
+  flight path marker was not. The turn pair is taken at 2 s, beyond 45 degrees of
+  bank, where the bank pointer is off its scale.
 - The three scales move behind a fixed index and carry round values. The
   heading labels used to show 350 as `50` and 010 as `10`.
 - The speed box shows calibrated airspeed, as its `C` says. It used to show true
@@ -182,7 +191,8 @@ They come from the real `mfd_window` and `hud_runtime`, run on Linux with
 software OpenGL. The repository implements the UDP channel and stencil clipping
 on Windows only, so that run used throwaway replacements of those two pieces.
 Nothing was retouched; the before/after pairs only place two captures side by
-side. The "before" captures use the same scenes with the previous runtime.
+side, the tour adds a caption below the picture, and the drawing of the sizes
+adds its orange dimensions. The "before" captures use the same scenes with the previous runtime.
 
 ## Reading the display
 
@@ -195,11 +205,11 @@ side. The "before" captures use the same scenes with the previous runtime.
 - **Calibrated airspeed** is derived from Mach and altitude in the standard
   atmosphere. The formula ignores the shock wave in front of the probe above
   Mach 1.
-- **Heading scale position.** It sits at the bottom of the glass and moves up in
+- **Heading scale position.** It sits below the bank scale and moves up in
   landing mode, where the flight path marker comes down.
-- **Bank scale.** The ticks are fixed, at 10, 20, 30, 45 and 60 degrees on each
-  side. The pointer hangs toward the earth: in a right bank it moves right.
-  The scale moves down in landing mode, away from the flight path marker.
+- **Bank scale.** The ticks are fixed, at 10, 20, 30 and 45 degrees on each side.
+  The pointer hangs toward the earth: in a right bank it moves right. It
+  disappears beyond 45 degrees of bank.
 - **Left data block.** `ARM` or `SIM`, Mach, the mode in use, then the selected
   weapon. Load factor is above the speed scale.
 - **Right data block.** Radar altitude, range in nautical miles (`F` for a
@@ -218,10 +228,11 @@ side. The "before" captures use the same scenes with the previous runtime.
   center.
 - **Energy cue.** The caret left of the flight path marker is above the wing
   when the aircraft gains energy, below when it loses energy.
-- **Ghost horizon.** Wings level, the horizon leaves the glass above about 17.6
-  degrees of nose-up pitch and below about 0.8 degree of nose-down pitch. A
-  row of short dashes pinned at the edge then only shows on which side it lies;
-  it is not at its true angle.
+- **Ghost horizon.** Wings level, the horizon leaves the glass above about 21.5
+  degrees of nose-up pitch and below about 1 degree of nose-down pitch. A row of
+  short dashes, 8 degrees from the center of the field of view, then only shows
+  on which side it lies; it is not at its true angle. In a steep bank it stops at
+  the edge of the ladder window, which is closer.
 - **Clipping.** The pitch ladder is cut at the speed and altitude scales, and its
   rungs are hidden behind the heading scale. Where stencil clipping is not
   available, the lines simply cross.
@@ -229,10 +240,11 @@ side. The "before" captures use the same scenes with the previous runtime.
 What the layout rests on: the arrangement of the data blocks, the label formats,
 the fixed bank scale with its pointer, the place of the boresight cross, the size
 and place of the missile circle and the bomb fall line starting at the flight
-path marker follow the author's captures in `examples/hud/visual_ref`. The CAS formula, the ILS reference, the
-`B` letter, the energy caret and the 20.5 degree scale are design choices of
-this example. None of it was checked against a flight or simulator manual for
-this version. CCRP and dogfight presentations do not exist in this example.
+path marker follow the author's captures in `examples/hud/visual_ref`. The
+[sizes and positions listed below](#sizes-and-positions) come from the public
+Falcon BMS Dash-34 manual. The CAS formula, the ILS reference, the `B` letter, the
+energy caret and the place of the heading scale are design choices of this
+example. CCRP and dogfight presentations do not exist in this example.
 
 ## Replacing the ImGui sample panel
 
@@ -521,28 +533,48 @@ independent scales (a ~58 degree pitch scale, an 18 degree azimuth scale and a
 14 degree elevation scale) that made the pitch ladder, radar/target cues and
 A-G cues disagree with each other.
 
-The scale comes from the mil-sized reticles, which are authored at 0.0056 HUD
-units per mil:
-
-- one degree is 17.4533 mils, so `0.0056 * 17.4533 = 0.0977` HUD units per
-  degree, on both axes;
-- the page spans `[-1, +1]`, which is **20.5 degrees** wide and high;
+- the page spans `[-1, +1]`, which is **25 degrees** wide and high;
+- one degree is `2 / 25 = 0.08` HUD units, on both axes;
+- one milliradian is `0.08 / 17.4533 = 0.004584` HUD units;
 - the zero angle is the **boresight cross**, at `(0, 0.82)`, not the page center.
-  The glass therefore shows about 1.8 degrees above the boresight and 18.6
+  The glass therefore shows about 2.3 degrees above the boresight and 22.8
   degrees below it, which leaves room for the angle of attack of an approach.
 
 `HudConformalProjection()` returns these values, including `boresightPosition`.
 `ProjectBoresightAngularOffsetToHud()` returns page positions, while
 `ProjectPitchOffsetToHud()` returns a length along the ladder.
 
-Earlier versions used 30 degrees around the page center. That scale disagreed
-with the mil-sized reticles: an angle in degrees was drawn a third shorter than
-the same angle in mils. The author's CCIP capture in `examples/hud/visual_ref`,
-measured on its pitch ladder and brought to the size of this page, gives 17 to 18
-degrees with the angles counted from the cross. The exact field of view of the
-aircraft was not checked in a manual.
+The 25 degrees are the total field of view given by public sources for the
+wide-angle conventional HUD of the F-16C ([f-16.net](https://www.f-16.net/forum/viewtopic.php?t=9959),
+[Aerotronics](https://aerotronicsllc.com/whyhud.html)). The HUD chapter of the
+Dash-34 names that HUD for the Block 50/52 but gives no angle in the pages that
+were read. The real field is a circle; this page shows the square around it.
 
-Pitch ladder bars are drawn every 5 degrees at `y = degrees * 0.0977`. Bars above
+### Sizes and positions
+
+![Sizes drawn over the navigation scene](../images/hud/hud-geometry.png)
+
+These values come from the HUD chapter of the Falcon BMS manual
+[TO 1F-16CMAM-34-1-1](https://cdn.falcon-bms.com/docs/4.37/TO%201F-16CMAM-34-1-1%20BMS.pdf),
+version 4.37:
+
+| Symbol | Value | Page |
+|---|---|---|
+| Flight path marker | Circle 10 mR across, wings 10 mR, tail 5 mR | 108 |
+| W-steering cue | 11 mR below the boresight cross | 108 |
+| Target designator box | 25 mR per side | 109 |
+| Bank scale | 70 mR radius, center 50 mR below the center of the field of view, up to 45 degrees | 110 |
+| Pitch bars | Every 5 degrees, 25 mR long, dashed below the horizon | 112 |
+| Ghost horizon | On a circle of 8 degrees radius | 112 |
+| Nadir symbol | Circle 31.4 mR across, 15.7 mR line | 112 |
+
+The gun, CCIP, strafe, missile and ILS reticles were not checked in the manual.
+They keep the milliradian sizes they were authored with, redrawn at the new scale;
+the strafe reticle is still 50 mR across. The gap in the middle of the pitch bars
+and the length of the bank marks are design choices. The attitude awareness arc
+belongs to the dogfight presentation, which this example does not have.
+
+Pitch ladder bars are drawn every 5 degrees at `y = degrees * 0.08`. Bars above
 the horizon are solid, bars below are dashed, and the `-2.5` degree bar is a
 separate landing-mode reticle. The ladder turns about the boresight cross. The
 authored `examples/hud/assets/reticles/hud_pitch_ladder.json` encodes exactly

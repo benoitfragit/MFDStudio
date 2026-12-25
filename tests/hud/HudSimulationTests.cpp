@@ -50,7 +50,9 @@ constexpr float kDegreesToRadians = 0.017453292519943295f;
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kFeetToMeters = 0.3048f;
 constexpr float kGunBoreCrossHudY = 0.82f;
-constexpr float kHudUnitsPerMil = 0.0056f;
+constexpr float kHudFieldOfViewDegrees = 25.0f;
+constexpr float kMilsPerDegree = 17.4533f;
+constexpr float kHudUnitsPerMil = 2.0f / (kHudFieldOfViewDegrees * kMilsPerDegree);
 constexpr float kFunnelNearRangeFeet = 600.0f;
 constexpr float kFunnelFarRangeFeet = 3000.0f;
 
@@ -1934,8 +1936,8 @@ TEST(HudProjectionTests, PitchLadderUsesTheScaleOfTheMilReticles)
 {
     // One degree is 17.4533 mils: the ladder and the mil-sized reticles must
     // measure the same angle with the same length.
-    EXPECT_NEAR(ProjectPitchOffsetToHud(1.0f).y, 17.4533f * kHudUnitsPerMil, 1.0e-5f);
-    EXPECT_NEAR(HudPitchLadderVerticalFovDegrees(), 20.46f, 0.01f);
+    EXPECT_NEAR(ProjectPitchOffsetToHud(1.0f).y, kMilsPerDegree * kHudUnitsPerMil, 1.0e-5f);
+    EXPECT_NEAR(HudPitchLadderVerticalFovDegrees(), kHudFieldOfViewDegrees, 0.01f);
     EXPECT_NEAR(ProjectPitchOffsetToHud(10.0f).y, 2.0f * ProjectPitchOffsetToHud(5.0f).y, 1.0e-5f);
     EXPECT_NEAR(ProjectPitchOffsetToHud(0.0f).y, 0.0f, 1.0e-6f);
     // The ladder must sit on the horizon at level flight, then move one bar down
@@ -1969,8 +1971,8 @@ TEST(HudProjectionTests, PitchZeroPlacesLadderOnTheBoresightAndPlusFiveMovesOneB
 TEST(HudProjectionTests, ConformalProjectionCenterEdgesAndOutsideFov)
 {
     const hud::HudAngularProjection projection = HudConformalProjection();
-    ASSERT_NEAR(projection.horizontalFovDeg, 20.46f, 0.01f);
-    ASSERT_NEAR(projection.verticalFovDeg, 20.46f, 0.01f);
+    ASSERT_NEAR(projection.horizontalFovDeg, kHudFieldOfViewDegrees, 0.01f);
+    ASSERT_NEAR(projection.verticalFovDeg, kHudFieldOfViewDegrees, 0.01f);
     EXPECT_FLOAT_EQ(projection.boresightPosition.y, kGunBoreCrossHudY);
 
     const hud::ProjectedHudPoint center = ProjectBoresightAngularOffsetToHud(0.0f, 0.0f);

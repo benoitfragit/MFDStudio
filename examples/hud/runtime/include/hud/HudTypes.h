@@ -547,7 +547,7 @@ struct HudAttitudeFrame
     float trueHorizonRotationDegrees = 0.0f;
     /** True when the true horizon is inside the visible HUD aperture. */
     bool trueHorizonVisible = true;
-    /** Edge-clamped ghost-horizon HUD position. */
+    /** Ghost-horizon HUD position, 8 degrees from the page center or at the edge of the window when closer. */
     HudVec2 ghostHorizonPosition {};
     /** Ghost-horizon rotation in degrees. */
     float ghostHorizonRotationDegrees = 0.0f;
@@ -571,6 +571,8 @@ struct HudAttitudeFrame
     HudVec2 nadirPosition {};
     /** True when recovery guidance should be shown for unusual attitude or sink rate. */
     bool levelRecoveryVisible = false;
+    /** True while the bank is within the 45 degrees covered by the bank scale. */
+    bool bankPointerVisible = true;
 };
 
 /**

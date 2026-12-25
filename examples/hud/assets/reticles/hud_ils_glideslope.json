@@ -5,11 +5,11 @@
       "id": "glideslope_bar",
       "type": "line",
       "start": [
-        -0.24,
+        -0.1964,
         0.0
       ],
       "end": [
-        0.24,
+        0.1964,
         0.0
       ],
       "stroke": "#33FF88FF",

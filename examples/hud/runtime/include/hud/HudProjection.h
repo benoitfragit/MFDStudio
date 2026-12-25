@@ -27,8 +27,8 @@ namespace hud
  *
  * The HUD uses one explicit field of view so pitch ladder bars, radar/target
  * cues, missile cues and A-G cues all map angles to authored HUD units with the
- * same 1:1 scale. The scale is the one of the mil-sized reticles, about 20.5
- * degrees across the page. All values are resolved in `HudProjection.cpp`; this
+ * same 1:1 scale, 25 degrees across the page. Mil-sized reticles are authored
+ * with that scale too. All values are resolved in `HudProjection.cpp`; this
  * struct only exposes them so integrations and tests can reason about the scale.
  */
 struct HudAngularProjection
@@ -71,7 +71,7 @@ HUD_RUNTIME_API HudAngularProjection HudConformalProjection() noexcept;
 
 /**
  * @brief Returns the total vertical field of view of the pitch ladder, degrees.
- * @return Field of view of the page height, about 20.5 degrees.
+ * @return Field of view of the page height, 25 degrees.
  * @note The authored `hud_pitch_ladder.json` bar positions must match this
  * scale; a regression test guards the C++/JSON consistency.
  */

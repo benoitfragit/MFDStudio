@@ -72,7 +72,7 @@
           "type": "rectangle",
           "position": [
             0,
-            -0.5
+            -0.7
           ],
           "width": 0.76,
           "height": 0.2,
@@ -129,7 +129,7 @@
           "type": "rectangle",
           "position": [
             0,
-            -0.545
+            -0.745
           ],
           "width": 0.7,
           "height": 0.056,
@@ -715,12 +715,12 @@
           "id": "zenith_arm_vertical",
           "type": "line",
           "start": [
-            0,
-            -0.05
+            0.0,
+            -0.0409
           ],
           "end": [
-            0,
-            0.05
+            0.0,
+            0.0409
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.004
@@ -729,12 +729,12 @@
           "id": "zenith_arm_horizontal",
           "type": "line",
           "start": [
-            -0.05,
-            0
+            -0.0409,
+            0.0
           ],
           "end": [
-            0.05,
-            0
+            0.0409,
+            0.0
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.004
@@ -743,12 +743,12 @@
           "id": "zenith_arm_diag_0",
           "type": "line",
           "start": [
-            -0.03,
-            -0.03
+            -0.0246,
+            -0.0246
           ],
           "end": [
-            0.03,
-            0.03
+            0.0246,
+            0.0246
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.004
@@ -757,12 +757,12 @@
           "id": "zenith_arm_diag_1",
           "type": "line",
           "start": [
-            -0.03,
-            0.03
+            -0.0246,
+            0.0246
           ],
           "end": [
-            0.03,
-            -0.03
+            0.0246,
+            -0.0246
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.004
@@ -777,7 +777,7 @@
         {
           "id": "nadir_circle",
           "type": "circle",
-          "radius": 0.031,
+          "radius": 0.072,
           "filled": false,
           "stroke": "#33FF88FF",
           "thickness": 0.004
@@ -787,11 +787,11 @@
           "type": "line",
           "start": [
             0,
-            0.031
+            0.072
           ],
           "end": [
             0,
-            0.062
+            0.1439
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.004
@@ -800,12 +800,12 @@
           "id": "nadir_inner_high",
           "type": "line",
           "start": [
-            -0.02,
-            0.012
+            -0.0464,
+            0.0279
           ],
           "end": [
-            0.02,
-            0.012
+            0.0464,
+            0.0279
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.003
@@ -814,12 +814,12 @@
           "id": "nadir_inner_low",
           "type": "line",
           "start": [
-            -0.02,
-            -0.012
+            -0.0464,
+            -0.0279
           ],
           "end": [
-            0.02,
-            -0.012
+            0.0464,
+            -0.0279
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.003
@@ -930,15 +930,15 @@
           "points": [
             [
               0,
-              -0.262
+              -0.3129
             ],
             [
               -0.02,
-              -0.22600000000000003
+              -0.2769
             ],
             [
               0.02,
-              -0.22600000000000003
+              -0.2769
             ]
           ],
           "filled": false,
@@ -956,11 +956,11 @@
           "type": "line",
           "start": [
             0.0,
-            -0.27
+            -0.3209
           ],
           "end": [
             0.0,
-            -0.31
+            -0.3575
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005
@@ -969,12 +969,12 @@
           "id": "bank_tick_left_10",
           "type": "line",
           "start": [
-            -0.0469,
-            -0.2659
+            -0.0557,
+            -0.316
           ],
           "end": [
-            -0.0507,
-            -0.2876
+            -0.0597,
+            -0.3386
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -983,12 +983,12 @@
           "id": "bank_tick_right_10",
           "type": "line",
           "start": [
-            0.0469,
-            -0.2659
+            0.0557,
+            -0.316
           ],
           "end": [
-            0.0507,
-            -0.2876
+            0.0597,
+            -0.3386
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -997,12 +997,12 @@
           "id": "bank_tick_left_20",
           "type": "line",
           "start": [
-            -0.0923,
-            -0.2537
+            -0.1097,
+            -0.3015
           ],
           "end": [
-            -0.0999,
-            -0.2744
+            -0.1176,
+            -0.323
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -1011,12 +1011,12 @@
           "id": "bank_tick_right_20",
           "type": "line",
           "start": [
-            0.0923,
-            -0.2537
+            0.1097,
+            -0.3015
           ],
           "end": [
-            0.0999,
-            -0.2744
+            0.1176,
+            -0.323
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -1025,82 +1025,54 @@
           "id": "bank_tick_left_30",
           "type": "line",
           "start": [
-            -0.135,
-            -0.2338
+            -0.1604,
+            -0.2779
           ],
           "end": [
-            -0.155,
-            -0.2685
+            -0.1719,
+            -0.2977
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.005
+          "thickness": 0.0038
         },
         {
           "id": "bank_tick_right_30",
           "type": "line",
           "start": [
-            0.135,
-            -0.2338
+            0.1604,
+            -0.2779
           ],
           "end": [
-            0.155,
-            -0.2685
+            0.1719,
+            -0.2977
           ],
           "stroke": "#33FF88FF",
-          "thickness": 0.005
+          "thickness": 0.0038
         },
         {
           "id": "bank_tick_left_45",
           "type": "line",
           "start": [
-            -0.1909,
-            -0.1909
+            -0.2269,
+            -0.2269
           ],
           "end": [
-            -0.2065,
-            -0.2065
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0038
-        },
-        {
-          "id": "bank_tick_right_45",
-          "type": "line",
-          "start": [
-            0.1909,
-            -0.1909
-          ],
-          "end": [
-            0.2065,
-            -0.2065
-          ],
-          "stroke": "#33FF88FF",
-          "thickness": 0.0038
-        },
-        {
-          "id": "bank_tick_left_60",
-          "type": "line",
-          "start": [
-            -0.2338,
-            -0.135
-          ],
-          "end": [
-            -0.2685,
-            -0.155
+            -0.2528,
+            -0.2528
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005
         },
         {
-          "id": "bank_tick_right_60",
+          "id": "bank_tick_right_45",
           "type": "line",
           "start": [
-            0.2338,
-            -0.135
+            0.2269,
+            -0.2269
           ],
           "end": [
-            0.2685,
-            -0.155
+            0.2528,
+            -0.2528
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005
@@ -2490,11 +2462,11 @@
           "type": "line",
           "start": [
             -0.3,
-            -0.455
+            -0.655
           ],
           "end": [
             -0.3,
-            -0.43
+            -0.63
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -2504,11 +2476,11 @@
           "type": "line",
           "start": [
             -0.2,
-            -0.455
+            -0.655
           ],
           "end": [
             -0.2,
-            -0.43
+            -0.63
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -2518,11 +2490,11 @@
           "type": "line",
           "start": [
             -0.1,
-            -0.455
+            -0.655
           ],
           "end": [
             -0.1,
-            -0.43
+            -0.63
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -2532,11 +2504,11 @@
           "type": "line",
           "start": [
             0.0,
-            -0.455
+            -0.655
           ],
           "end": [
             0.0,
-            -0.43
+            -0.63
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -2546,11 +2518,11 @@
           "type": "line",
           "start": [
             0.1,
-            -0.455
+            -0.655
           ],
           "end": [
             0.1,
-            -0.43
+            -0.63
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -2560,11 +2532,11 @@
           "type": "line",
           "start": [
             0.2,
-            -0.455
+            -0.655
           ],
           "end": [
             0.2,
-            -0.43
+            -0.63
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -2574,11 +2546,11 @@
           "type": "line",
           "start": [
             0.3,
-            -0.455
+            -0.655
           ],
           "end": [
             0.3,
-            -0.43
+            -0.63
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.0038
@@ -2598,7 +2570,7 @@
           "type": "rectangle",
           "position": [
             0,
-            -0.545
+            -0.745
           ],
           "width": 0.17,
           "height": 0.08,
@@ -2612,7 +2584,7 @@
           "text": "000",
           "position": [
             0,
-            -0.545
+            -0.745
           ],
           "fontSize": 0.058,
           "align": "center",
@@ -2626,15 +2598,15 @@
           "points": [
             [
               0,
-              -0.462
+              -0.662
             ],
             [
               -0.014,
-              -0.497
+              -0.697
             ],
             [
               0.014,
-              -0.497
+              -0.697
             ]
           ],
           "filled": false,
@@ -2646,11 +2618,11 @@
           "type": "line",
           "start": [
             0,
-            -0.455
+            -0.655
           ],
           "end": [
             0,
-            -0.415
+            -0.615
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005,
@@ -2661,11 +2633,11 @@
           "type": "line",
           "start": [
             0,
-            -0.455
+            -0.655
           ],
           "end": [
             0,
-            -0.415
+            -0.615
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005,
@@ -2676,11 +2648,11 @@
           "type": "line",
           "start": [
             0,
-            -0.455
+            -0.655
           ],
           "end": [
             0,
-            -0.415
+            -0.615
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005,
@@ -2691,11 +2663,11 @@
           "type": "line",
           "start": [
             0,
-            -0.455
+            -0.655
           ],
           "end": [
             0,
-            -0.415
+            -0.615
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005,
@@ -2706,11 +2678,11 @@
           "type": "line",
           "start": [
             0,
-            -0.455
+            -0.655
           ],
           "end": [
             0,
-            -0.415
+            -0.615
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005,
@@ -2722,7 +2694,7 @@
           "text": "00",
           "position": [
             0,
-            -0.545
+            -0.745
           ],
           "fontSize": 0.048,
           "align": "center",
@@ -2736,7 +2708,7 @@
           "text": "00",
           "position": [
             0,
-            -0.545
+            -0.745
           ],
           "fontSize": 0.048,
           "align": "center",
@@ -2750,7 +2722,7 @@
           "text": "00",
           "position": [
             0,
-            -0.545
+            -0.745
           ],
           "fontSize": 0.048,
           "align": "center",
@@ -2764,7 +2736,7 @@
           "text": "00",
           "position": [
             0,
-            -0.545
+            -0.745
           ],
           "fontSize": 0.048,
           "align": "center",
@@ -2778,7 +2750,7 @@
           "text": "00",
           "position": [
             0,
-            -0.545
+            -0.745
           ],
           "fontSize": 0.048,
           "align": "center",
@@ -2967,8 +2939,8 @@
         {
           "id": "td_box",
           "type": "rectangle",
-          "width": 0.124,
-          "height": 0.124,
+          "width": 0.1146,
+          "height": 0.1146,
           "filled": false,
           "stroke": "#33FF88FF",
           "thickness": 0.0058
@@ -2995,7 +2967,7 @@
         {
           "id": "missile_circle",
           "type": "circle",
-          "radius": 0.26,
+          "radius": 0.2128,
           "filled": false,
           "stroke": "#33FF88FF",
           "thickness": 0.0052,
@@ -3005,12 +2977,12 @@
           "id": "range_mark_12",
           "type": "line",
           "start": [
-            0,
-            0.26
+            0.0,
+            0.2128
           ],
           "end": [
-            0,
-            0.29000000000000004
+            0.0,
+            0.2374
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005
@@ -3019,12 +2991,12 @@
           "id": "range_mark_9",
           "type": "line",
           "start": [
-            -0.26,
-            0
+            -0.2128,
+            0.0
           ],
           "end": [
-            -0.29000000000000004,
-            0
+            -0.2374,
+            0.0
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005
@@ -3033,12 +3005,12 @@
           "id": "range_mark_6",
           "type": "line",
           "start": [
-            0,
-            -0.26
+            0.0,
+            -0.2128
           ],
           "end": [
-            0,
-            -0.29000000000000004
+            0.0,
+            -0.2374
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005
@@ -3047,12 +3019,12 @@
           "id": "range_mark_3",
           "type": "line",
           "start": [
-            0.26,
-            0
+            0.2128,
+            0.0
           ],
           "end": [
-            0.29000000000000004,
-            0
+            0.2374,
+            0.0
           ],
           "stroke": "#33FF88FF",
           "thickness": 0.005

@@ -27,6 +27,13 @@ constexpr float kKnotsToMetersPerSecond = 0.514444f;
 constexpr float kNauticalMileToMeters = 1852.0f;
 constexpr float kVerticalScaleHalfSpan = 0.36f;
 constexpr float kHeadingScaleHalfSpan = 0.34f;
+// Authored coordinates are rounded to four decimals.
+constexpr float kAuthoredTolerance = 2.0e-4f;
+
+float MilsToHudUnits(const float mils)
+{
+    return hud::ProjectPitchOffsetToHud(mils / (1000.0f * kDegreesToRadians)).y;
+}
 
 hud::HudInputSample LevelFlightSample(const float altitudeFeet, const float speedKts, const float mach)
 {
@@ -70,29 +77,49 @@ const hud::HudScaleMark* FindVisibleMark(const hud::HudMovingScale& scale, const
     return nullptr;
 }
 
-std::string ReadPageJson()
+std::string ReadHudAsset(const std::string& relativePath)
 {
     const std::filesystem::path testFile = std::filesystem::path(__FILE__).lexically_normal();
-    const std::filesystem::path page =
-        testFile.parent_path().parent_path().parent_path() / "examples" / "hud" / "assets" / "pages" / "hud.json";
-    std::ifstream stream(page);
+    const std::filesystem::path asset =
+        testFile.parent_path().parent_path().parent_path() / "examples" / "hud" / "assets" / relativePath;
+    std::ifstream stream(asset);
     std::stringstream buffer;
     buffer << stream.rdbuf();
     return buffer.str();
 }
 
-// Reads one coordinate of the `start` point of an authored line primitive.
-float ReadLineStart(const std::string& content, const std::string& elementId, const bool vertical)
+std::string ReadPageJson()
+{
+    return ReadHudAsset("pages/hud.json");
+}
+
+// Reads a number of an authored primitive: the value of `key`, or one of the two
+// coordinates when that value is a point.
+float ReadAuthoredNumber(const std::string& content,
+                         const std::string& elementId,
+                         const std::string& key,
+                         const std::size_t coordinate = 0U)
 {
     const std::size_t idPosition = content.find("\"id\": \"" + elementId + "\"");
-    if (idPosition == std::string::npos)
+    const std::size_t keyPosition =
+        idPosition == std::string::npos ? idPosition : content.find("\"" + key + "\"", idPosition);
+    if (keyPosition == std::string::npos)
     {
         return std::numeric_limits<float>::quiet_NaN();
     }
 
-    const std::size_t openBracket = content.find('[', content.find("\"start\"", idPosition));
-    const std::size_t comma = content.find(',', openBracket);
-    return std::stof(content.substr((vertical ? comma : openBracket) + 1U));
+    std::size_t position = content.find_first_not_of(" [\r\n", content.find(':', keyPosition) + 1U);
+    if (coordinate > 0U)
+    {
+        position = content.find(',', position) + 1U;
+    }
+    return std::stof(content.substr(position));
+}
+
+// Reads one coordinate of the `start` point of an authored line primitive.
+float ReadLineStart(const std::string& content, const std::string& elementId, const bool vertical)
+{
+    return ReadAuthoredNumber(content, elementId, "start", vertical ? 1U : 0U);
 }
 
 TEST(HudMovingScaleTests, MarksCarryRoundValuesAtTheirTrueOffset)
@@ -475,12 +502,59 @@ TEST(HudReadabilityTests, StrafeTrackNeverRisesAboveTheBoresight)
     }
 }
 
-TEST(HudReadabilityTests, BankScaleLeavesTheApproachArea)
+TEST(HudReadabilityTests, BankScaleStaysFiftyMilsBelowTheFieldOfViewCenter)
 {
     hud::HudInputSample input = LevelFlightSample(3000.0f, 160.0f, 0.25f);
-    const float cruiseY = hud::BuildHudFrame(input).attitude.bankAngleIndicatorPosition.y;
+    EXPECT_NEAR(hud::BuildHudFrame(input).attitude.bankAngleIndicatorPosition.y, -MilsToHudUnits(50.0f), 1.0e-4f);
     input.approach.landingModeActive = true;
-    EXPECT_LT(hud::BuildHudFrame(input).attitude.bankAngleIndicatorPosition.y, cruiseY - 0.3f);
+    EXPECT_NEAR(hud::BuildHudFrame(input).attitude.bankAngleIndicatorPosition.y, -MilsToHudUnits(50.0f), 1.0e-4f);
+}
+
+TEST(HudAttitudeTests, BankPointerLeavesTheScaleBeyondFortyFiveDegrees)
+{
+    hud::HudInputSample input = LevelFlightSample(15000.0f, 430.0f, 0.68f);
+    for (const float side : {-1.0f, 1.0f})
+    {
+        input.aircraft.rollRad = side * 44.0f * kDegreesToRadians;
+        EXPECT_TRUE(hud::BuildHudFrame(input).attitude.bankPointerVisible);
+        input.aircraft.rollRad = side * 46.0f * kDegreesToRadians;
+        EXPECT_FALSE(hud::BuildHudFrame(input).attitude.bankPointerVisible);
+    }
+}
+
+TEST(HudAttitudeTests, GhostHorizonLiesEightDegreesFromTheCenterOnTheSideOfTheHorizon)
+{
+    const float radius = hud::ProjectPitchOffsetToHud(8.0f).y;
+    hud::HudInputSample input = LevelFlightSample(15000.0f, 430.0f, 0.68f);
+    input.aircraft.pitchRad = 40.0f * kDegreesToRadians;
+    hud::HudAttitudeFrame attitude = hud::BuildHudFrame(input).attitude;
+    ASSERT_TRUE(attitude.ghostHorizonVisible);
+    EXPECT_NEAR(attitude.ghostHorizonPosition.y, -radius, 1.0e-4f);
+    input.aircraft.pitchRad = -20.0f * kDegreesToRadians;
+    attitude = hud::BuildHudFrame(input).attitude;
+    ASSERT_TRUE(attitude.ghostHorizonVisible);
+    EXPECT_NEAR(attitude.ghostHorizonPosition.y, radius, 1.0e-4f);
+}
+
+TEST(HudAssetTests, ReticlesHaveTheirMilliradianSizes)
+{
+    const std::string marker = ReadHudAsset("reticles/hud_fpm.json");
+    EXPECT_NEAR(ReadAuthoredNumber(marker, "fpm_body", "radius"), MilsToHudUnits(5.0f), kAuthoredTolerance);
+    EXPECT_NEAR(ReadAuthoredNumber(marker, "fpm_right", "end"), MilsToHudUnits(15.0f), kAuthoredTolerance);
+    EXPECT_NEAR(ReadAuthoredNumber(marker, "fpm_tail", "end", 1U), MilsToHudUnits(10.0f), kAuthoredTolerance);
+
+    const std::string ladder = ReadHudAsset("reticles/hud_pitch_ladder.json");
+    EXPECT_NEAR(
+        ReadAuthoredNumber(ladder, "p5_right", "end") - ReadAuthoredNumber(ladder, "p5_right", "start"),
+        MilsToHudUnits(25.0f),
+        kAuthoredTolerance);
+
+    const std::string strafe = ReadHudAsset("reticles/hud_strafe_reticle.json");
+    EXPECT_NEAR(ReadAuthoredNumber(strafe, "strafe_outer_50mr", "radius"), MilsToHudUnits(25.0f), kAuthoredTolerance);
+
+    const std::string page = ReadPageJson();
+    EXPECT_NEAR(ReadAuthoredNumber(page, "td_box", "width"), MilsToHudUnits(25.0f), kAuthoredTolerance);
+    EXPECT_NEAR(ReadAuthoredNumber(page, "bank_tick_0", "start", 1U), -MilsToHudUnits(70.0f), kAuthoredTolerance);
 }
 
 TEST(HudAttitudeTests, LandingPitchLineKeepsItsAngleOrLeavesTheGlass)
@@ -492,7 +566,7 @@ TEST(HudAttitudeTests, LandingPitchLineKeepsItsAngleOrLeavesTheGlass)
     EXPECT_TRUE(approach.minusTwoPointFivePitchLineVisible);
     EXPECT_NEAR(approach.minusTwoPointFivePitchLinePosition.y, 0.82f + hud::ProjectPitchOffsetToHud(-10.5f).y, 1.0e-4f);
 
-    input.aircraft.pitchRad = 18.0f * kDegreesToRadians;
+    input.aircraft.pitchRad = 22.0f * kDegreesToRadians;
     EXPECT_FALSE(hud::BuildHudFrame(input).approach.minusTwoPointFivePitchLineVisible);
 }
 
@@ -685,6 +759,8 @@ TEST(HudReadabilityTests, FunnelWallsFlareInsteadOfFormingAStraightV)
         EXPECT_LT(gapAt(index), gapAt(index - 1U));
     }
     // A flat trajectory still draws a funnel long enough to read.
-    EXPECT_GT(gun.eegsFunnelLeftControlPoints.front().y - gun.eegsFunnelLeftControlPoints.back().y, 0.5f);
+    EXPECT_GT(
+        gun.eegsFunnelLeftControlPoints.front().y - gun.eegsFunnelLeftControlPoints.back().y,
+        MilsToHudUnits(90.0f));
 }
 } // namespace

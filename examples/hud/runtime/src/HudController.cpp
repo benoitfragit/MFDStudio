@@ -29,7 +29,9 @@ namespace
 {
 constexpr mfd::ColorRgba kHudGreen {51, 255, 136, 255};
 constexpr mfd::ColorRgba kHudBright {123, 255, 180, 255};
-constexpr float kUpperHeadingTapeOffsetY = 1.02f;
+// Authored radius of hud_ccip_pipper, where the bomb fall line stops.
+constexpr float kCcipPipperRadiusHudUnits = 0.045f;
+constexpr float kUpperHeadingTapeOffsetY = 1.22f;
 constexpr float kMaximumDisplayedRangeNm = 999.0f;
 constexpr float kMaximumDisplayedCountdownSeconds = 999.0f;
 constexpr float kFeetPerNauticalMile = 6076.12f;
@@ -732,7 +734,7 @@ void ApplyAirToGroundCcip(hud_ui::HUDMockupPage& hud, const HudFrame& frame)
     hud.ccipBombFallLine.SetVisible(airGround.ccipVisible);
     // The line hangs from the flight-path marker down to the pipper.
     const HudVec2 fallLineTop {airGround.bombFallLineX, frame.attitude.fpmPosition.y};
-    const HudVec2 fallLineBottom {airGround.ccipPipperPosition.x, airGround.ccipPipperPosition.y + 0.055f};
+    const HudVec2 fallLineBottom {airGround.ccipPipperPosition.x, airGround.ccipPipperPosition.y + kCcipPipperRadiusHudUnits};
     const float fallLineLength = HudDistance(fallLineTop, fallLineBottom);
     const HudVec2 fallLineCenter {
         (fallLineTop.x + fallLineBottom.x) * 0.5f,
@@ -777,7 +779,7 @@ void ApplyLandingApproach(hud_ui::HUDMockupPage& hud, const HudInputSample& inpu
     hud.landingPitchLine.SetRotationDegrees(frame.attitude.ladderRotationDegrees);
 
     hud.bankAngleIndicator.SetVisible(approach.rollIndicatorVisible);
-    hud.bankPointer.SetVisible(approach.rollIndicatorVisible);
+    hud.bankPointer.SetVisible(approach.rollIndicatorVisible && frame.attitude.bankPointerVisible);
     const float headingTapeY = approach.headingTapeShiftedUp ? kUpperHeadingTapeOffsetY : 0.0f;
     hud.headingTape.SetPosition(mfd::Vec2 {0.0f, headingTapeY});
     hud.headingLadderMask.SetPosition(mfd::Vec2 {0.0f, headingTapeY});

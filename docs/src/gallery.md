@@ -23,7 +23,7 @@ targeting pod and weapon video.
 
 ![Live HUD symbology](./images/hud/hud-display.png)
 
-![HUD in a climbing right turn](./images/hud/hud-turn.gif)
+![Tour of the HUD scenes](./images/hud/hud-demo.gif)
 
 The dedicated runtime window renders conformal flight and targeting cues from
 semantic input published by `hud_runtime`.

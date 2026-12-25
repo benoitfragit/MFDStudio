@@ -4,8 +4,11 @@
     {
       "id": "in_range_dot",
       "type": "circle",
-      "position": [-0.146, 0.015],
-      "radius": 0.0112,
+      "position": [
+        -0.1195,
+        0.0123
+      ],
+      "radius": 0.0092,
       "filled": false,
       "stroke": "#7BFFB4FF",
       "thickness": 0.004

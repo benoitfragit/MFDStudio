@@ -4,7 +4,7 @@
     {
       "id": "td_range_circle",
       "type": "circle",
-      "radius": 0.072,
+      "radius": 0.0589,
       "filled": false,
       "stroke": "#33FF88FF",
       "thickness": 0.0052,
@@ -13,8 +13,14 @@
     {
       "id": "td_range_gap_mark",
       "type": "line",
-      "start": [-0.025, 0.066],
-      "end": [0.025, 0.066],
+      "start": [
+        -0.0205,
+        0.054
+      ],
+      "end": [
+        0.0205,
+        0.054
+      ],
       "stroke": "#33FF88FF",
       "thickness": 0.0046
     }

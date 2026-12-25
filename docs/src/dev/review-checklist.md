@@ -465,6 +465,8 @@ showcase rework. The review reports are not part of the repository: the
 - **A bound is applied after rounding, or on the rounded grid.** (HUD-07)
 - **One page has one angular scale and one origin.** Express a mil-sized reticle and the pitch ladder
   in the same unit and compare them; project the zero angle and look for the cross. (HUD-12)
+- **A size taken from a manual is authored in its own unit and tested in it.** Read the authored value
+  back in milliradians; a page-unit number hides a radius taken for a diameter. (HUD-14)
 - **When an origin or a scale moves, re-check every window, limit and clamp that assumed the old one.**
   Sweep roll and pitch, and require that at least one horizon crosses the visible window. (HUD-13)
 - **A caption checks the mode it belongs to.** Read what it shows when a sub-mode is left over from
@@ -613,6 +615,7 @@ numbers, `R5-P` those of the two reviews of their fix, and `R5-V-` those of its 
 | HUD-11 | Nineteen of twenty mutants of the first version passed its tests; the Rmax2 mark was checked at the value zero |
 | HUD-12 | Seen by the maintainer: angles were drawn over 30 degrees around the page center while the mil-sized reticles used 20.5 degrees and the boresight cross stood at the top |
 | HUD-13 | After the origin moved to the boresight cross, neither horizon was drawn in a banked climb: the limit ignored the side of the window |
+| HUD-14 | The flight path marker was 12.9 mR across instead of 10, with 36 mR pitch bars instead of 25 and a 48 mR bank scale instead of 70 |
 | LH-01 | The LHLD compass rotation used the opposite sign of the steerpoint projection, so north was mirrored for every heading except 0 and 180 degrees |
 | LH-02 | The client generator copied a line feed of an authored text into a C++ string literal, which produced a source file that does not compile |
 | LH-03 | A datalink symbol next to a radar track took the capture of the acquisition strobe, so BUG failed intermittently |

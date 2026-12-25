@@ -45,7 +45,7 @@ ShowcaseScene NavigationScene()
 
 ShowcaseScene BankedTurnScene()
 {
-    ShowcaseScene scene {"turn", "Navigation, banked climbing turn", SimulationControls {}, 2.0f};
+    ShowcaseScene scene {"turn", "Navigation, banked climbing turn", SimulationControls {}, 1.5f};
     scene.controls.pilot.rollCommand = 0.25f;
     scene.controls.pilot.pitchCommand = 0.15f;
     return scene;
@@ -57,7 +57,7 @@ ShowcaseScene BankedGunScene()
         "eegs-turn",
         "Air-to-air gun presentation in a turn",
         WeaponControls(HudMasterMode::AirToAir, HudWeaponMode::AirToAirGun, HudGunMode::Eegs),
-        2.0f};
+        1.5f};
     scene.controls.pilot.rollCommand = 0.25f;
     scene.controls.pilot.pitchCommand = 0.3f;
     return scene;
