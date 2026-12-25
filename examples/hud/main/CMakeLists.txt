@@ -28,7 +28,9 @@ set(MFD_HUD_MAIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/GunProjectileSimulation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/HudAircraftDynamics.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/HudApplication.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/HudDemoScenes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/HudPhysics.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/HudShowcaseState.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/HudSimulation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp
     ${MFD_HUD_MAIN_PLATFORM_SOURCES})
@@ -39,7 +41,9 @@ set(MFD_HUD_MAIN_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/include/hud_main/HudMathTypes.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/hud_main/HudSimulationTime.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/hud_main/HudApplication.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/hud_main/HudDemoScenes.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/hud_main/HudPhysics.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/hud_main/HudShowcaseState.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/hud_main/HudSimulation.h
     ${MFD_HUD_MAIN_PLATFORM_HEADERS})
 

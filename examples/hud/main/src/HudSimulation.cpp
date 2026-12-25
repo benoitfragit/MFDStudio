@@ -348,8 +348,9 @@ LaunchZone ComputeLaunchZone(const AircraftInputSample& aircraft,
         tuning.energyBonusMin,
         tuning.energyBonusMax);
     const float afterburnerBonus = aircraft.afterburnerActive ? tuning.afterburnerBonus : 0.0f;
-    const float targetAspectRad = FiniteOr(target.aspectRad, 0.0f);
-    const float aspectPenalty = Clamp(std::fabs(targetAspectRad - kPi) / kPi, 0.0f, 1.0f) * tuning.aspectPenaltyScale;
+    // Wrapped difference from nose-on, so left (negative) and right aspects weigh the same.
+    const float offNoseOnRad = NormalizeRadiansPi(FiniteOr(target.aspectRad, 0.0f) - kPi);
+    const float aspectPenalty = Clamp(std::fabs(offNoseOnRad) / kPi, 0.0f, 1.0f) * tuning.aspectPenaltyScale;
     const float scale = 1.0f + altitudeBonus * tuning.altitudeBonusScale + closureBonus * tuning.closureBonusScale +
                         energyBonus + afterburnerBonus - aspectPenalty;
 

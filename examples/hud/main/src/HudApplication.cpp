@@ -381,6 +381,7 @@ void HudApplication::DrawFrame(const float deltaSeconds)
     DrawFlightControls();
     DrawEnvironmentControls();
     DrawWeaponControls();
+    DrawShowcaseScenes();
     DrawTelemetryPanel();
     ImGui::End();
     ImGui::PopStyleVar(2);
@@ -412,7 +413,8 @@ void HudApplication::UpdateHudInputBufferFromUi(const float deltaSeconds)
     // They must first become this semantic SI buffer, then the HUD runtime
     // client converts the buffer to HUD commands.
     simulation_.SetSimulationControls(simulationControls_);
-    if (running_)
+    // A frozen showcase scene also freezes the simulation clock.
+    if (showcase_.SimulationAdvances(running_))
     {
         const double sanitizedFrameDeltaSeconds =
             std::isfinite(deltaSeconds) && deltaSeconds > 0.0f ? static_cast<double>(deltaSeconds) : 0.0;
@@ -519,7 +521,70 @@ void HudApplication::SyncHudInputBufferFromSimulation()
 {
     // Keep the buffer copy explicit. This makes the sample boundary obvious and
     // leaves room for a future external-aircraft producer to replace it.
-    hudInputs_ = simulation_.Inputs();
+    hudInputs_ = showcase_.IsFrozen() ? showcase_.Inputs() : simulation_.Inputs();
+}
+
+void HudApplication::DrawShowcaseScenes()
+{
+    if (!BeginControlPanel("Showcase scenes"))
+    {
+        return;
+    }
+
+    // Collapsing headers open no ID scope: without one, the CCIP scene button
+    // would collide with the CCIP mode button of the same window.
+    ImGui::PushID("showcase_scenes");
+    constexpr std::size_t kSceneButtonsPerRow = 3U;
+    for (std::size_t index = 0U; index < kHudDemoScenes.size(); ++index)
+    {
+        const HudDemoScene scene = kHudDemoScenes[index];
+        if (index % kSceneButtonsPerRow != 0U)
+        {
+            ImGui::SameLine();
+        }
+        if (DrawPanelButton(
+                HudDemoSceneLabel(scene),
+                showcase_.Scene() == scene,
+                ImVec2(kActionButtonWidth, kActionButtonHeight),
+                "Freeze the simulation and show this documentation scene."))
+        {
+            SelectDemoScene(scene);
+        }
+    }
+
+    if (DrawPanelButton(
+            "Resume simulation",
+            !showcase_.IsFrozen(),
+            ImVec2(kActionButtonWidth * 2.0f, kActionButtonHeight),
+            "Leave the showcase scene and return to the live simulation."))
+    {
+        LeaveDemoScene();
+    }
+    ImGui::PopID();
+}
+
+void HudApplication::SelectDemoScene(const HudDemoScene scene)
+{
+    showcase_.Select(scene);
+    simulationAccumulatorSeconds_ = 0.0;
+    SyncHudInputBufferFromSimulation();
+    SetStatus(std::string("Showcase scene: ") + HudDemoSceneLabel(scene), false);
+}
+
+void HudApplication::LeaveDemoScene()
+{
+    if (showcase_.Leave())
+    {
+        ReportSceneLeft();
+    }
+}
+
+void HudApplication::ReportSceneLeft()
+{
+    // The rest of this frame, telemetry included, must already describe the simulation.
+    SyncHudInputBufferFromSimulation();
+    // The simulation may still be paused, so the text only states what happened.
+    SetStatus("Showcase scene left.", false);
 }
 
 void HudApplication::DrawConnectionPanel()
@@ -550,13 +615,19 @@ void HudApplication::DrawConnectionPanel()
         ImGui::EndTable();
     }
 
+    const bool advancing = showcase_.SimulationAdvances(running_);
     if (DrawPanelButton(
-            running_ ? "PAUSE" : "RUN",
-            running_,
+            advancing ? "PAUSE" : "RUN",
+            advancing,
             ImVec2(kActionButtonWidth, kActionButtonHeight),
             "Start or pause the sample aircraft simulation."))
     {
-        running_ = !running_;
+        const bool wasFrozen = showcase_.IsFrozen();
+        showcase_.ToggleRun(running_);
+        if (wasFrozen)
+        {
+            ReportSceneLeft();
+        }
     }
 
     ImGui::SameLine();
@@ -898,6 +969,12 @@ void HudApplication::DrawTelemetryPanel()
     ImGui::Text("Target %.1f NM / closure %.0f KT", target.rangeNm, target.closureKts);
     ImGui::Text("%s", hudInputs_.weapon.missileInFlight ? "Missile in flight" : "No missile in flight");
 
+    // A frozen scene has its own atmosphere, so the live environment block would contradict it.
+    if (showcase_.IsFrozen())
+    {
+        return;
+    }
+
     // Compact environment/air-data block derived from the same environment
     // controls the simulation consumes, so the panel cannot drift from the
     // physical facts published in `hud::HudInputSample`.
@@ -916,8 +993,8 @@ void HudApplication::DrawTelemetryPanel()
         steadyWind.eastMps + gust.eastMps,
         steadyWind.downMps + gust.downMps};
     const float speedOfSoundMps = ComputeSpeedOfSoundMps(environment.outsideAirTemperatureKelvin);
-    // `mach = TAS / a` in the simulation, so the true airspeed is recovered
-    // exactly while the NED sample itself carries the ground velocity.
+    // `mach = TAS / a` in the simulation, so the true airspeed is recovered from
+    // the current OAT setting; the NED sample itself carries the ground velocity.
     const float trueAirspeedKts = hudInputs_.aircraft.mach * speedOfSoundMps * kMetersPerSecondToKnots;
     const float groundSpeedKts =
         std::sqrt(
@@ -975,6 +1052,7 @@ void HudApplication::ResetScene()
     // Reset the simulation and panel intent; the runtime client keeps its
     // generated baselines and simply publishes the fresh sample as a delta.
     simulation_.Reset();
+    showcase_.Leave();
     simulationControls_ = {};
     simulationControls_.pilot.throttle = simulation_.Aircraft().throttle;
     simulationControls_.pilot.masterMode = HudMasterMode::Nav;
@@ -986,6 +1064,13 @@ void HudApplication::ResetScene()
 
 void HudApplication::FireSelectedMissile()
 {
+    if (!showcase_.CanFire())
+    {
+        lastFireAccepted_ = false;
+        SetStatus("Launch refused: a showcase scene is frozen.", true);
+        return;
+    }
+
     // Apply the latest panel controls before evaluating launch gates so mode,
     // throttle and selected weapon are coherent with the visible UI.
     simulation_.SetSimulationControls(simulationControls_);
@@ -1004,7 +1089,7 @@ void HudApplication::SelectMissile(const MissileType missileType)
 
 void HudApplication::SelectHudMode(const HudMasterMode masterMode,
                                        const HudWeaponMode weaponMode,
-                                       const HudGunMode gunMode) noexcept
+                                       const HudGunMode gunMode)
 {
     simulationControls_.pilot.masterMode = masterMode;
     simulationControls_.pilot.weaponMode = weaponMode;
@@ -1018,6 +1103,7 @@ void HudApplication::SelectHudMode(const HudMasterMode masterMode,
     {
         simulationControls_.pilot.triggerHeld = false;
     }
+    LeaveDemoScene();
 }
 
 void HudApplication::SetIlsEnabled(const bool enabled) noexcept

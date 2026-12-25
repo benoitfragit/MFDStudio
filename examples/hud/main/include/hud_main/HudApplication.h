@@ -13,6 +13,7 @@
 #include <string>
 
 #include "hud/HudRuntimeClient.h"
+#include "hud_main/HudShowcaseState.h"
 #include "hud_main/HudSimulation.h"
 
 namespace hud_main
@@ -81,7 +82,7 @@ private:
     void UpdateHudInputBufferFromUi(float deltaSeconds);
 
     /**
-     * @brief Copies the simulation-produced SI sample into the publishing buffer.
+     * @brief Copies the active SI sample (frozen showcase scene, else simulation) into the publishing buffer.
      */
     void SyncHudInputBufferFromSimulation();
 
@@ -107,6 +108,27 @@ private:
      * @brief Draws master-mode, missile selection and launch controls.
      */
     void DrawWeaponControls();
+
+    /**
+     * @brief Draws one button per showcase scene and the resume button.
+     */
+    void DrawShowcaseScenes();
+
+    /**
+     * @brief Freezes the simulation and publishes the sample of one showcase scene.
+     * @param scene Scene to show until a mode button, reset, run or resume leaves it.
+     */
+    void SelectDemoScene(HudDemoScene scene);
+
+    /**
+     * @brief Leaves the frozen showcase scene, if any, and reports it in the status line.
+     */
+    void LeaveDemoScene();
+
+    /**
+     * @brief Restores the simulation sample after a scene was left and updates the status line.
+     */
+    void ReportSceneLeft();
 
     /**
      * @brief Draws read-only aircraft, target and missile telemetry.
@@ -138,7 +160,7 @@ private:
      */
     void SelectHudMode(hud::HudMasterMode masterMode,
                        hud::HudWeaponMode weaponMode,
-                       hud::HudGunMode gunMode) noexcept;
+                       hud::HudGunMode gunMode);
 
     /**
      * @brief Toggles the panel ILS avionics state used to fill `hud::HudInputSample`.
@@ -156,6 +178,8 @@ private:
     HudSimulation simulation_ {};
     /** Latest semantic aircraft/target/weapon sample published to the HUD. */
     hud::HudInputSample hudInputs_ {};
+    /** Frozen showcase scene and the decisions that depend on it. */
+    HudShowcaseState showcase_ {};
     /** Pilot and environment intent collected from ImGui controls or scripted maneuvers. */
     SimulationControls simulationControls_ {};
     /** Current source of pilot commands. */

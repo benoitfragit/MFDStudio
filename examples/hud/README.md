@@ -46,6 +46,7 @@ ImGui controls
 | Host startup | `main/src/main.cpp` | Keep unless the application shell changes. |
 | ImGui/DX11 shell and operator controls | `main/.../HudApplication.*` | Replace when embedding the HUD in a real cockpit or another UI. |
 | Client-local aircraft/weapons simulation and armament model | `main/.../HudSimulation.*` | Replace with the real INU / Air Data / environment producer. |
+| Frozen showcase samples | `main/.../HudDemoScenes.*`, `main/.../HudShowcaseState.*` | Remove with the client; they only reproduce documentation scenes. |
 | Client-local aircraft force/moment integration | `main/.../HudAircraftDynamics.*` | Replace with the real flight model; it is never linked by `hud_runtime`. |
 | Pure physics helpers (wind, atmosphere, terrain, energy) | `main/.../HudPhysics.*` | Replace together with the simulation; they feed it, never the runtime. |
 | Reusable publishing facade | `runtime/include/hud/HudRuntimeClient.h` | Keep. This is the integration entry point. |
