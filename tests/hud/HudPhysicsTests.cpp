@@ -19,6 +19,7 @@
 namespace
 {
 using hud_main::ComputeAirDensityKgPerM3;
+using hud_main::ComputeCalibratedAirspeedMps;
 using hud_main::ComputeMach;
 using hud_main::ComputeRadioAltitudeMeters;
 using hud_main::ComputeSpecificEnergyRateMps;
@@ -198,6 +199,52 @@ TEST(HudPhysicsTests, TurbulenceGustIsZeroAtZeroIntensityAndClampedAboveOne)
         EXPECT_LT(std::fabs(full.northMps), 5.0f);
         EXPECT_LT(std::fabs(full.eastMps), 5.0f);
         EXPECT_LT(std::fabs(full.downMps), 2.0f);
+    }
+}
+
+TEST(HudPhysicsTests, CalibratedAirspeedEqualsTrueAirspeedAtSeaLevelStandard)
+{
+    constexpr float kSeaLevelSpeedOfSoundMps = 340.294f;
+    for (const float mach : {0.05f, 0.3f, 0.65f, 1.0f})
+    {
+        EXPECT_NEAR(
+            ComputeCalibratedAirspeedMps(mach, kStandardPressureHpa),
+            mach * kSeaLevelSpeedOfSoundMps,
+            1.0e-2f);
+    }
+}
+
+TEST(HudPhysicsTests, CalibratedAirspeedMatchesHandComputationAtTwentyThousandFeet)
+{
+    // Standard atmosphere at 20000 ft: p = 465.63 hPa. At Mach 0.8:
+    //   qc / p  = (1 + 0.2 * 0.64)^3.5 - 1 = 1.128^3.5 - 1 = 0.52434
+    //   qc / p0 = 0.52434 * 465.63 / 1013.25 = 0.24096
+    //   CAS     = 340.294 * sqrt(5 * (1.24096^(2/7) - 1))
+    //           = 340.294 * sqrt(5 * 0.063623) = 191.93 m/s = 373.1 kt
+    EXPECT_NEAR(ComputeCalibratedAirspeedMps(0.8f, 465.63f), 191.93f, 0.05f);
+}
+
+TEST(HudPhysicsTests, CalibratedAirspeedGrowsWithMachAndPressureUpToTheSubsonicBound)
+{
+    float previousMps = 0.0f;
+    for (int step = 1; step <= 20; ++step)
+    {
+        const float airspeedMps = ComputeCalibratedAirspeedMps(0.05f * static_cast<float>(step), 500.0f);
+        EXPECT_GT(airspeedMps, previousMps);
+        previousMps = airspeedMps;
+    }
+    EXPECT_GT(ComputeCalibratedAirspeedMps(0.7f, 700.0f), ComputeCalibratedAirspeedMps(0.7f, 600.0f));
+    EXPECT_FLOAT_EQ(ComputeCalibratedAirspeedMps(1.8f, 500.0f), ComputeCalibratedAirspeedMps(1.0f, 500.0f));
+}
+
+TEST(HudPhysicsTests, CalibratedAirspeedRejectsNonFiniteAndNonPositiveInputs)
+{
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float infinity = std::numeric_limits<float>::infinity();
+    for (const float invalid : {nan, infinity, -infinity, 0.0f, -1.0f})
+    {
+        EXPECT_FLOAT_EQ(ComputeCalibratedAirspeedMps(invalid, kStandardPressureHpa), 0.0f);
+        EXPECT_FLOAT_EQ(ComputeCalibratedAirspeedMps(0.8f, invalid), 0.0f);
     }
 }
 } // namespace

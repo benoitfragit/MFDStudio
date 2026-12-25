@@ -10,9 +10,11 @@
  * @brief Dear ImGui front-end for the HUD client.
  */
 
+#include <optional>
 #include <string>
 
 #include "hud/HudRuntimeClient.h"
+#include "hud_main/HudShowcase.h"
 #include "hud_main/HudSimulation.h"
 
 namespace hud_main
@@ -76,7 +78,7 @@ private:
     void ApplyManeuverControls() noexcept;
 
     /**
-     * @brief Advances the mini-simulation and refreshes the semantic HUD input sample.
+     * @brief Advances the mini-simulation, or the active showcase scene, and refreshes the HUD input sample.
      */
     void UpdateHudInputBufferFromUi(float deltaSeconds);
 
@@ -89,6 +91,11 @@ private:
      * @brief Draws connection state, liveness state and lifecycle buttons.
      */
     void DrawConnectionPanel();
+
+    /**
+     * @brief Draws the demonstration-scene buttons and the animation toggle.
+     */
+    void DrawShowcaseControls();
 
     /**
      * @brief Draws throttle, maneuver and manual-stick controls.
@@ -135,10 +142,36 @@ private:
 
     /**
      * @brief Selects the resolved HUD mode without touching generated HUD handles.
+     * @post The showcase is left, so that the selected mode is really displayed.
      */
     void SelectHudMode(hud::HudMasterMode masterMode,
                        hud::HudWeaponMode weaponMode,
                        hud::HudGunMode gunMode) noexcept;
+
+    /**
+     * @brief Tells whether the live simulation currently displays one HUD mode.
+     */
+    bool IsLiveModeSelected(hud::HudMasterMode masterMode, hud::HudWeaponMode weaponMode) const noexcept;
+
+    /**
+     * @brief Shows one demonstration scene from its start instead of the simulation output.
+     */
+    void SelectShowcaseScene(ShowcaseScene scene) noexcept;
+
+    /**
+     * @brief Returns to the live simulation output.
+     */
+    void LeaveShowcase() noexcept;
+
+    /**
+     * @brief Switches between the animated scene and its still image at t = 0.
+     */
+    void SetShowcaseAnimated(bool animated) noexcept;
+
+    /**
+     * @brief Advances the showcase clock while the scene is animated and not paused.
+     */
+    void AdvanceShowcase(float deltaSeconds) noexcept;
 
     /**
      * @brief Toggles the panel ILS avionics state used to fill `hud::HudInputSample`.
@@ -164,6 +197,12 @@ private:
     bool connected_ = false;
     /** True while the mini-simulation should advance each frame. */
     bool running_ = true;
+    /** Demonstration scene published instead of the simulation output; empty when live. */
+    std::optional<ShowcaseScene> showcaseScene_ {};
+    /** False shows the still image of the scene at t = 0. */
+    bool showcaseAnimated_ = true;
+    /** Time in the current showcase loop, in seconds. */
+    float showcaseElapsedSeconds_ = 0.0f;
     /** Bounded host-frame time waiting to be converted into authoritative fixed ticks. */
     double simulationAccumulatorSeconds_ = 0.0;
     /** Result of the most recent missile-launch request. */

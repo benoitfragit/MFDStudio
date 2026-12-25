@@ -10,6 +10,8 @@ include(GoogleTest)
 add_executable(hud_client_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/HudAircraftDynamicsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/HudPhysicsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/HudShowcaseTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/HudSimulationFactsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/HudSimulationTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/HudSpatialTransformTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/HudSymbologyTests.cpp
@@ -21,6 +23,7 @@ add_executable(hud_client_tests
     ${MFD_ROOT_DIR}/examples/hud/main/src/GunProjectileSimulation.cpp
     ${MFD_ROOT_DIR}/examples/hud/main/src/HudAircraftDynamics.cpp
     ${MFD_ROOT_DIR}/examples/hud/main/src/HudPhysics.cpp
+    ${MFD_ROOT_DIR}/examples/hud/main/src/HudShowcase.cpp
     ${MFD_ROOT_DIR}/examples/hud/main/src/HudSimulation.cpp)
 
 mfd_configure_test_runtime_output(hud_client_tests)

@@ -28,6 +28,7 @@ using hud::HudMasterMode;
 using hud::HudWeaponMode;
 using hud::LaunchZone;
 using hud::MissileFlightPhase;
+using hud::NavigationInputSample;
 using hud::TargetInputSample;
 using hud::TargetState;
 using hud::WeaponInputSample;
@@ -52,6 +53,25 @@ constexpr float kOutsideAirTemperatureMaxKelvin = 350.0f;
 /** Static-pressure sanitization bounds in hectopascals. */
 constexpr float kPressureMinHpa = 300.0f;
 constexpr float kPressureMaxHpa = 1100.0f;
+
+/** Altitude-low warning setting published by the bundled client (500 ft). */
+constexpr float kAltitudeLowSettingMeters = 500.0f * kFeetToMeters;
+
+/** Distance ahead of the aircraft at which the scripted steerpoint is placed. */
+constexpr double kSteerpointLeadMeters = 12.0 * 1852.0;
+/** Horizontal distance under which the steerpoint counts as passed. */
+constexpr float kSteerpointPassedMeters = 0.5f * kNauticalMileToMeters;
+/** Highest scripted steerpoint number before the sequence restarts at 1. */
+constexpr int kSteerpointCount = 9;
+/** Largest distance the three-digit HUD readout can show. */
+constexpr double kSteerpointMaximumRangeMeters = 999.0 * 1852.0;
+/** Largest time to go the mmm:ss HUD readout can show (999:59). */
+constexpr float kSteerpointMaximumTimeToGoSeconds = 59999.0f;
+/** Ground speed under which no time to go is published. */
+constexpr float kTimeToGoMinimumSpeedMps = 1.0f;
+/** Standard gravity used by the vacuum bomb trajectory of the CCRP script. */
+constexpr float kGravityMps2 = 9.80665f;
+
 float Clamp(const float value, const float low, const float high) noexcept
 {
     return std::max(low, std::min(value, high));
@@ -152,6 +172,8 @@ struct MissileProfile
     float rmin2OffsetNm = 0.0f;
     /** Missile diamond scale multiplier for this weapon. */
     float diamondScale = 1.0f;
+    /** True when the missile is radar guided. */
+    bool radarGuided = false;
 };
 
 // Coefficients shared by every sample weapon's launch-zone and time-of-flight math.
@@ -185,7 +207,8 @@ constexpr MissileProfile kAim120CProfile {
     0.68f,      // rmax2Factor
     1.15f,      // rmin1Nm
     1.15f,      // rmin2OffsetNm
-    0.92f};     // diamondScale
+    0.92f,      // diamondScale
+    true};      // radarGuided
 constexpr MissileProfile kAim9MProfile {
     "AIM-9M", // label
     "SRM",    // mnemonic
@@ -198,8 +221,15 @@ constexpr MissileProfile kAim9MProfile {
     0.62f,    // rmax2Factor
     0.42f,    // rmin1Nm
     0.55f,    // rmin2OffsetNm
-    1.15f};   // diamondScale
+    1.15f,    // diamondScale
+    false};   // radarGuided
 constexpr LaunchZoneTuning kLaunchZoneTuning {};
+
+/** Fixed seeker reticle radius of the infrared missile, milliradians. */
+constexpr float kInfraredReticleRadiusMils = 32.5f;
+/** Allowable-steering-error radius bounds of the radar-guided missile, milliradians. */
+constexpr float kSteeringErrorMinimumMils = 11.0f;
+constexpr float kSteeringErrorMaximumMils = 56.0f;
 
 const MissileProfile& MissileProfileFor(const MissileType type) noexcept
 {
@@ -329,6 +359,48 @@ void ApplyClientSceneSample(HudInputSample& inputs) noexcept
     inputs.airGround.solutionCueDepressionRad = scene.airGroundSolutionCueDepressionRad;
     inputs.airGround.pullupAnticipationCueDepressionRad = scene.airGroundPullupAnticipationCueDepressionRad;
 }
+
+/** Position of `value` between two bounds, in [0, 1]; an empty interval counts as fully crossed. */
+float RampRatio(const float value, const float low, const float high) noexcept
+{
+    return high > low ? Clamp((value - low) / (high - low), 0.0f, 1.0f) : 1.0f;
+}
+
+/** Horizontal range covered by a drag-free bomb released now, in meters. */
+float BombGroundRangeMeters(const AircraftInputSample& aircraft, const float heightAboveTargetMeters) noexcept
+{
+    const float downSpeedMps = FiniteOr(aircraft.downSpeedMps, 0.0f);
+    const float impactDownSpeedMps =
+        std::sqrt(downSpeedMps * downSpeedMps + 2.0f * kGravityMps2 * std::max(heightAboveTargetMeters, 0.0f));
+    const float fallSeconds = std::max((impactDownSpeedMps - downSpeedMps) / kGravityMps2, 0.0f);
+    return HorizontalSpeedMetersPerSecond(aircraft) * fallSeconds;
+}
+
+// Writes the CCRP delivery facts against the steerpoint already resolved in
+// `inputs.navigation`, which stands on the ground and serves as the target.
+void ApplyCcrpDelivery(HudInputSample& inputs, const float heightAboveTargetMeters) noexcept
+{
+    const AircraftInputSample& aircraft = inputs.aircraft;
+    const NavigationInputSample& navigation = inputs.navigation;
+    AirGroundInputSample& airGround = inputs.airGround;
+    const float horizontalSpeedMps = HorizontalSpeedMetersPerSecond(aircraft);
+    const float trackRad = horizontalSpeedMps < kTimeToGoMinimumSpeedMps
+        ? aircraft.headingRad
+        : std::atan2(aircraft.eastSpeedMps, aircraft.northSpeedMps);
+    airGround.steeringErrorRad =
+        NormalizeRadiansPi(aircraft.headingRad + navigation.relativeBearingRad - trackRad);
+    airGround.targetAzimuthRad = navigation.azimuthRad;
+    airGround.targetDepressionRad = -navigation.elevationRad;
+    airGround.slantRangeMeters = navigation.slantRangeMeters;
+
+    // The release point is where the bomb range equals the along-track distance.
+    const float distanceToReleaseMeters =
+        navigation.distanceMeters * std::cos(airGround.steeringErrorRad) -
+        BombGroundRangeMeters(aircraft, heightAboveTargetMeters);
+    airGround.timeToReleaseSeconds =
+        Clamp(distanceToReleaseMeters / std::max(horizontalSpeedMps, kTimeToGoMinimumSpeedMps), 0.0f, 99.0f);
+    airGround.timeToGoSeconds = Clamp(navigation.timeToGoSeconds, 0.0f, 999.0f);
+}
 } // namespace
 
 LaunchZone ComputeLaunchZone(const AircraftInputSample& aircraft,
@@ -379,6 +451,28 @@ float ComputeMissileTimeOfFlight(const AircraftInputSample& aircraft,
     const float seconds =
         FiniteOr(target.rangeMeters, 0.0f) / std::max(effectiveSpeedMps, profile.minEffectiveSpeedMps);
     return Clamp(seconds, profile.minTimeOfFlightSeconds, profile.maxTimeOfFlightSeconds);
+}
+
+float ComputeMissileReticleRadiusMils(const LaunchZone& launchZone,
+                                      const TargetInputSample& target,
+                                      const MissileType selectedMissile) noexcept
+{
+    if (!MissileProfileFor(selectedMissile).radarGuided)
+    {
+        return kInfraredReticleRadiusMils;
+    }
+
+    const float rangeNm = FiniteOr(target.rangeMeters, 0.0f) / kNauticalMileToMeters;
+    if (rangeNm <= launchZone.rmin1Nm || rangeNm >= launchZone.rmax1Nm)
+    {
+        return kSteeringErrorMinimumMils;
+    }
+
+    const float noEscapeMiddleNm = 0.5f * (launchZone.rmin2Nm + launchZone.rmax2Nm);
+    const float farRatio = 1.0f - RampRatio(rangeNm, launchZone.rmax2Nm, launchZone.rmax1Nm);
+    const float nearRatio = RampRatio(rangeNm, launchZone.rmin1Nm, noEscapeMiddleNm);
+    return kSteeringErrorMinimumMils +
+           (kSteeringErrorMaximumMils - kSteeringErrorMinimumMils) * std::min(farRatio, nearRatio);
 }
 
 const char* MissileLabel(const MissileType selectedMissile) noexcept
@@ -438,6 +532,13 @@ void HudSimulation::Reset()
     initialAircraftState.attitudeBodyToNed = QuaternionFromEuler321(publishedAttitudeEulerRad_);
     initialAircraftState.throttleRatio = inputs_.aircraft.throttleRatio;
     aircraftDynamics_.Reset(initialAircraftState);
+    inputs_.aircraft.calibratedAirspeedMps =
+        ComputeCalibratedAirspeedMps(inputs_.aircraft.mach, controls_.environment.pressureHpa);
+    inputs_.aircraft.maximumNormalLoadFactor = inputs_.aircraft.normalLoadFactor;
+    inputs_.aircraft.altitudeLowSettingMeters = kAltitudeLowSettingMeters;
+    steerpoint_ = {};
+    PlaceSteerpointAhead();
+    RefreshNavigation();
     missileShots_.clear();
     simulationTickCount_ = 0U;
     const AircraftDynamicState& aircraftState = aircraftDynamics_.State();
@@ -519,6 +620,7 @@ void HudSimulation::Step()
     aircraft.throttleRatio = static_cast<float>(aircraftState.throttleRatio);
     aircraft.afterburnerActive = dynamicsTelemetry.afterburnerActive;
     aircraft.normalLoadFactor = static_cast<float>(dynamicsTelemetry.normalLoadFactor);
+    aircraft.maximumNormalLoadFactor = std::max(aircraft.maximumNormalLoadFactor, aircraft.normalLoadFactor);
     const Vec3d currentAirVelocityNedMps {
         aircraftState.velocityNedMps.x - dynamicsEnvironment.windVelocityNedMps.x,
         aircraftState.velocityNedMps.y - dynamicsEnvironment.windVelocityNedMps.y,
@@ -540,11 +642,13 @@ void HudSimulation::Step()
         ComputeTerrainElevationMeters(environment, aircraft.elapsedSeconds, aircraft.headingRad));
     aircraft.mach =
         ComputeMach(newSpeedMps, ComputeSpeedOfSoundMps(environment.outsideAirTemperatureKelvin));
+    aircraft.calibratedAirspeedMps = ComputeCalibratedAirspeedMps(aircraft.mach, environment.pressureHpa);
     aircraft.specificEnergyRateMps =
         ComputeSpecificEnergyRateMps(
             newSpeedMps,
             -aircraft.downSpeedMps,
             static_cast<float>(dynamicsTelemetry.longitudinalAccelerationMps2));
+    RefreshNavigation();
 
     TargetInputSample& target = inputs_.target;
     target.azimuthRad = 7.0f * kDegreesToRadians * std::sin(aircraft.elapsedSeconds * 0.33f);
@@ -571,6 +675,7 @@ void HudSimulation::Step()
     airGround.valid =
         inputs_.weapon.masterMode == HudMasterMode::AirToGround &&
         (inputs_.weapon.weaponMode == HudWeaponMode::AirToGroundCcip ||
+         inputs_.weapon.weaponMode == HudWeaponMode::AirToGroundCcrp ||
          inputs_.weapon.weaponMode == HudWeaponMode::AirToGroundStrafe);
     const float terrainMeters = std::max(aircraft.altitudeMeters - aircraft.radioAltitudeMeters, 0.0f);
     const float heightAboveTargetMeters = std::max(aircraft.altitudeMeters - terrainMeters, 25.0f);
@@ -593,6 +698,12 @@ void HudSimulation::Step()
     airGround.timeToGoSeconds = airGround.timeToReleaseSeconds > 0.0f
         ? Clamp(airGround.timeToReleaseSeconds + 42.0f, 0.0f, 999.0f)
         : 0.0f;
+    airGround.targetCueVisible =
+        airGround.valid && inputs_.weapon.weaponMode == HudWeaponMode::AirToGroundCcrp;
+    if (airGround.targetCueVisible)
+    {
+        ApplyCcrpDelivery(inputs_, aircraft.altitudeMeters - environment.terrainElevationMeters);
+    }
 
     inputs_.approach.runwayReferenceValid = inputs_.approach.landingModeActive || inputs_.approach.landingGearDown;
     inputs_.approach.runwayHeadingRad = WrapRadiansTwoPi(aircraft.headingRad + 1.5f * kDegreesToRadians);
@@ -702,6 +813,51 @@ bool HudSimulation::FireSelectedMissile()
     return true;
 }
 
+void HudSimulation::PlaceSteerpointAhead() noexcept
+{
+    const Vec3d& position = aircraftDynamics_.State().positionNedMeters;
+    const double headingRad = static_cast<double>(inputs_.aircraft.headingRad);
+    steerpoint_.northMeters = position.x + kSteerpointLeadMeters * std::cos(headingRad);
+    steerpoint_.eastMeters = position.y + kSteerpointLeadMeters * std::sin(headingRad);
+}
+
+void HudSimulation::RefreshNavigation() noexcept
+{
+    const AircraftDynamicState& aircraftState = aircraftDynamics_.State();
+    const Vec3d& position = aircraftState.positionNedMeters;
+    if (std::hypot(steerpoint_.northMeters - position.x, steerpoint_.eastMeters - position.y) <
+        static_cast<double>(kSteerpointPassedMeters))
+    {
+        steerpoint_.number = steerpoint_.number % kSteerpointCount + 1;
+        PlaceSteerpointAhead();
+    }
+
+    // The steerpoint stands on the user-selected terrain elevation, without the
+    // cosmetic undulation, so that it does not move under the aircraft.
+    const Vec3d relativeNedMeters {
+        steerpoint_.northMeters - position.x,
+        steerpoint_.eastMeters - position.y,
+        -static_cast<double>(controls_.environment.terrainElevationMeters) - position.z};
+    const Vec3d relativeBodyMeters = RotateNedToBody(aircraftState.attitudeBodyToNed, relativeNedMeters);
+    const float bearingRad = static_cast<float>(std::atan2(relativeNedMeters.y, relativeNedMeters.x));
+    const float groundSpeedMps = HorizontalSpeedMetersPerSecond(inputs_.aircraft);
+
+    NavigationInputSample& navigation = inputs_.navigation;
+    navigation.steerpointValid = true;
+    navigation.steerpointNumber = steerpoint_.number;
+    navigation.distanceMeters = static_cast<float>(
+        std::min(std::hypot(relativeNedMeters.x, relativeNedMeters.y), kSteerpointMaximumRangeMeters));
+    navigation.slantRangeMeters =
+        static_cast<float>(std::min(VectorLength(relativeNedMeters), kSteerpointMaximumRangeMeters));
+    navigation.relativeBearingRad = NormalizeRadiansPi(bearingRad - inputs_.aircraft.headingRad);
+    navigation.azimuthRad = static_cast<float>(std::atan2(relativeBodyMeters.y, relativeBodyMeters.x));
+    navigation.elevationRad = static_cast<float>(
+        std::atan2(-relativeBodyMeters.z, std::hypot(relativeBodyMeters.x, relativeBodyMeters.y)));
+    navigation.timeToGoSeconds = groundSpeedMps < kTimeToGoMinimumSpeedMps
+        ? 0.0f
+        : std::min(navigation.distanceMeters / groundSpeedMps, kSteerpointMaximumTimeToGoSeconds);
+}
+
 void HudSimulation::RefreshWeaponPresentation()
 {
     // This is the sample equivalent of a real avionics resolver: concrete
@@ -714,6 +870,9 @@ void HudSimulation::RefreshWeaponPresentation()
     weapon.launchZone = ComputeLaunchZone(inputs_.aircraft, inputs_.target, selectedMissile_);
     weapon.selectedMissileTimeOfFlightSeconds =
         ComputeMissileTimeOfFlight(inputs_.aircraft, inputs_.target, selectedMissile_);
+    weapon.radarGuidedMissile = MissileProfileFor(selectedMissile_).radarGuided;
+    weapon.missileReticleRadiusMils =
+        ComputeMissileReticleRadiusMils(weapon.launchZone, inputs_.target, selectedMissile_);
 }
 
 hud::HudFrame HudSimulation::BuildHudFrame() const noexcept

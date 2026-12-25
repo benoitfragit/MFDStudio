@@ -26,6 +26,13 @@ constexpr float kDryAirHeatCapacityRatio = 1.4f;
 constexpr float kHectopascalToPascal = 100.0f;
 constexpr float kGravityMetersPerSecondSquared = 9.80665f;
 
+/** Sea-level standard static pressure in hectopascals: reference of the airspeed calibration. */
+constexpr double kSeaLevelPressureHpa = 1013.25;
+/** Sea-level standard speed of sound in meters per second: reference of the airspeed calibration. */
+constexpr double kSeaLevelSpeedOfSoundMps = 340.294;
+/** Upper validity bound of the subsonic impact-pressure relation. */
+constexpr float kCalibratedAirspeedMaximumMach = 1.0f;
+
 /** Primary terrain undulation amplitude in meters; small so the user base dominates. */
 constexpr float kTerrainUndulationPrimaryMeters = 18.0f;
 /** Secondary terrain undulation amplitude in meters. */
@@ -118,6 +125,21 @@ float ComputeMach(const float trueAirspeedMps, const float speedOfSoundMps) noex
     }
 
     return trueAirspeedMps / speedOfSoundMps;
+}
+
+float ComputeCalibratedAirspeedMps(const float mach, const float pressureHpa) noexcept
+{
+    if (!std::isfinite(mach) || mach <= 0.0f || !std::isfinite(pressureHpa) || pressureHpa <= 0.0f)
+    {
+        return 0.0f;
+    }
+
+    const double boundedMach = static_cast<double>(std::min(mach, kCalibratedAirspeedMaximumMach));
+    const double impactPressureHpa =
+        static_cast<double>(pressureHpa) * (std::pow(1.0 + 0.2 * boundedMach * boundedMach, 3.5) - 1.0);
+    const double seaLevelMachSquared =
+        5.0 * (std::pow(impactPressureHpa / kSeaLevelPressureHpa + 1.0, 2.0 / 7.0) - 1.0);
+    return static_cast<float>(kSeaLevelSpeedOfSoundMps * std::sqrt(seaLevelMachSquared));
 }
 
 float ComputeRadioAltitudeMeters(const float altitudeMeters, const float terrainElevationMeters) noexcept

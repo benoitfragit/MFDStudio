@@ -118,6 +118,21 @@ float ComputeAirDensityKgPerM3(float pressureHpa, float outsideAirTemperatureKel
 float ComputeMach(float trueAirspeedMps, float speedOfSoundMps) noexcept;
 
 /**
+ * @brief Calibrated airspeed from Mach number and static pressure.
+ *
+ * Exact subsonic compressible (Saint-Venant) relation: the impact pressure
+ * `qc = p * ((1 + 0.2 * M^2)^3.5 - 1)` is converted back into a speed at the
+ * sea-level standard (1013.25 hPa, 340.294 m/s).
+ *
+ * @param mach Mach number, clamped to a maximum of 1.0 because the relation
+ * does not model the shock wave ahead of a supersonic pitot tube.
+ * @param pressureHpa Static pressure in hectopascals.
+ * @return Calibrated airspeed in meters per second, or 0 when either input is
+ * non-finite or non-positive.
+ */
+float ComputeCalibratedAirspeedMps(float mach, float pressureHpa) noexcept;
+
+/**
  * @brief Radio (radar) altitude above the local terrain.
  * @param altitudeMeters Aircraft altitude in meters MSL.
  * @param terrainElevationMeters Terrain elevation in meters MSL under the aircraft.

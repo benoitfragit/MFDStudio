@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <utility>
 
@@ -31,6 +32,8 @@ namespace
 {
 constexpr float kModeButtonWidth = 102.0f;
 constexpr float kModeButtonHeight = 50.0f;
+constexpr float kShowcaseButtonHeight = 36.0f;
+constexpr std::size_t kShowcaseButtonsPerRow = 3U;
 constexpr float kToggleButtonWidth = 104.0f;
 constexpr float kToggleButtonHeight = 40.0f;
 constexpr float kActionButtonWidth = 120.0f;
@@ -378,6 +381,7 @@ void HudApplication::DrawFrame(const float deltaSeconds)
             ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags_NoBringToFrontOnFocus);
     DrawConnectionPanel();
+    DrawShowcaseControls();
     DrawFlightControls();
     DrawEnvironmentControls();
     DrawWeaponControls();
@@ -395,6 +399,14 @@ void HudApplication::DrawFrame(const float deltaSeconds)
 
 void HudApplication::UpdateHudInputBufferFromUi(const float deltaSeconds)
 {
+    if (showcaseScene_.has_value())
+    {
+        // The simulation is frozen meanwhile and resumes where it was left.
+        AdvanceShowcase(deltaSeconds);
+        hudInputs_ = BuildShowcaseSample(*showcaseScene_, showcaseElapsedSeconds_);
+        return;
+    }
+
     // This is the HUD-client adapter boundary. In a real integration, replace
     // this block with code that fills `hudInputs_` from the aircraft state:
     //
@@ -554,7 +566,7 @@ void HudApplication::DrawConnectionPanel()
             running_ ? "PAUSE" : "RUN",
             running_,
             ImVec2(kActionButtonWidth, kActionButtonHeight),
-            "Start or pause the sample aircraft simulation."))
+            "Start or pause the sample aircraft simulation or the showcase animation."))
     {
         running_ = !running_;
     }
@@ -590,6 +602,53 @@ void HudApplication::DrawConnectionPanel()
         }
     }
     ImGui::Separator();
+}
+
+void HudApplication::DrawShowcaseControls()
+{
+    if (!BeginControlPanel("Showcase"))
+    {
+        return;
+    }
+
+    // Scene labels reuse the names of the mode buttons, hence the ID scope.
+    ImGui::PushID("showcase");
+    std::size_t sceneIndex = 0U;
+    for (const ShowcaseScene scene : kShowcaseScenes)
+    {
+        if (sceneIndex % kShowcaseButtonsPerRow != 0U)
+        {
+            ImGui::SameLine();
+        }
+        ++sceneIndex;
+        if (DrawPanelButton(
+                ShowcaseSceneLabel(scene),
+                showcaseScene_ == scene,
+                ImVec2(kActionButtonWidth, kShowcaseButtonHeight),
+                "Show this scripted demonstration scene instead of the simulation."))
+        {
+            SelectShowcaseScene(scene);
+        }
+    }
+
+    if (DrawPanelButton(
+            "Live simulation",
+            !showcaseScene_.has_value(),
+            ImVec2(kActionButtonWidth, kShowcaseButtonHeight),
+            "Leave the showcase and return to the sample simulation."))
+    {
+        LeaveShowcase();
+    }
+    ImGui::SameLine();
+    if (DrawPanelButton(
+            "Animate",
+            showcaseAnimated_,
+            ImVec2(kActionButtonWidth, kShowcaseButtonHeight),
+            "Off: still image of the scene, exactly as in the documentation."))
+    {
+        SetShowcaseAnimated(!showcaseAnimated_);
+    }
+    ImGui::PopID();
 }
 
 void HudApplication::DrawFlightControls()
@@ -711,7 +770,7 @@ void HudApplication::DrawWeaponControls()
     {
         if (DrawPanelButton(
                 "NAV",
-                simulationControls_.pilot.masterMode == HudMasterMode::Nav,
+                IsLiveModeSelected(HudMasterMode::Nav, HudWeaponMode::None),
                 ImVec2(kModeButtonWidth, kModeButtonHeight),
                 "Select navigation mode and clear weapon-delivery symbology."))
         {
@@ -720,8 +779,7 @@ void HudApplication::DrawWeaponControls()
         ImGui::SameLine();
         if (DrawPanelButton(
                 "A-A MSL",
-                simulationControls_.pilot.masterMode == HudMasterMode::AirToAir &&
-                    simulationControls_.pilot.weaponMode == HudWeaponMode::AirToAirMissile,
+                IsLiveModeSelected(HudMasterMode::AirToAir, HudWeaponMode::AirToAirMissile),
                 ImVec2(kModeButtonWidth, kModeButtonHeight),
                 "Select air-to-air missile mode and show missile cues when armed or SIM is active."))
         {
@@ -730,8 +788,7 @@ void HudApplication::DrawWeaponControls()
         ImGui::SameLine();
         if (DrawPanelButton(
                 "EEGS",
-                simulationControls_.pilot.masterMode == HudMasterMode::AirToAir &&
-                    simulationControls_.pilot.weaponMode == HudWeaponMode::AirToAirGun,
+                IsLiveModeSelected(HudMasterMode::AirToAir, HudWeaponMode::AirToAirGun),
                 ImVec2(kModeButtonWidth, kModeButtonHeight),
                 "Select air-to-air gun mode with EEGS funnel symbology."))
         {
@@ -740,8 +797,7 @@ void HudApplication::DrawWeaponControls()
 
         if (DrawPanelButton(
                 "CCIP",
-                simulationControls_.pilot.masterMode == HudMasterMode::AirToGround &&
-                    simulationControls_.pilot.weaponMode == HudWeaponMode::AirToGroundCcip,
+                IsLiveModeSelected(HudMasterMode::AirToGround, HudWeaponMode::AirToGroundCcip),
                 ImVec2(kModeButtonWidth, kModeButtonHeight),
                 "Select air-to-ground CCIP delivery symbology."))
         {
@@ -749,9 +805,17 @@ void HudApplication::DrawWeaponControls()
         }
         ImGui::SameLine();
         if (DrawPanelButton(
+                "CCRP",
+                IsLiveModeSelected(HudMasterMode::AirToGround, HudWeaponMode::AirToGroundCcrp),
+                ImVec2(kModeButtonWidth, kModeButtonHeight),
+                "Select air-to-ground CCRP delivery symbology against the current steerpoint."))
+        {
+            SelectHudMode(HudMasterMode::AirToGround, HudWeaponMode::AirToGroundCcrp, HudGunMode::None);
+        }
+        ImGui::SameLine();
+        if (DrawPanelButton(
                 "STRF",
-                simulationControls_.pilot.masterMode == HudMasterMode::AirToGround &&
-                    simulationControls_.pilot.weaponMode == HudWeaponMode::AirToGroundStrafe,
+                IsLiveModeSelected(HudMasterMode::AirToGround, HudWeaponMode::AirToGroundStrafe),
                 ImVec2(kModeButtonWidth, kModeButtonHeight),
                 "Select air-to-ground strafe gun symbology."))
         {
@@ -760,7 +824,7 @@ void HudApplication::DrawWeaponControls()
         ImGui::SameLine();
         if (DrawPanelButton(
                 "LANDING",
-                simulationControls_.pilot.masterMode == HudMasterMode::Landing,
+                IsLiveModeSelected(HudMasterMode::Landing, HudWeaponMode::None),
                 ImVec2(kModeButtonWidth, kModeButtonHeight),
                 "Select landing mode and enable landing-specific HUD cues."))
         {
@@ -974,6 +1038,7 @@ void HudApplication::ResetScene()
 {
     // Reset the simulation and panel intent; the runtime client keeps its
     // generated baselines and simply publishes the fresh sample as a delta.
+    LeaveShowcase();
     simulation_.Reset();
     simulationControls_ = {};
     simulationControls_.pilot.throttle = simulation_.Aircraft().throttle;
@@ -1006,6 +1071,7 @@ void HudApplication::SelectHudMode(const HudMasterMode masterMode,
                                        const HudWeaponMode weaponMode,
                                        const HudGunMode gunMode) noexcept
 {
+    LeaveShowcase();
     simulationControls_.pilot.masterMode = masterMode;
     simulationControls_.pilot.weaponMode = weaponMode;
     simulationControls_.pilot.gunMode = gunMode;
@@ -1018,6 +1084,42 @@ void HudApplication::SelectHudMode(const HudMasterMode masterMode,
     {
         simulationControls_.pilot.triggerHeld = false;
     }
+}
+
+bool HudApplication::IsLiveModeSelected(const HudMasterMode masterMode, const HudWeaponMode weaponMode) const noexcept
+{
+    return !showcaseScene_.has_value() &&
+           simulationControls_.pilot.masterMode == masterMode &&
+           simulationControls_.pilot.weaponMode == weaponMode;
+}
+
+void HudApplication::SelectShowcaseScene(const ShowcaseScene scene) noexcept
+{
+    showcaseScene_ = scene;
+    showcaseElapsedSeconds_ = 0.0f;
+}
+
+void HudApplication::LeaveShowcase() noexcept
+{
+    showcaseScene_.reset();
+    showcaseElapsedSeconds_ = 0.0f;
+}
+
+void HudApplication::SetShowcaseAnimated(const bool animated) noexcept
+{
+    showcaseAnimated_ = animated;
+    showcaseElapsedSeconds_ = 0.0f;
+}
+
+void HudApplication::AdvanceShowcase(const float deltaSeconds) noexcept
+{
+    if (!running_ || !showcaseAnimated_ || !std::isfinite(deltaSeconds) || deltaSeconds <= 0.0f)
+    {
+        return;
+    }
+
+    // Wrapping here keeps the full float resolution during long demonstrations.
+    showcaseElapsedSeconds_ = std::fmod(showcaseElapsedSeconds_ + deltaSeconds, kShowcaseLoopSeconds);
 }
 
 void HudApplication::SetIlsEnabled(const bool enabled) noexcept

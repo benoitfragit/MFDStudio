@@ -79,6 +79,23 @@ float ComputeMissileTimeOfFlight(const hud::AircraftInputSample& aircraft,
                                  MissileType selectedMissile) noexcept;
 
 /**
+ * @brief Computes the missile reticle radius from the current launch zone.
+ *
+ * An AIM-9M keeps its fixed 32.5 mR seeker reticle. An AIM-120C shows its
+ * allowable steering error: 11 mR at or beyond `rmax1Nm`, growing linearly to
+ * 56 mR at `rmax2Nm`, constant down to the middle of the no-escape zone, then
+ * shrinking linearly to 11 mR at `rmin1Nm`.
+ *
+ * @param launchZone Launch zone of the selected missile, nautical miles.
+ * @param target SI-unit target input sample providing the slant range.
+ * @param selectedMissile Selected sample missile type.
+ * @return Reticle radius in milliradians, always within [11, 56].
+ */
+float ComputeMissileReticleRadiusMils(const hud::LaunchZone& launchZone,
+                                      const hud::TargetInputSample& target,
+                                      MissileType selectedMissile) noexcept;
+
+/**
  * @brief Returns the HUD inventory label of one sample missile type.
  * @param selectedMissile Missile type.
  * @return `"AIM-120C"` or `"AIM-9M"`.
@@ -300,11 +317,32 @@ public:
     hud::HudMasterMode MasterMode() const noexcept;
 
 private:
+    /** Scripted steerpoint on the ground, fixed in the reset-local NED frame. */
+    struct Steerpoint
+    {
+        /** Steerpoint number shown by the HUD, in [1, 9]. */
+        int number = 4;
+        /** North coordinate in meters. */
+        double northMeters = 0.0;
+        /** East coordinate in meters. */
+        double eastMeters = 0.0;
+    };
+
+    /**
+     * @brief Moves the scripted steerpoint ahead of the aircraft on its current heading.
+     */
+    void PlaceSteerpointAhead() noexcept;
+
+    /**
+     * @brief Sequences the scripted steerpoint and publishes its navigation solution.
+     */
+    void RefreshNavigation() noexcept;
+
     /**
      * @brief Resolves the sample armament into the generic weapon presentation.
      *
-     * Fills the label, mnemonic, quantity, diamond scale, launch zone and time
-     * of flight expected by `hud::WeaponInputSample`. This is exactly what a
+     * Fills the label, mnemonic, quantity, diamond scale, launch zone, time of
+     * flight, guidance family and reticle radius expected by `hud::WeaponInputSample`. This is exactly what a
      * real avionics integration does before publishing a HUD frame.
      */
     void RefreshWeaponPresentation();
@@ -321,6 +359,8 @@ private:
     HudAircraftDynamics aircraftDynamics_ {};
     /** Euler publication branch nearest the preceding sample; never used by physical equations. */
     EulerAnglesRad publishedAttitudeEulerRad_ {};
+    /** Steerpoint currently flown to; also the CCRP target. */
+    Steerpoint steerpoint_ {};
     /** Active and recently impacted missiles retained for HUD timing/status. */
     std::vector<MissileShot> missileShots_ {};
     /** Common integer clock for aircraft, projectiles, missiles and published timestamps. */
